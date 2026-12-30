@@ -53,7 +53,7 @@ fn command(args: &[&str]) -> Result<(), String> {
         ["install"] => setup::install().map_err(text),
         ["uninstall"] => setup::uninstall(false).map_err(text),
         ["uninstall", "--everything"] => setup::uninstall(true).map_err(text),
-        ["version" | "--version"] => Ok(println!("{}", env!("CARGO_PKG_VERSION"))),
+        ["version" | "--version"] => say(env!("CARGO_PKG_VERSION")),
         ["call"] => {
             let mut line = String::new();
             io::stdin().lock().read_line(&mut line).map_err(text)?;
@@ -77,7 +77,7 @@ fn command(args: &[&str]) -> Result<(), String> {
             let mut toml = String::new();
             io::stdin().read_to_string(&mut toml).map_err(text)?;
             let config: config::Config = toml::from_str(&toml).map_err(|e| e.to_string())?;
-            let _: config::Config = ask(&Request::Save { config, new: !rest.is_empty() })?;
+            let _: config::Config = ask(&Request::Save { config: Box::new(config), new: !rest.is_empty() })?;
             Ok(())
         }
         [what @ ("start" | "restart"), name, rest @ ..] if rest.is_empty() || rest[0] == "--" => {
@@ -85,18 +85,18 @@ fn command(args: &[&str]) -> Result<(), String> {
             if let [_, new @ ..] = rest {
                 let mut config: config::Config = ask(&Request::Get { name: name.clone() })?;
                 config.args = new.iter().map(|a| a.to_string()).collect();
-                let _: config::Config = ask(&Request::Save { config, new: false })?;
+                let _: config::Config = ask(&Request::Save { config: Box::new(config), new: false })?;
             }
             let status: Status = ask(&if *what == "start" { Request::Start { name } } else { Request::Restart { name } })?;
             match status.phase {
-                Phase::Running if status.changed => Ok(println!("{} was already running. Restart it to use the new settings.", status.name)),
-                Phase::Running => Ok(println!("{} is running", status.name)),
+                Phase::Running if status.changed => say(format!("{} was already running. Restart it to use the new settings.", status.name)),
+                Phase::Running => say(format!("{} is running", status.name)),
                 _ => Err(format!("{} is not running. {}.", status.name, status.message.unwrap_or_default())),
             }
         }
         ["stop", name] => {
             let status: Status = ask(&Request::Stop { name: name.to_string() })?;
-            Ok(println!("{} has stopped", status.name))
+            say(format!("{} has stopped", status.name))
         }
         ["remove", name, rest @ ..] if matches!(rest, [] | ["--files"]) => ask(&Request::Remove { name: name.to_string(), files: !rest.is_empty() }),
         ["logs", name, rest @ ..] => {
@@ -112,9 +112,14 @@ fn command(args: &[&str]) -> Result<(), String> {
             let request = Request::Logs { name: name.to_string(), lines, follow };
             pass_on(&serde_json::to_string(&request).unwrap(), true)
         }
-        [] | ["help" | "--help" | "-h"] => Ok(print!("{HELP}")),
+        [] | ["help" | "--help" | "-h"] => say(HELP.trim_end()),
         _ => Err(HELP.into()),
     }
+}
+
+fn say(text: impl std::fmt::Display) -> Result<(), String> {
+    println!("{text}");
+    Ok(())
 }
 
 fn send(request: &str) -> Result<UnixStream, String> {

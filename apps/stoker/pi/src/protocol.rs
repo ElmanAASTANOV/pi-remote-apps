@@ -20,7 +20,7 @@ pub enum Request {
     Get { name: String },
     /// Keeps a service in its file. A running one takes the changes at its next start.
     Save {
-        config: Config,
+        config: Box<Config>,
         /// Fails if there is already one with this name.
         #[serde(default)]
         new: bool,

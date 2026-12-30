@@ -465,7 +465,7 @@ impl Daemon {
                 serde_json::to_value(List { services, broken }).unwrap()
             }
             Request::Get { name } => serde_json::to_value(&self.owned(&name, uid)?.config).unwrap(),
-            Request::Save { config, new } => serde_json::to_value(self.save(config, new, uid)?).unwrap(),
+            Request::Save { config, new } => serde_json::to_value(self.save(*config, new, uid)?).unwrap(),
             Request::Logs { name, lines, follow } => {
                 let (text, reader) = self.owned(&name, uid)?.log.last(lines).map_err(|e| (Kind::Other, e.to_string()))?;
                 c.reply = text;
