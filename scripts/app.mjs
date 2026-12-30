@@ -6,6 +6,8 @@ import { parse } from 'smol-toml'
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 export const APPS = path.join(ROOT, 'apps')
+/** Pi Remote has these itself. */
+const TAKEN = ['files', 'monitor', 'settings', 'services', 'terminal', 'editor', 'store', 'web', 'names', 'schedule', 'logs', 'backup', 'trash']
 export const idOk = (id) => /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(id)
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 export const numbers = (version) => VERSION.exec(version).slice(1).map(Number)
@@ -41,6 +43,7 @@ export function readApp(id, from = path.join(APPS, id)) {
   const known = ['id', 'name', 'about', 'version', 'type', 'pi-remote', 'needs', 'may', 'window']
   for (const key of Object.keys(app)) need(known.includes(key), `app.toml has “${key}”, which nobody knows`)
   need(idOk(id), 'the name of the folder may have 1 to 40 small letters, digits and dashes')
+  need(!TAKEN.includes(id) && !/^g\d+$/.test(id), `Pi Remote has something called ${id} already, so the folder needs another name`)
   need(app.id === id, 'id in app.toml has to be the name of the folder')
   need(typeof app.name === 'string' && app.name.length > 0 && app.name.length <= 24, 'name has to have 1 to 24 letters')
   need(typeof app.about === 'string' && app.about.length > 0 && app.about.length <= 60, 'about has to be one sentence of up to 60 letters')

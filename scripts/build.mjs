@@ -22,6 +22,34 @@ export function bundle(from, to, watch) {
   return watch ? context(how) : build(how)
 }
 
+/**
+ * Takes what is for a dark screen into a file of its own, dark.css. The user can choose dark in Pi Remote alone, and then the
+ * page has to be dark although the system is not. So the kit says when that file counts.
+ */
+export function takeDark(files) {
+  const START = /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{/g
+  let dark = ''
+  for (const [name, bytes] of files) {
+    if (!name.endsWith('.css')) continue
+    let css = bytes.toString('utf8'), rest = '', from = 0
+    for (let m; (START.lastIndex = from, (m = START.exec(css))); ) {
+      let at = m.index + m[0].length, deep = 1, quote = ''
+      for (; deep && at < css.length; at++) {
+        const c = css[at]
+        if (quote) { if (c === '\\') at++; else if (c === quote) quote = '' }
+        else if (c === '"' || c === "'") quote = c
+        else if (c === '/' && css[at + 1] === '*') at = css.indexOf('*/', at + 2) + 1
+        else deep += c === '{' ? 1 : c === '}' ? -1 : 0
+      }
+      rest += css.slice(from, m.index)
+      dark += css.slice(m.index + m[0].length, at - 1) + '\n'
+      from = at
+    }
+    if (from) files.set(name, Buffer.from(rest + css.slice(from)))
+  }
+  files.set('dark.css', Buffer.from(dark))
+}
+
 /** All files of a window, by their name below it. */
 export async function windowFiles(from, watch = false) {
   const to = fs.mkdtempSync(path.join(fs.mkdirSync(DIST, { recursive: true }) ?? DIST, '.window-'))
@@ -47,6 +75,7 @@ export async function windowFiles(from, watch = false) {
       files.set('kit.js', Buffer.from(kit.outputFiles[0].contents))
       files.set('kit.css', fs.readFileSync(path.join(ROOT, 'kit/kit.css')))
     }
+    takeDark(files)
     return new Map([...files].sort(([a], [b]) => (a < b ? -1 : 1)))
   } finally {
     fs.rmSync(to, { recursive: true })

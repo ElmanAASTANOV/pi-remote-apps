@@ -183,7 +183,7 @@ People open the same Pi from a computer and a phone, and also change files by ha
 
 ### Make it look right
 
-- **Colours:** use those of the kit, such as `--text`, `--dim`, `--window`, `--card`, `--accent`, `--good` and `--bad`. They follow light and dark by themselves.
+- **Colours:** use those of the kit, such as `--text`, `--dim`, `--window`, `--card`, `--accent`, `--good` and `--bad`. They follow light and dark by themselves. For colours of your own, write a block `@media (prefers-color-scheme: dark) { … }`. The build puts it into `dark.css`, and the kit uses that file also when the user chose dark only in Pi Remote.
 - **Sizes on a computer:** write `calc(13 * var(--px))` instead of `13px`, since people can choose larger text.
 - **Phone:** `<html>` has the class `phone` there, and `desk` on a computer. It must work at 360 pixels wide, and all you tap is at least 48 pixels high.
 - **The top left corner on a phone** belongs to the button that leads home. A header with the class `bar` keeps clear of it.

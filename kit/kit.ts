@@ -30,7 +30,7 @@ export interface Device {
 }
 export interface TextFile { text: string; /** Give it back when you write. */ version: string; writable: boolean }
 export interface Picked { path: string; /** False if the user chose a name for a new file. */ exists: boolean }
-/** Read about every other second, once for all windows that ask. */
+/** Read about every five seconds, once for all windows that ask. */
 export interface Status { /** Load of the processor and use of the memory, 0 to 1. */ cpu: number; memory: number; /** In °C. */ temperature: number | null; disks: { name: string; used: number; size: number }[] }
 export type Sign = 'plus' | 'check' | 'edit' | 'trash' | 'up' | 'file' | 'folder' | 'person' | 'people' | 'refresh' | 'chevron'
 export interface Item { label: string; /** A tick beside it. */ on?: boolean; icon?: Sign; note?: string; bad?: boolean; disabled?: boolean }
@@ -48,10 +48,19 @@ function readStart(): Start {
 }
 const start = readStart()
 
+// What is for a dark screen is in a file of its own. The user can choose light or dark in Pi Remote alone, whatever the system has.
+const dark = document.createElement('link')
+dark.media = '(prefers-color-scheme: dark)'
+dark.rel = 'stylesheet'
+dark.href = 'dark.css'
+
 function wear(vars: Record<string, string>) {
+  const look = vars['color-scheme']
+  if (look) dark.media = look === 'dark' ? 'all' : 'not all'
   for (const [name, value] of Object.entries(vars)) document.documentElement.style.setProperty(name, value)
 }
 wear(start.vars)
+document.head.append(dark)
 document.documentElement.classList.add(start.device.phone ? 'phone' : 'desk')
 
 // ---- requests
