@@ -1,0 +1,68 @@
+/** Reads the folder of an app and says what is wrong with it. `./check` and the build use the same rules as Pi Remote. */
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parse } from 'smol-toml'
+
+export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+export const APPS = path.join(ROOT, 'apps')
+export const idOk = (id) => /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(id)
+const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
+export const numbers = (version) => VERSION.exec(version).slice(1).map(Number)
+export const isOlder = (a, b) => { const [x, y] = [numbers(a), numbers(b)]; const i = x.findIndex((n, k) => n !== y[k]); return i >= 0 && x[i] < y[i] }
+
+/** Ours, and no others may use the type `system`. */
+const SYSTEM = ['stoker', 'flue']
+const TYPES = ['window', 'system']
+const MAY = /^(?:(?:read|change):~?\/[^\n]*|people|status)$/
+export const LIMITS = { window: 3_000_000, files: 60, icon: 20_000, program: 8_000_000 }
+
+/** A link can look up a name, and so carry data out of the box. The same rule stands in src-tauri/src/closed.rs of Pi Remote. */
+export function harmless(name, text) {
+  const low = text.toLowerCase()
+  if (name.endsWith('.svg')) return !['<link', ':link', '<!doctype', '<!entity', '<script'].some((bad) => low.includes(bad))
+  if (name.endsWith('.html')) return low.split('<link').slice(1).every((rest) => /^ rel="stylesheet" href="[a-z0-9._/-]+">/.test(rest))
+  return true
+}
+
+/** What `changes` says about a version, one line each. */
+export function changesOf(text, version) {
+  const parts = text.split(/^## /m).slice(1)
+  const mine = parts.find((p) => p.split('\n')[0].trim() === version)
+  return mine ? mine.split('\n').slice(1).map((l) => l.replace(/^\s*[-*]\s+/, '').trim()).filter(Boolean) : null
+}
+
+export function readApp(id, from = path.join(APPS, id)) {
+  const wrong = []
+  const need = (ok, what) => { if (!ok) wrong.push(what) }
+  const text = (name) => { try { return fs.readFileSync(path.join(from, name), 'utf8') } catch { wrong.push(`${name} is missing`); return '' } }
+  let app = {}
+  try { app = parse(text('app.toml')) } catch (e) { wrong.push(`app.toml can't be read: ${e.message.split('\n')[0]}`) }
+  const known = ['id', 'name', 'about', 'version', 'type', 'pi-remote', 'needs', 'may', 'window']
+  for (const key of Object.keys(app)) need(known.includes(key), `app.toml has “${key}”, which nobody knows`)
+  need(idOk(id), 'the name of the folder may have 1 to 40 small letters, digits and dashes')
+  need(app.id === id, 'id in app.toml has to be the name of the folder')
+  need(typeof app.name === 'string' && app.name.length > 0 && app.name.length <= 24, 'name has to have 1 to 24 letters')
+  need(typeof app.about === 'string' && app.about.length > 0 && app.about.length <= 60, 'about has to be one sentence of up to 60 letters')
+  need(VERSION.test(app.version ?? ''), 'version has to look like 0.1.0')
+  need(VERSION.test(app['pi-remote'] ?? ''), 'pi-remote has to be the oldest version of Pi Remote it works with, such as 0.20.0')
+  need(TYPES.includes(app.type), `type has to be one of: ${TYPES.join(', ')}`)
+  need(app.type !== 'system' || SYSTEM.includes(id), 'the type system is only for Stoker and Flue')
+  need(Array.isArray(app.needs) && app.needs.every((n) => SYSTEM.includes(n)), `needs may list only ${SYSTEM.join(' and ')}`)
+  need(Array.isArray(app.may) && app.may.every((m) => typeof m === 'string' && MAY.test(m) && !m.split('/').includes('..')), 'may has something in it that nobody knows. See GUIDE.md')
+  if (app.type === 'window') {
+    const size = app.window?.size
+    need(Array.isArray(size) && size.length === 2 && size.every((n) => Number.isInteger(n) && n >= 320 && n <= 1400), 'size of [window] has to be two numbers from 320 to 1400')
+    need(fs.existsSync(path.join(from, 'window/index.html')), 'window/index.html is missing')
+  }
+  const icon = text('icon.svg').trim().replace(/\s*\n\s*/g, ' ')
+  need(icon.startsWith('<svg') && /viewBox="0 0 64 64"/.test(icon), 'icon.svg has to be a drawing with viewBox="0 0 64 64"')
+  need(harmless('icon.svg', icon) && !/\bhref\s*=\s*["'](?!#)|url\((?!["']?#)|<text\b|<image\b/i.test(icon), 'icon.svg may have no text and nothing from outside')
+  need(icon.length <= LIMITS.icon, `icon.svg may have up to ${LIMITS.icon / 1000} kB`)
+  text('README.md')
+  const changes = changesOf(text('CHANGES.md'), app.version)
+  need(changes?.length, `CHANGES.md needs a part “## ${app.version}” that says what is new`)
+  return { ...app, icon, changes: changes ?? [], from, wrong }
+}
+
+export const allApps = () => fs.readdirSync(APPS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort()

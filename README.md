@@ -1,0 +1,44 @@
+# Apps for Pi Remote
+
+All apps in the Store of [Pi Remote](https://github.com/ElmanAASTANOV/pi-remote), the app that shows a Raspberry Pi as a desktop on your computer and phone.
+
+| App | What it does | What runs on the Pi |
+|---|---|---|
+| [Tasks](apps/tasks) | A board for what there is to do, kept in one text file | Nothing |
+| [Stoker](apps/stoker) | Keeps your own apps running, also after a restart | A small program |
+| [Flue](apps/flue) | Gives your apps web addresses and https | A small program |
+
+You get them in Pi Remote, with one click in the Store. There is nothing to download here.
+
+## Make an app of your own
+
+[GUIDE.md](GUIDE.md) shows the way from an idea to the Store: which types of apps there are, how to build the window, and what an app may do.
+
+```sh
+pnpm install
+./new shopping-list
+./try shopping-list
+```
+
+## What is where
+
+| Folder | What is in it |
+|---|---|
+| `apps/` | One folder for each app |
+| `starter/` | What `./new` copies |
+| `kit/` | What an app talks to Pi Remote with, and the look |
+| `trying/` | The pretend Pi of `./try` |
+| `scripts/` | The build, the rules, the tests on Linux and the signing |
+
+| Command | What it does |
+|---|---|
+| `./check` | Checks all apps, or those you name |
+| `node scripts/build.mjs` | Builds the Store into `dist` |
+| `scripts/build-pi stoker` | Builds a program for both kinds of Pi. Flue also needs zig and cargo-zigbuild |
+| `scripts/test-pi stoker` | Runs all its tests in a container. Needs Docker and an ARM computer |
+
+## How an app gets to your Pi
+
+After each merge, GitHub builds the apps whose version is new, runs their tests, and signs one list of all apps. Both go into the release [`store`](https://github.com/ElmanAASTANOV/pi-remote-apps/releases/tag/store). Pi Remote reads that list, checks the signature, downloads what you want and sends it to the Pi over SSH. The Pi itself needs no internet. More in [SECURITY.md](SECURITY.md).
+
+[MIT](LICENSE)

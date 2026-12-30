@@ -1,0 +1,49 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,viewport-fit=cover"><title>Trust %DEVICE%</title>
+<style>
+:root{color-scheme:light dark;--t:#16312e;--d:#5d7370;--b:#eef4f2;--c:#fff;--g:#128070;--e:#0002}
+@media(prefers-color-scheme:dark){:root{--t:#e9f3f1;--d:#9fb5b1;--b:#101918;--c:#1b2826;--g:#35c3ae;--e:#fff2}}
+*{box-sizing:border-box}body{font:17px/1.45 system-ui,sans-serif;margin:0;color:var(--t);background:var(--b)}
+main{max-width:30em;margin:auto;padding:34px 20px 40px}header{text-align:center}
+svg{width:92px;height:92px;padding:20px;border-radius:28px;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;overflow:visible;background:linear-gradient(#93a29f,#5f706d);transition:background .4s}
+svg path{transform-origin:16px 11px;transform:translateY(-2.5px) rotate(24deg);transition:transform .45s cubic-bezier(.3,1.9,.5,1)}
+.yes svg{background:linear-gradient(#2fbfa9,#127467)}.yes svg path{transform:none}
+h1{font-size:27px;line-height:1.2;margin:18px 0 6px}p{margin:0;color:var(--d)}
+nav{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:24px 0 14px}
+nav button{font:inherit;font-size:15px;padding:7px 13px;border:0;border-radius:99px;color:var(--d);background:none}nav [aria-pressed=true]{color:var(--t);background:var(--c);box-shadow:0 0 0 1.5px var(--g);font-weight:600}
+ol{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:n}
+li{counter-increment:n;display:grid;grid-template-columns:30px 1fr;gap:12px;padding:15px;border-radius:18px;background:var(--c);box-shadow:0 0 0 .5px var(--e)}
+li:before{content:counter(n);width:30px;height:30px;display:grid;place-items:center;border-radius:50%;font-weight:700;color:#fff;background:#178a7c}
+li b{display:block}li span{color:var(--d)}i{font-style:normal;color:var(--t);font-weight:600}
+.go{display:block;margin-top:11px;padding:13px;border-radius:13px;text-align:center;text-decoration:none;font-weight:650;color:#fff;background:linear-gradient(#1f9b8b,#127467)}
+#w{margin-top:14px;text-align:center;font-size:15px}#w:before{content:"";display:inline-block;width:9px;height:9px;margin-right:8px;border-radius:50%;background:#eaa436;animation:p 1.4s infinite alternate}@keyframes p{to{opacity:.25}}
+footer{margin-top:26px;font-size:14px;color:var(--d);text-align:center}
+.yes .how,html:not(.yes) .done{display:none}.done{max-width:19em;margin:18px auto 0}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<main><header><svg viewBox="0 0 24 24" aria-hidden=true><path d="M8 11V7.500a4 4 0 0 1 8 0V11"/><rect x=5 y=11 width=14 height=9.500 rx=2.400 /><circle cx=12 cy=15.700 r=.6 /></svg>
+<h1 id=h aria-live=polite>Trust %DEVICE%</h1><p id=s>Do this once, and your addresses at home open here without a warning.</p></header>
+<div class=done><a class=go href="%OPEN%">Open %HOST%</a></div>
+<div class=how><nav id=n aria-label="Your device"></nav><ol id=o></ol><p id=w>Waiting. The lock closes by itself when it works.</p>
+<footer>Do this only on devices of your own, in your own network. It counts only for names at home, such as .local. Nobody can use it to look like your bank.</footer></div>
+<noscript><p><a class=go href=/.flue/flue-home.crt>Get the certificate</a></p></noscript></main>
+<script>
+const get='<a class=go href="/.flue/flue-home.crt">Get the certificate</a>',name='<i>%NAME%</i>',agent=navigator.userAgent
+const back=['Come back to this page','The lock above closes by itself.']
+const how={iphone:['iPhone, iPad',[['Get the certificate','Open this page in Safari. Tap <i>Allow</i>.'+get],['Install it','Open <i>Settings</i>. Tap <i>Profile Downloaded</i> near the top, then <i>Install</i>.'],['Turn it on','In <i>Settings</i>, go to <i>General</i>, <i>About</i>, <i>Certificate Trust Settings</i>. Switch on '+name+'.'],back]],
+android:['Android',[['Get the certificate','It goes to your downloads.'+get],['Install it','Open <i>Settings</i> and search for <i>CA certificate</i>. Tap <i>Install anyway</i> and pick <i>flue-home.crt</i>. Android wants a screen lock for this, and may tell you about the certificate later.'],['Come back to this page','The lock above closes by itself. If it stays open, your phone may not find %HOST%. Android 12 and newer do.']]],
+mac:['Mac',[['Get the certificate','Then open the file. Keychain Access takes it in.'+get],['Trust it','In Keychain Access, open '+name+' with a double click. Under <i>Trust</i>, choose <i>Always Trust</i>.'],back]],
+windows:['Windows',[['Get the certificate','Then open the file and click <i>Install Certificate</i>.'+get],['Choose the place','Pick <i>Place all certificates in the following store</i>, then <i>Trusted Root Certification Authorities</i>.'],back]],
+linux:['Linux',[['Get the certificate',get],['Add it to your browser','In its settings, search for <i>certificates</i>. Under <i>Authorities</i>, choose <i>Import</i>, pick the file and let it vouch for websites.'],back]]}
+if(/Android.*Firefox/.test(agent))how.android[1].splice(2,0,['Tell Firefox','It does not use the certificates of the phone by itself. In its settings, open <i>About Firefox</i> and tap the logo five times. Go back, open <i>Secret Settings</i> and switch on <i>Use third party CA certificates</i>. Or use Chrome.'])
+const $=(i)=>document.getElementById(i)
+function show(k){$('n').innerHTML=Object.entries(how).map(([i,[t]])=>`<button data-k=${i} aria-pressed=${i===k}>${t}</button>`).join('');$('o').innerHTML=how[k][1].map(([t,x])=>`<li><div><b>${t}</b><span>${x}</span></div></li>`).join('')}
+$('n').onclick=(e)=>e.target.dataset.k&&show(e.target.dataset.k)
+show(/iPhone|iPad|iPod/.test(agent)||/Mac/.test(agent)&&navigator.maxTouchPoints>1?'iphone':/Android/.test(agent)?'android':/Windows/.test(agent)?'windows':/Mac/.test(agent)?'mac':'linux')
+const sure='%CHECK%'.replace('*','c'+Math.random().toString(36).slice(2,10)),opens=(u)=>fetch(u,{mode:'no-cors',cache:'no-store'}).then(()=>true,()=>false)
+async function check(){
+if(!document.hidden){
+if(sure&&await opens(sure)){document.documentElement.className='yes';$('h').textContent='All set';$('s').textContent='Your addresses at home open here without a warning.';return}
+if(await opens('%OPEN%/.flue/ok'))$('w').textContent=sure?'Not done yet. %HOST% may open here, but only because you once went on despite the warning. After the steps above, no address warns any more.':'This browser opens %HOST%. If it shows no warning there, you are done.'}
+setTimeout(check,3000)}
+check()
+</script></html>

@@ -1,0 +1,77 @@
+# Runs for each pull request: the rules for apps, their windows, known security problems, and each program with all its tests.
+name: Checks
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apps:
+    name: Apps
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      stoker: ${{ steps.parts.outputs.stoker }}
+      flue: ${{ steps.parts.outputs.flue }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the pull request merged into main, and main itself
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@10 && pnpm install --frozen-lockfile
+      - run: scripts/tell-why ./check
+      - name: Whoever changes an app raises its version
+        run: scripts/tell-why node scripts/versions.mjs raised HEAD^1 HEAD
+      - id: parts
+        name: Which programs changed
+        run: |
+          files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          for id in stoker flue; do
+            if printf '%s\n' "$files" | grep -qE "^(apps/$id/pi/|scripts/(build|test)-pi$|\.github/)"; then echo "$id=true"; else echo "$id=false"; fi
+          done | tee -a "$GITHUB_OUTPUT"
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VERSION: 0.23.0
+      SHA256: 4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@10
+      - name: Get cargo-audit
+        run: |
+          name=cargo-audit-x86_64-unknown-linux-musl-v$VERSION
+          curl -sSfL --retry 3 -o audit.tgz "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv$VERSION/$name.tgz"
+          echo "$SHA256  audit.tgz" | sha256sum --check
+          tar -xzf audit.tgz -C "$RUNNER_TEMP" --strip-components 1 "$name/cargo-audit"
+      - run: scripts/tell-why pnpm audit
+      - if: ${{ !cancelled() }}
+        run: |
+          bad=0
+          for lock in apps/*/pi/Cargo.lock; do scripts/tell-why "$RUNNER_TEMP/cargo-audit" audit --file "$lock" || bad=1; done
+          exit $bad
+  stoker:
+    name: Stoker
+    needs: [apps, audit]
+    uses: ./.github/workflows/program.yml
+    with:
+      id: stoker
+      wanted: ${{ needs.apps.outputs.stoker == 'true' }}
+  flue:
+    name: Flue
+    needs: [apps, audit]
+    uses: ./.github/workflows/program.yml
+    with:
+      id: flue
+      wanted: ${{ needs.apps.outputs.flue == 'true' }}

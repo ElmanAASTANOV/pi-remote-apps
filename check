@@ -1,0 +1,17 @@
+#!/usr/bin/env node
+/** The checks that GitHub does too: ./check tasks, or ./check for all. */
+import { execFileSync } from 'node:child_process'
+import { allApps, readApp, ROOT } from './scripts/app.mjs'
+
+const ids = process.argv.slice(2).length ? process.argv.slice(2) : allApps()
+let bad = false
+const step = (what, run) => { try { run(); console.log(`✓ ${what}`) } catch (e) { bad = true; console.log(`✗ ${what}\n${String(e.stdout ?? '')}${String(e.stderr ?? '') || e.message}`.trim()) } }
+const run = (file, ...args) => execFileSync(file, args, { cwd: ROOT, stdio: 'pipe', encoding: 'utf8' })
+for (const id of ids) step(`${id}: app.toml, icon and texts`, () => { const { wrong } = readApp(id); if (wrong.length) throw new Error(wrong.map((w) => `  ${w}`).join('\n')) })
+step('types', () => run('node_modules/.bin/tsc', '--noEmit'))
+step('tests of the windows', () => run('node_modules/.bin/vitest', 'run'))
+const windows = ids.filter((id) => readApp(id).type === 'window')
+if (windows.length) step(`builds ${windows.join(', ')}`, () => console.log(run('node', 'scripts/build.mjs', ...windows).trim()))
+const programs = ids.filter((id) => readApp(id).type === 'system')
+if (programs.length) console.log(`  The programs of ${programs.join(' and ')} have tests of their own: scripts/test-${programs[0]}`)
+process.exit(bad ? 1 : 0)

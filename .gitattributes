@@ -1,0 +1,2 @@
+# The scripts run in containers on Linux, where the line ends of Windows would break them.
+* text=auto eol=lf

@@ -1,0 +1,8 @@
+id = "stoker"
+name = "Stoker"
+about = "Keeps your own apps running, also after a restart"
+version = "0.2.2"
+type = "system"
+pi-remote = "0.20.0"
+needs = []
+may = []

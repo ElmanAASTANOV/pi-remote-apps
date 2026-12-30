@@ -1,0 +1,93 @@
+# Brings new versions to the Store after each merge into main. It builds and tests what is not out yet, signs the list, and
+# puts both into the release `store`, where Pi Remote looks. A version that is out never changes.
+name: Store
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: store
+env:
+  GH_REPO: ${{ github.repository }}
+jobs:
+  plan:
+    name: Plan
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      fresh: ${{ steps.plan.outputs.fresh }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@10 && pnpm install --frozen-lockfile
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view store >/dev/null 2>&1 && gh release download store --pattern catalog.json
+          echo "fresh= $(node scripts/versions.mjs plan catalog.json) " | tee -a "$GITHUB_OUTPUT"
+  stoker:
+    name: Stoker
+    needs: plan
+    uses: ./.github/workflows/program.yml
+    with:
+      id: stoker
+      wanted: ${{ contains(needs.plan.outputs.fresh, ' stoker ') }}
+  flue:
+    name: Flue
+    needs: plan
+    uses: ./.github/workflows/program.yml
+    with:
+      id: flue
+      wanted: ${{ contains(needs.plan.outputs.fresh, ' flue ') }}
+  publish:
+    name: Sign and publish
+    needs: [plan, stoker, flue]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.fresh != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: store # it holds the key, and only main may use it
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@10 && pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: program-*
+          path: programs
+      - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FRESH: ${{ needs.plan.outputs.fresh }}
+        run: |
+          for id in stoker flue; do [ ! -d "programs/program-$id" ] || { mkdir -p "apps/$id/pi/dist" && cp "programs/program-$id"/* "apps/$id/pi/dist/"; }; done
+          gh release view store >/dev/null 2>&1 && gh release download store --pattern catalog.json --output old.json
+          # shellcheck disable=SC2086
+          [ -z "${FRESH// }" ] || node scripts/build.mjs $FRESH
+          node scripts/versions.mjs join old.json
+      - name: Sign
+        env:
+          STORE_KEY: ${{ secrets.STORE_KEY }}
+        run: node scripts/sign.mjs dist/apps.json catalog.json
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view store >/dev/null 2>&1 || gh release create store --target "$GITHUB_SHA" --title Store --latest=false --notes "What the Store of Pi Remote reads. Don't change it by hand: the signature would no longer fit."
+          # The files first, and the list that names them last.
+          rm dist/apps.json
+          for f in dist/*; do [ ! -e "$f" ] || gh release upload store "$f" --clobber; done
+          gh release upload store catalog.json --clobber

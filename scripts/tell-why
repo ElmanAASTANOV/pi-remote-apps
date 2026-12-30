@@ -1,0 +1,11 @@
+#!/bin/bash
+# Runs a command for the checks on GitHub. If it fails, the end of what it said shows on the page of the pull request,
+# where everybody can read it. The whole log is only for those who are signed in.
+set -o pipefail
+log=$(mktemp)
+"$@" 2>&1 | tee "$log" && exit
+code=${PIPESTATUS[0]}
+why=$(grep -vE '^test .* \.\.\. (ok|ignored)|^ *(Compiling|Downloaded|Downloading) ' "$log" | tail -c 3500)
+why=${why//'%'/%25}; why=${why//$'\r'/}; why=${why//$'\n'/%0A}
+echo "::error title=It failed with code $code::$why"
+exit 1

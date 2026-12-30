@@ -1,0 +1,11 @@
+id = "starter"
+name = "Starter"
+about = "Say in one sentence what it does"
+version = "0.1.0"
+type = "window"
+pi-remote = "0.20.0"        # the oldest version of Pi Remote it works with
+needs = []
+may = ["change:~/starter.txt"]   # see GUIDE.md. Ask for as little as you can
+
+[window]
+size = [560, 420]           # on a computer. A phone gives it the full screen

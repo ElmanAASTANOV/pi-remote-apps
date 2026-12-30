@@ -1,0 +1,27 @@
+#!/usr/bin/env node
+/**
+ * Makes the key that signs the list of the Store, and gives it to GitHub: ./make-key
+ *
+ * The private part goes straight to the secret STORE_KEY of the environment `store`, which only the branch main may use, and is never shown. It also goes into one file
+ * outside of the repository, for you to put away safely. The public part goes into store.pub, which Pi Remote has to know.
+ */
+import { execFileSync } from 'node:child_process'
+import { generateKeyPairSync } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+const file = path.join(os.homedir(), '.pi-remote-store.key')
+if (fs.existsSync(file)) { console.error(`${file} is there already. A second key would shut out everybody who has the first one.`); process.exit(1) }
+try { execFileSync('gh', ['auth', 'status'], { stdio: 'ignore' }) } catch { console.error('Sign in to GitHub first: gh auth login'); process.exit(1) }
+const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+const secret = privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')
+fs.writeFileSync(file, `${secret}\n`, { mode: 0o600, flag: 'wx' })
+const repo = 'ElmanAASTANOV/pi-remote-apps'
+const gh = (...args) => execFileSync('gh', args, { stdio: ['pipe', 'ignore', 'inherit'] })
+// Only the workflow that runs on main gets to see it.
+gh('api', '-X', 'PUT', `repos/${repo}/environments/store`, '-F', 'deployment_branch_policy[protected_branches]=false', '-F', 'deployment_branch_policy[custom_branch_policies]=true')
+gh('api', '-X', 'POST', `repos/${repo}/environments/store/deployment-branch-policies`, '-f', 'name=main')
+execFileSync('gh', ['secret', 'set', 'STORE_KEY', '--repo', repo, '--env', 'store'], { input: secret, stdio: ['pipe', 'inherit', 'inherit'] })
+fs.writeFileSync(new URL('./store.pub', import.meta.url), `${publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64')}\n`)
+console.log(`GitHub has the key, and store.pub holds its public part.\nThe private part is also in ${file}. Put it into your password manager, then delete the file.`)

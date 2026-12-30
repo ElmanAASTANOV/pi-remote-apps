@@ -1,0 +1,32 @@
+[package]
+name = "flue"
+version = "0.1.4"
+edition = "2024"
+description = "A small web server and proxy for the Raspberry Pi Zero W"
+license = "MIT"
+publish = false
+
+[dependencies]
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "alloc"] }
+bytes = "1"
+dlmalloc = { version = "0.2", features = ["global"] }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+httpdate = "1"
+hyper = { version = "1", default-features = false, features = ["http1", "server", "client"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+libc = "0.2"
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "aws-lc-rs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+socket2 = { version = "0.6", features = ["all"] }
+tokio = { version = "1", default-features = false, features = ["rt", "net", "time", "io-util", "sync", "signal", "macros"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["tls12", "aws-lc-rs"] }
+toml = "0.9"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "s"
+strip = true
+panic = "abort"

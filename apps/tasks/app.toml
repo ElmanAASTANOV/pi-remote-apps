@@ -1,0 +1,11 @@
+id = "tasks"
+name = "Tasks"
+about = "A board for what there is to do, kept in one text file"
+version = "0.1.0"
+type = "window"
+pi-remote = "0.20.0"
+needs = []
+may = ["change:~/Tasks.md", "people"]
+
+[window]
+size = [1000, 640]

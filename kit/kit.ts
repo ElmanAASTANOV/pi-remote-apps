@@ -1,0 +1,206 @@
+/**
+ * The one way an app talks to Pi Remote. The window of an app runs in a closed box: it has no network, and reaches neither
+ * Pi Remote nor the Pi. It asks here, and Pi Remote does only what `may` in app.toml lists.
+ *
+ * Pi Remote keeps one connection to the Pi for all apps. So it runs one request of an app after the other, at most 30 in a
+ * minute, and reads nothing while nobody sees the window. Saving always goes through.
+ */
+export type Kind = 'missing' | 'exists' | 'changed' | 'denied' | 'invalid' | 'stopped' | 'other'
+
+/** What went wrong. The message can be shown as it is. */
+export class PiError extends Error {
+  constructor(readonly kind: Kind, message: string) { super(message) }
+}
+/** Any error, as one of ours. */
+export const toPiError = (e: unknown) => (e instanceof PiError ? e : new PiError('other', e instanceof Error ? e.message : String(e)))
+
+export interface Device {
+  name: string
+  /** Such as "Raspberry Pi Zero W Rev 1.1", if it says so. */
+  model: string | null
+  /** What `uname -m` says, such as armv6l. */
+  chip: string
+  /** In bytes. */
+  memory: number
+  /** Whose files the app sees, and where they are. */
+  user: string
+  home: string
+  /** True on a phone, where the window fills the screen. */
+  phone: boolean
+}
+export interface TextFile { text: string; /** Give it back when you write. */ version: string; writable: boolean }
+export interface Picked { path: string; /** False if the user chose a name for a new file. */ exists: boolean }
+/** Read about every other second, once for all windows that ask. */
+export interface Status { /** Load of the processor and use of the memory, 0 to 1. */ cpu: number; memory: number; /** In °C. */ temperature: number | null; disks: { name: string; used: number; size: number }[] }
+export type Sign = 'plus' | 'check' | 'edit' | 'trash' | 'up' | 'file' | 'folder' | 'person' | 'people' | 'refresh' | 'chevron'
+export interface Item { label: string; /** A tick beside it. */ on?: boolean; icon?: Sign; note?: string; bad?: boolean; disabled?: boolean }
+
+/** What Pi Remote puts into the name of the frame, so that the first picture is right. */
+interface Start { kit: 1; device: Device; vars: Record<string, string>; kept: Record<string, unknown> }
+type Event = { is: 'vars'; vars: Record<string, string> } | { is: 'front' } | { is: 'seen'; seen: boolean } | { is: 'back' } | { is: 'status'; status: Status }
+
+function readStart(): Start {
+  try {
+    const start = JSON.parse(window.name) as Start
+    if (start.kit === 1) return start
+  } catch { /* said below */ }
+  throw new Error('This page works only as an app in Pi Remote. To try it on your computer, run ./try')
+}
+const start = readStart()
+
+function wear(vars: Record<string, string>) {
+  for (const [name, value] of Object.entries(vars)) document.documentElement.style.setProperty(name, value)
+}
+wear(start.vars)
+document.documentElement.classList.add(start.device.phone ? 'phone' : 'desk')
+
+// ---- requests
+
+const waiting = new Map<number, { done: (value: never) => void; fail: (e: PiError) => void }>()
+let count = 0
+let port: MessagePort | null = null
+const early: unknown[] = []
+const send = (message: unknown) => { if (port) port.postMessage(message); else early.push(message) }
+function call<T>(what: string, data: Record<string, unknown> = {}): Promise<T> {
+  const id = ++count
+  return new Promise<T>((done, fail) => {
+    waiting.set(id, { done, fail })
+    send({ id, do: what, ...data })
+  })
+}
+
+const fronts = new Set<() => void>()
+const statuses = new Set<(status: Status) => void>()
+const looks = new Set<() => void>()
+const backs: (() => void)[] = []
+let seen = true
+
+function hear(message: { id: number; ok?: never; error?: { kind: Kind; message: string } } | Event) {
+  if ('id' in message) {
+    const mine = waiting.get(message.id)
+    waiting.delete(message.id)
+    if (message.error) mine?.fail(new PiError(message.error.kind, message.error.message))
+    else mine?.done(message.ok as never)
+    return
+  }
+  if (message.is === 'vars') wear(message.vars)
+  if (message.is === 'front') fronts.forEach((run) => run())
+  if (message.is === 'seen') { seen = message.seen; looks.forEach((run) => run()) }
+  if (message.is === 'back') backs.at(-1)?.()
+  if (message.is === 'status') statuses.forEach((run) => run(message.status))
+}
+window.addEventListener('message', (e) => {
+  if (e.source !== parent || port || e.data !== 'kit' || !e.ports[0]) return
+  port = e.ports[0]
+  port.onmessage = (m) => hear(m.data)
+  early.splice(0).forEach(send)
+})
+parent.postMessage('kit', '*')
+
+// Pi Remote sees nothing of what happens in the frame. It has to know when you point at the window, to bring it to the front.
+addEventListener('pointerdown', () => send({ do: 'touched' }), { capture: true, passive: true })
+let moved = 0
+addEventListener('pointermove', (e) => {
+  moved ||= requestAnimationFrame(() => { moved = 0; send({ do: 'moved', x: e.clientX, y: e.clientY, buttons: e.buttons }) })
+}, { capture: true, passive: true })
+addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || !(e.metaKey || e.ctrlKey || e.key === 'F5')) return
+  if (e.key === 'F5' || e.key.toLowerCase() === 'r') e.preventDefault() // it would load the page again, and lose what you typed
+  send({ do: 'key', key: e.key, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey })
+})
+addEventListener('contextmenu', (e) => { if (!(e.target as Element).closest?.('input, textarea')) e.preventDefault() })
+
+const kept = start.kept
+
+export const pi = {
+  device: start.device,
+
+  files: {
+    /** `~` is the home folder of the user. Needs `read:` or `change:` in app.toml, unless the user picked the file. */
+    read: (path: string) => call<TextFile>('read', { path }),
+    /** Fails with `changed` if somebody else saved since you read `version`. Gives the new version. */
+    write: (path: string, text: string, version: string) => call<{ version: string }>('write', { path, text, version }),
+    /** Makes a new file. Fails with `exists` if there is one. */
+    create: (path: string, text: string) => call<{ version: string }>('create', { path, text }),
+    /** Puts a file into the Trash of Pi Remote. */
+    trash: (path: string) => call<void>('trash', { path }),
+    /** Lets the user choose a file, or a place and a name for a new one. Null if they don't. The app may change it from then on. */
+    pick: (wish: { title: string; /** Where to begin. */ path: string; /** Such as ".md". Only these show. */ ending: string }) => call<Picked | null>('pick', wish),
+    /** Says which file the app uses from now on, one that the user picked. Null goes back to the usual one. */
+    use: (path: string | null) => call<void>('use', { path }),
+    /** That file, also after the user moved or renamed it in Pi Remote. Null if there is none. */
+    used: () => call<string | null>('used'),
+    /** Shows a file in the Text Editor. */
+    open: (path: string) => call<void>('open', { path }),
+  },
+
+  /** Who can sign in to the Pi. Needs `people`. */
+  people: () => call<string[]>('people'),
+
+  /** Follows the load of the Pi until you call what it gives back. Needs `status`. All windows share one reading. */
+  status(run: (status: Status) => void): () => void {
+    statuses.add(run)
+    if (statuses.size === 1) call<void>('status', { on: true }).catch(() => {})
+    return () => { if (statuses.delete(run) && !statuses.size) void call<void>('status', { on: false }) }
+  },
+
+  /**
+   * Runs `read` now and then again every so many seconds, 10 or more, while somebody sees the window. The next one waits for
+   * the last one to end. Whoever only looks away for a moment gets the next one when it is due. Gives a way to stop it.
+   */
+  every(seconds: number, read: () => Promise<unknown>): () => void {
+    const pace = Math.max(10, seconds) * 1000
+    let over = false, last = -Infinity, busy = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const plan = () => {
+      clearTimeout(timer)
+      if (over || busy || !seen) return
+      timer = setTimeout(async () => {
+        busy = true
+        try { await read() } catch { /* the app shows its own errors */ }
+        busy = false
+        last = Date.now()
+        plan()
+      }, Math.max(0, last + pace - Date.now()))
+    }
+    looks.add(plan)
+    plan()
+    return () => { over = true; looks.delete(plan); clearTimeout(timer) }
+  },
+
+  /** Remembers a choice for this Pi on this computer or phone. Undefined forgets it. */
+  keep(key: string, value: unknown) {
+    if (value === undefined) delete kept[key]
+    else kept[key] = value
+    call<void>('keep', { key, value }).catch(() => {})
+  },
+  kept: <T>(key: string) => kept[key] as T | undefined,
+
+  /** Shows a short message, with a button if you give one. */
+  tell(text: string, more: { bad?: boolean; button?: string; run?: () => void } = {}) {
+    void call<boolean>('tell', { text, bad: !!more.bad, button: more.button }).then((clicked) => { if (clicked) more.run?.() }, () => {})
+  },
+  /** Opens a menu at a place in the window, or a sheet on a phone. Null in the list draws a line. Gives the number of what was chosen, or null. */
+  menu: (items: (Item | null)[], at: { x: number; y: number; title?: string; note?: string }) => call<number | null>('menu', { items, ...at }),
+  /** Asks a question with up to three answers. The last one is what you suggest. Gives the number of the answer, or null. */
+  question: (title: string, text: string, answers: string[]) => call<number | null>('question', { title, text, answers }),
+
+  /** While true, Pi Remote waits with closing the window until it is false. */
+  unsaved(on: boolean) { send({ do: 'unsaved', on }) },
+  /** Runs when the window comes to the front, or files changed elsewhere in Pi Remote. Read your files again here. */
+  onFront(run: () => void): () => void { fronts.add(run); return () => fronts.delete(run) },
+  /** Until you call what it gives back, Back on a phone runs this instead of leaving the app. Use it for what lies over your page. */
+  onBack(run: () => void): () => void {
+    const mine = () => run()
+    backs.push(mine)
+    send({ do: 'layers', count: backs.length })
+    return () => {
+      const at = backs.indexOf(mine)
+      if (at < 0) return
+      backs.splice(at, 1)
+      send({ do: 'layers', count: backs.length })
+    }
+  },
+  /** A short tap to feel, on a phone. */
+  buzz(ms = 8) { if (start.device.phone) send({ do: 'buzz', ms }) },
+}

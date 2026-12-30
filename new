@@ -1,0 +1,19 @@
+#!/usr/bin/env node
+/** Makes the folder for a new app from the starter app: ./new shopping-list */
+import fs from 'node:fs'
+import path from 'node:path'
+import { APPS, idOk, ROOT } from './scripts/app.mjs'
+
+const id = process.argv[2]
+const stop = (why) => { console.error(why); process.exit(1) }
+if (!id) stop('What shall it be called? For example: ./new shopping-list')
+if (!idOk(id)) stop('The name may have 1 to 40 small letters, digits and dashes')
+const to = path.join(APPS, id)
+if (fs.existsSync(to)) stop(`apps/${id} is there already`)
+fs.cpSync(path.join(ROOT, 'starter'), to, { recursive: true })
+const name = id.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ')
+for (const file of ['app.toml', 'README.md', 'window/index.html']) {
+  const at = path.join(to, file)
+  fs.writeFileSync(at, fs.readFileSync(at, 'utf8').replaceAll('starter', id).replaceAll('Starter', name))
+}
+console.log(`Made apps/${id}. Look at it with ./try ${id}`)

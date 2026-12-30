@@ -1,0 +1,37 @@
+#!/usr/bin/env node
+/** Opens an app in the browser, with a pretend Pi: ./try tasks. It builds again each time you load the page. */
+import { execFile } from 'node:child_process'
+import http from 'node:http'
+import path from 'node:path'
+import { build } from 'esbuild'
+import { readApp, ROOT } from './scripts/app.mjs'
+import { windowFiles } from './scripts/build.mjs'
+
+const [id, port = '1460'] = process.argv.slice(2)
+if (!id) { console.error('Which app? For example: ./try tasks'); process.exit(1) }
+const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', woff2: 'font/woff2' }
+// The same policy as the closed box of Pi Remote has, so that nothing works here and fails there.
+const POLICY = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types 'none'; sandbox allow-scripts allow-forms"
+let files = new Map()
+http.createServer(async (request, response) => {
+  const name = new URL(request.url, 'http://x').pathname
+  const send = (type, body, more = {}) => { response.writeHead(200, { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-store', ...more }); response.end(body) }
+  try {
+    if (name === '/') return send('text/html', await (await import('node:fs/promises')).readFile(path.join(ROOT, 'trying/index.html')))
+    if (name === '/app.json') return send('application/json', JSON.stringify(readApp(id)))
+    if (name === '/host.js') return send('text/javascript', (await build({ entryPoints: [path.join(ROOT, 'trying/host.ts')], bundle: true, write: false, format: 'esm', target: 'es2022' })).outputFiles[0].contents)
+    if (name === '/window/index.html') files = await windowFiles(path.join(ROOT, 'apps', id, 'window'))
+    const file = files.get(name.replace(/^\/window\//, ''))
+    if (file) return send(TYPES[name.split('.').pop()], file, { 'Content-Security-Policy': POLICY.replaceAll("'self'", `http://127.0.0.1:${port}`), 'Access-Control-Allow-Origin': 'null' })
+    response.writeHead(404).end()
+  } catch (e) {
+    console.error(String(e.message ?? e))
+    response.writeHead(500).end(String(e.message ?? e))
+  }
+}).listen(Number(port), '127.0.0.1', () => {
+  const at = `http://127.0.0.1:${port}/`
+  const { wrong } = readApp(id)
+  wrong.forEach((w) => console.log(`Still to do: ${w}`))
+  console.log(`${id} is at ${at}  (Ctrl-C ends it)`)
+  if (process.platform === 'darwin' && !process.env.CI && !process.env.QUIET) execFile('open', [at])
+})

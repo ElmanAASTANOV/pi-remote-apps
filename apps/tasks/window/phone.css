@@ -1,0 +1,23 @@
+/* The board on a phone: one column at a time. */
+.faces { flex: none; min-height: 48px; padding: 0 6px; display: flex; align-items: center; } .faces .avatar { border-radius: 50%; box-shadow: 0 0 0 2.5px var(--window); } .faces .avatar + .avatar { margin-left: -12px; }
+.task-sum { flex: none; padding: 2px 22px 8px; display: grid; gap: 7px; } .task-sum > span { height: 8px; border-radius: 4px; overflow: hidden; background: var(--soft); } .task-sum i { display: block; height: 100%; border-radius: 4px; background: #37b679; transform-origin: 0 50%; transition: transform .5s cubic-bezier(.32, .72, 0, 1); } .task-sum p { font-size: 14px; color: var(--dim); } .task-sum b { color: var(--text); }
+.task-problem { flex: none; margin: 0 16px 10px; }
+.task-tabs { flex: none; } .task-tabs .chips { gap: 8px; } .task-tabs .chips button { flex: 1; justify-content: center; padding: 0 8px; white-space: pre; font-variant-numeric: tabular-nums; } .task-tabs button.over { background: var(--accent); color: var(--on-accent); }
+/* Each column is as wide as the screen, less the edge of the next one. The browser moves them by itself, which costs least. */
+.task-pages { flex: 1; min-height: 0; display: flex; overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; background: var(--window); }
+.task-pages > .scroll { flex: none; width: 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; padding-top: 4px; }
+.task-pages ul { position: relative; display: grid; gap: 10px; }
+.task { display: flex; border-radius: 22px; background: var(--card); -webkit-touch-callout: none; } .task.lifted { position: absolute; z-index: 6; pointer-events: none; will-change: transform; box-shadow: 0 14px 34px #00000038; }
+.task.carried { opacity: 0; } .scroll:has(.carried) .task:not(.carried) { transition: transform .24s cubic-bezier(.32, .72, 0, 1); } .scroll.is-put .task { transition: none !important; }
+.task-ring { flex: none; width: 58px; min-height: 58px; padding: 16px 0 0 16px; display: flex; align-items: flex-start; } .task-ring:active .tring { transform: scale(.86); }
+.task-body { flex: 1; min-width: 0; padding: 17px 16px 16px 0; display: grid; align-content: start; gap: 6px; } .task-body b { font-size: 16.5px; line-height: 1.3; overflow-wrap: anywhere; } .task-body > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; font-size: 15px; line-height: 1.4; color: var(--dim); white-space: pre-line; overflow-wrap: anywhere; } .task-body small { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--dim); }
+.task-body .avatar { border-radius: 50%; }
+.task.done b { color: var(--dim); }
+.tring { width: 26px; height: 26px; fill: none; stroke: #6b7780; stroke-width: 2.4; transition: transform .2s var(--spring); } .tring.doing { stroke: #d98324; } .tring .half { fill: #d98324; stroke: none; } .tring.done { stroke: #2f9159; } .tring.done circle { fill: #2f9159; } .tring .tick { stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.task.fresh .tick { stroke-dasharray: 1; animation: tick .4s .12s ease-out backwards; } @keyframes tick { from { stroke-dashoffset: 1; } }
+.task-none { padding: 54px 20px; text-align: center; color: var(--dim); }
+.task-choice { display: grid; gap: 4px; } .task-choice p { padding: 0 4px; font-size: 14px; font-weight: 600; color: var(--dim); } .task-choice .chips { margin: 0 -22px; padding: 2px 22px 4px; }
+.task-start { flex: 1; } .task-paper { width: 168px; margin-bottom: 14px; padding: 20px 18px; border-radius: 22px; display: grid; gap: 14px; background: var(--card); transform: rotate(-3deg); } .task-paper p { display: flex; align-items: center; gap: 12px; } .task-paper p > i { flex: 1; height: 9px; border-radius: 5px; background: var(--soft); } .task-paper p:nth-child(2) > i { flex: .7; } .task-paper p:nth-child(3) > i { flex: .85; }
+.avatar { flex: none; display: grid; place-items: center; border-radius: 50%; color: #fff; font-weight: 600; line-height: 1; }
+.sheet-form .problem { margin: 0; } .bar-title small.bad { color: var(--bad); }
+body:has(.fab) .scroll { padding-bottom: calc(100px + var(--bottom)); }
