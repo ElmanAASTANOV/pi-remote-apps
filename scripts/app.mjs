@@ -17,7 +17,7 @@ export const isOlder = (a, b) => { const [x, y] = [numbers(a), numbers(b)]; cons
 const SYSTEM = ['stoker', 'flue']
 const TYPES = ['window', 'system']
 const MAY = /^(?:(?:read|change):~?\/[^\n]*|people|status)$/
-export const LIMITS = { window: 3_000_000, files: 60, icon: 20_000, program: 8_000_000 }
+export const LIMITS = { window: 3_000_000, files: 60, icon: 20_000, picture: 90_000, program: 8_000_000 }
 
 /** A link can look up a name, and so carry data out of the box. The same rule stands in src-tauri/src/closed.rs of Pi Remote. */
 export function harmless(name, text) {
@@ -40,7 +40,7 @@ export function readApp(id, from = path.join(APPS, id)) {
   const text = (name) => { try { return fs.readFileSync(path.join(from, name), 'utf8') } catch { wrong.push(`${name} is missing`); return '' } }
   let app = {}
   try { app = parse(text('app.toml')) } catch (e) { wrong.push(`app.toml can't be read: ${e.message.split('\n')[0]}`) }
-  const known = ['id', 'name', 'about', 'version', 'type', 'pi-remote', 'needs', 'may', 'window']
+  const known = ['id', 'name', 'about', 'version', 'type', 'pi-remote', 'needs', 'may', 'window', 'color', 'points']
   for (const key of Object.keys(app)) need(known.includes(key), `app.toml has “${key}”, which nobody knows`)
   need(idOk(id), 'the name of the folder may have 1 to 40 small letters, digits and dashes')
   need(!TAKEN.includes(id) && !/^g\d+$/.test(id), `Pi Remote has something called ${id} already, so the folder needs another name`)
@@ -53,6 +53,8 @@ export function readApp(id, from = path.join(APPS, id)) {
   need(app.type !== 'system' || SYSTEM.includes(id), 'the type system is only for Stoker and Flue')
   need(Array.isArray(app.needs) && app.needs.every((n) => SYSTEM.includes(n)), `needs may list only ${SYSTEM.join(' and ')}`)
   need(Array.isArray(app.may) && app.may.every((m) => typeof m === 'string' && MAY.test(m) && !m.split('/').includes('..')), 'may has something in it that nobody knows. See GUIDE.md')
+  need(/^#[0-9a-f]{6}$/.test(app.color ?? ''), 'color has to be the colour of the app, such as #4d5bd1. The Store shows the app on it')
+  need(Array.isArray(app.points) && app.points.length >= 1 && app.points.length <= 4 && app.points.every((p) => typeof p === 'string' && p.length > 0 && p.length <= 90), 'points has to have 1 to 4 lines of up to 90 letters that say what the app is good for')
   if (app.type === 'window') {
     const size = app.window?.size
     need(Array.isArray(size) && size.length === 2 && size.every((n) => Number.isInteger(n) && n >= 320 && n <= 1400), 'size of [window] has to be two numbers from 320 to 1400')
@@ -62,10 +64,20 @@ export function readApp(id, from = path.join(APPS, id)) {
   need(icon.startsWith('<svg') && /viewBox="0 0 64 64"/.test(icon), 'icon.svg has to be a drawing with viewBox="0 0 64 64"')
   need(harmless('icon.svg', icon) && !/\bhref\s*=\s*["'](?!#)|url\((?!["']?#)|<text\b|<image\b/i.test(icon), 'icon.svg may have no text and nothing from outside')
   need(icon.length <= LIMITS.icon, `icon.svg may have up to ${LIMITS.icon / 1000} kB`)
+  // How the app looks. The one for a dark screen may be left out.
+  const pictures = {}
+  for (const [look, name] of [['light', 'picture.webp'], ['dark', 'picture-dark.webp']]) {
+    const file = path.join(from, name)
+    if (!fs.existsSync(file)) { need(look === 'dark', `${name} is missing. It shows the app in the Store, about 1100 points wide`); continue }
+    const bytes = fs.readFileSync(file)
+    need(bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP', `${name} is no WebP picture`)
+    need(bytes.length <= LIMITS.picture, `${name} may have up to ${LIMITS.picture / 1000} kB`)
+    pictures[look] = bytes
+  }
   text('README.md')
   const changes = changesOf(text('CHANGES.md'), app.version)
   need(changes?.length, `CHANGES.md needs a part “## ${app.version}” that says what is new`)
-  return { ...app, icon, changes: changes ?? [], from, wrong }
+  return { ...app, icon, pictures, changes: changes ?? [], from, wrong }
 }
 
 export const allApps = () => fs.readdirSync(APPS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort()

@@ -1,6 +1,11 @@
 id = "starter"
 name = "Starter"
 about = "Say in one sentence what it does"
+color = "#3a6ea5"               # the Store shows the app on it
+points = [
+  "One line on what it is good for",
+  "Another one, up to four in all",
+]
 version = "0.1.0"
 type = "window"
 pi-remote = "0.20.0"        # the oldest version of Pi Remote it works with

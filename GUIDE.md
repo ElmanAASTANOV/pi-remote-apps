@@ -41,6 +41,8 @@ pnpm install
 apps/shopping-list/
   app.toml           what the app is and what it may do
   icon.svg           64 × 64, no text, nothing from outside
+  picture.webp       the app at work, for its page in the Store
+  picture-dark.webp  the same on a dark screen. You may leave it out
   README.md          what it does, and what it can't do
   CHANGES.md         one part for each version
   window/index.html  the window
@@ -56,6 +58,11 @@ The starter app is a small note that saves itself. It already does the hard part
 id = "shopping-list"
 name = "Shopping List"
 about = "What to buy, for everybody at home"   # one sentence, up to 60 letters
+color = "#3a8f5c"                     # its page in the Store has this colour
+points = [                            # what it is good for: 1 to 4 lines of up to 90 letters
+  "Everybody at home adds to the same list",
+  "Works in the shop, on the phone",
+]
 version = "0.1.0"
 type = "window"
 pi-remote = "0.20.0"                  # the oldest version of Pi Remote it works with
@@ -65,6 +72,16 @@ may = ["change:~/shopping.txt"]       # what it may do
 [window]
 size = [560, 420]                     # on a computer. A phone gives it the full screen
 ```
+
+### Show it at its best
+
+The page of your app in the Store shows its colour, its icon, your `points` and one picture.
+
+- Take a colour from your icon. White text has to be easy to read on it.
+- Take the picture of the whole window with sample data, about 1100 points wide. Up to 90 kB.
+- On a Mac: ⇧⌘4, then the space bar, then click the window. Then `cwebp -q 80 -resize 1100 0 window.png -o picture.webp`.
+
+The picture is not on the Pi. Pi Remote gets it from GitHub once, when somebody opens the page of your app.
 
 ### What it may do
 

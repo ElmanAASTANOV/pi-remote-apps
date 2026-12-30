@@ -1,6 +1,12 @@
 id = "flue"
 name = "Flue"
 about = "Gives your apps web addresses and https"
+color = "#2f7480"
+points = [
+  "Opens your apps under names such as weather.local",
+  "Encrypts them with https, and makes the certificates for home itself",
+  "Shares visitors between copies, and asks for a key if you want",
+]
 version = "0.1.4"
 type = "system"
 pi-remote = "0.20.0"

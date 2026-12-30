@@ -111,9 +111,11 @@ function keep(name, bytes, end = '') {
 
 /** Gives what the list says about the app. */
 export async function buildApp(id) {
-  const { from, wrong, changes, ...app } = readApp(id)
+  const { from, wrong, changes, pictures, ...app } = readApp(id)
   if (wrong.length) throw new Error(`${id}: ${wrong.join('; ')}`)
   const entry = { id, name: app.name, about: app.about, version: app.version, type: app.type, 'pi-remote': app['pi-remote'], needs: app.needs, may: app.may, ...(app.window && { window: app.window }), icon: app.icon }
+  // Only the Store needs these, so they are not on the Pi. Pi Remote gets a picture when somebody looks at the app.
+  const shown = { color: app.color, points: app.points, pictures: Object.fromEntries(Object.entries(pictures).map(([look, bytes]) => [look, keep(`${id}-${app.version}-${look}`, bytes, '.webp')])) }
   if (app.type === 'system') {
     const files = {}
     for (const chip of ['arm', 'arm64']) {
@@ -124,7 +126,7 @@ export async function buildApp(id) {
       if (bytes.readUInt16LE(18) !== (chip === 'arm' ? 40 : 183)) throw new Error(`${id}: ${chip} is built for another chip`)
       files[chip] = keep(`${id}-${app.version}-${chip}`, bytes)
     }
-    return { ...entry, changes, files }
+    return { ...entry, ...shown, changes, files }
   }
   const files = await windowFiles(path.join(from, 'window'))
   for (const [name, bytes] of files) {
@@ -138,7 +140,7 @@ export async function buildApp(id) {
   // One line, so that the Pi can say with `cat` what is installed.
   const about = Buffer.from(`${JSON.stringify({ ...entry, sum })}\n`)
   const all = new Map([['app.json', about], ...[...files].map(([name, bytes]) => [`window/${name}`, bytes])])
-  return { ...entry, sum, changes, files: { all: keep(`${id}-${app.version}`, gzipSync(tar(all), { level: 9 }), '.tar.gz') } }
+  return { ...entry, ...shown, sum, changes, files: { all: keep(`${id}-${app.version}`, gzipSync(tar(all), { level: 9 }), '.tar.gz') } }
 }
 
 if (process.argv[1] === import.meta.filename) {
