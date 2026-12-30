@@ -1,4 +1,4 @@
-# Brings new versions to the Store after each merge into main. It builds and tests what is not out yet, signs the list, and
+# Brings new versions to the Store after each change of main. It builds and tests what is not out yet, signs the list, and
 # puts both into the release `store`, where Pi Remote looks. A version that is out never changes.
 name: Store
 on:
@@ -27,6 +27,7 @@ jobs:
         with:
           node-version: 24
       - run: npm install --global pnpm@10 && pnpm install --frozen-lockfile
+      - run: scripts/tell-why ./check # not every change comes as a pull request
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
