@@ -1,0 +1,16 @@
+{
+  "The question can't be read: {e}": {"de": "Die Frage lässt sich nicht lesen: {e}", "az": "Sorğunu oxumaq olmur: {e}"},
+  "Somebody else is testing this device right now. Try again in a minute": {"de": "Gerade testet jemand anderes dieses Gerät. Versuch es in einer Minute noch einmal", "az": "Bu cihazı indi başqası yoxlayır. Bir dəqiqədən sonra yenidən cəhd edin"},
+  "The Pi has no internet at the moment": {"de": "Der Pi hat gerade kein Internet", "az": "Pi-nin hazırda interneti yoxdur"},
+  "The certificate of {host} does not fit the date. Is the clock of the Pi right?": {"de": "Das Zertifikat von {host} passt nicht zum Datum. Geht die Uhr des Pi richtig?", "az": "{host} sertifikatı tarixə uyğun gəlmir. Pi-nin saatı düzdürmü?"},
+  "No safe connection to {host}: {e}": {"de": "Keine sichere Verbindung zu {host}: {e}", "az": "{host} ilə təhlükəsiz bağlantı yoxdur: {e}"},
+  "{host} did not answer in time": {"de": "{host} hat nicht rechtzeitig geantwortet", "az": "{host} vaxtında cavab vermədi"},
+  "The connection broke off": {"de": "Die Verbindung ist abgerissen", "az": "Bağlantı kəsildi"},
+  "{host} can't be reached: {e}": {"de": "{host} ist nicht erreichbar: {e}", "az": "{host} əlçatan deyil: {e}"},
+  "{host} wants a break from tests. Try again in an hour": {"de": "{host} braucht eine Pause von Tests. Versuch es in einer Stunde noch einmal", "az": "{host} yoxlamalara fasilə istəyir. Bir saatdan sonra yenidən cəhd edin"},
+  "{host} refused the test: {status}": {"de": "{host} hat den Test abgelehnt: {status}", "az": "{host} yoxlamadan imtina etdi: {status}"},
+  "This disk is not there any more": {"de": "Dieses Laufwerk ist nicht mehr da", "az": "Bu disk artıq yoxdur"},
+  "This disk is too full for a test. It needs 100 MB of room": {"de": "Dieses Laufwerk ist zu voll für einen Test. Er braucht 100 MB Platz", "az": "Bu disk yoxlama üçün çox doludur. 100 MB yer lazımdır"},
+  "You may not write to this disk, so it can't be tested": {"de": "Du darfst auf dieses Laufwerk nicht schreiben, also lässt es sich nicht testen", "az": "Bu diskə yaza bilməzsiniz, ona görə onu yoxlamaq olmur"},
+  "The disk did not work as it should: {e}": {"de": "Das Laufwerk hat nicht richtig funktioniert: {e}", "az": "Disk lazım olduğu kimi işləmədi: {e}"}
+}
