@@ -59,7 +59,7 @@ function heard(m) {
   if (m.says) line(`${m.says[0] === me.id ? wanted.name : names.get(m.says[0])}: ${m.says[1]}`)
   if (m.wears) { if (m.wears[0] === me.id) { worn = m.wears[1]; drawBag(); showWorn() } else dress.set(...m.wears) }
   if (m.body) showBody(m.body)
-  if (m.woke !== undefined) { playing = false; left = false; $('#bag').hidden = true; $('#load').hidden = false; $('#load p').textContent = `${m.woke}. You wake where you began, and your bag is with you.`; woke = performance.now() + 2500 }
+  if (m.woke !== undefined) { playing = false; left = false; $('#bag').hidden = true; document.body.classList.remove('bagged'); $('#load').hidden = false; $('#load p').textContent = `${m.woke}. You wake where you began, and your bag is with you.`; woke = performance.now() + 2500 }
   if (m.bag) showBag(m.bag)
   if (m.clock) clock = m.clock
   if (m.back) { me.at = m.back; me.speed = [0, 0, 0] }
@@ -73,7 +73,7 @@ function news(v) {
 }
 function moved(all, id, i, v, more) { const to = [v.getInt16(i) / 16, v.getInt16(i + 2) / 16, v.getInt16(i + 4) / 16]; let o = all.get(id); if (!o) all.set(id, o = { at: to.slice(), step: 0, face: 0 }); o.to = to; o.heard = performance.now(); more(o) }
 const pack = (size, fill) => { const v = new DataView(new ArrayBuffer(size)); fill(v); if (socket.readyState === 1) socket.send(v.buffer) }
-function leave(why = '') { wanted = null; world = null; playing = false; const s = socket; socket = null; s?.close(); showLand(); document.exitPointerLock?.(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); for (const id of ['#play', '#pause', '#load', '#bag']) $(id).hidden = true; tags.replaceChildren(); home.hidden = false; showWorlds().then(() => say(why)) }
+function leave(why = '') { document.body.classList.remove('bagged'); wanted = null; world = null; playing = false; const s = socket; socket = null; s?.close(); showLand(); document.exitPointerLock?.(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); for (const id of ['#play', '#pause', '#load', '#bag']) $(id).hidden = true; tags.replaceChildren(); home.hidden = false; showWorlds().then(() => say(why)) }
 
 // ---- the bag and the belt
 function icon(id) { const c = document.createElement('canvas'); c.width = c.height = 48; const x = c.getContext('2d'), b = BLOCK[id], pic = (t, f) => { const p = document.createElement('canvas'); p.width = p.height = 16; const q = p.getContext('2d'), d = q.createImageData(16, 16); for (let i = 0; i < 1024; i++) d.data[i] = pixels[t * 1024 + i] * (i % 4 < 3 ? f : 1); q.putImageData(d, 0, 0); return p }; x.imageSmoothingEnabled = false; x.setTransform(1.25, .625, -1.25, .625, 24, 3); x.drawImage(pic(b.top, 1.05), 0, 0); x.setTransform(1.25, .625, 0, 1.4, 4, 13); x.drawImage(pic(b.side, .82), 0, 0); x.setTransform(1.25, -.625, 0, 1.4, 24, 23); x.drawImage(pic(b.side, .62), 0, 0); return c }
@@ -85,20 +85,27 @@ const wish = w => { if (socket?.readyState === 1) socket.send(JSON.stringify(w))
 function showBody(b) {
   if (b[0] < body[0]) { const e = $('#body'); e.classList.remove('hurt'); void e.offsetWidth; e.classList.add('hurt') } body = b
   for (const [i, ring, text, name] of [[0, '#hp', '#ht', 'Health'], [1, '#fp', '#ft', 'Food'], [2, '#ap', '#at', 'Air']]) { const off = i === 2 && b[2] > 99; $(ring).style.display = off ? 'none' : ''; $(ring).style.strokeDasharray = `${b[i]} 100`; $(text).hidden = off; $(text).textContent = `${name} ${b[i]}`; $(text).className = b[i] <= 25 ? 'low' : '' }
-  $('#how').textContent = `Health ${b[0]} of 100. ${b[1] > 75 ? 'You are full' : b[1] > 50 ? 'You could eat something' : b[1] > 20 ? 'You are hungry, so you don’t heal' : 'You are starving'}: food ${b[1]} of 100.`
 }
 const showWorn = () => { const w = $('#wt'), on = worn.filter(Boolean); w.replaceChildren(...on.map(pictureOf)); w.hidden = !on.length; w.title = on.map(nameOf).join(', ') }
-const openBag = () => { $('#bag').hidden = false; $('#pause').hidden = true; drawBag(); document.exitPointerLock(); $('#shut').focus() }; $('#shut').onclick = () => lock()
+const openBag = () => { $('#bag').hidden = false; $('#pause').hidden = true; document.body.classList.add('bagged'); spun = 0; drawBag(); inform(); document.exitPointerLock(); $('#shut').focus({ focusVisible: false }) }; $('#shut').onclick = () => lock()
+let spun = 0, over = null
+$('#body2').onpointerdown = e => { if (e.target.closest('button')) return; e.currentTarget.setPointerCapture(e.pointerId) }; $('#body2').onpointermove = e => { if (e.buttons) spun += e.movementX * .012 }
+const inform = (t = '') => { $('#info').textContent = t || (Object.keys(bag).length ? 'Click a thing to use it. Drag it to your belt, or point at it and press 1 to 8.' : 'Nothing in here yet. Hold the left mouse button on a block to dig it, or click a sheep for wool.') }
+function toBelt(id, place) { const old = belt.indexOf(id); if (old >= 0) belt[old] = belt[place]; belt[place] = id; drawBelt(); drawBag() }
+/** What can be made, once for each thing. Several ways to it, such as two kinds of wood, count as one. */
+const ways = () => { const all = new Map(); RECIPES.forEach(([what, many, needs], i) => { const list = Object.entries(needs), ready = list.every(([k, n]) => (bag[k] || 0) >= n), old = all.get(what); if (!old || (ready && !old.ready)) all.set(what, { i, what, many, list, ready }) }); return [...all.values()].sort((a, b) => b.ready - a.ready) }
 /** Builds the page of the bag anew, and leaves the focus where it was. */
 function drawBag() {
   if ($('#bag').hidden || !me) return
-  const at = document.activeElement?.dataset?.k, el = (tag, ...inside) => { const e = document.createElement(tag); e.append(...inside); return e }, button = (k, text, run, off) => { const b = el('button', text); b.dataset.k = k; b.disabled = !!off; b.onclick = run; return b }, small = (t, no) => { const s = el('small', t); if (no) s.className = 'no'; return s }
-  $('#me2').replaceChildren(figure(worn, COATS[me.id % 8]))
-  $('#worn').replaceChildren(...PLACES.map((p, i) => worn[i] ? el('li', pictureOf(worn[i]), el('span', nameOf(worn[i]), small(p)), button('off' + i, 'Take off', () => wish({ off: i }))) : el('li', el('span', p, small('Nothing')))))
-  const ids = Object.keys(bag).map(Number)
-  $('#things').replaceChildren(...ids.map(id => { const t = THING[id], held = belt[chosen] === id, b = button('i' + id, '', () => { if (t?.food) wish({ eat: id }); else if (t) wish({ wear: id }); else { const old = belt.indexOf(id); if (old >= 0) belt[old] = belt[chosen]; belt[chosen] = id; drawBelt(); drawBag() } }); b.className = held ? 'held' : ''; b.append(pictureOf(id), `${nameOf(id)}`, small(`${bag[id]}, ${t?.food ? 'eat' : t ? 'put on' : held ? 'in your hand' : 'take in hand'}`)); return el('li', b) })); for (let i = ids.length; i < 15; i++) { const n = el('li'); n.className = 'none'; $('#things').append(n) }
-  $('#makes').replaceChildren(...RECIPES.map(([what, many, needs], i) => { const miss = Object.entries(needs).filter(([k, n]) => (bag[k] || 0) < n), list = Object.entries(needs).map(([k, n]) => `${n} ${nameOf(k)}`).join(', '); return el('li', pictureOf(what), el('span', `${many > 1 ? many + ' ' : ''}${nameOf(what)}`, small(miss.length ? `${list}, ${miss.map(([k, n]) => `${n - (bag[k] || 0)} missing`).join(', ')}` : list, miss.length)), button('m' + i, 'Make', () => wish({ make: i }), miss.length)) }))
-  if (at) (document.querySelector(`[data-k="${at}"]:not(:disabled)`) || $('#shut')).focus()
+  const at = document.activeElement?.dataset?.k, make = (tag, name, ...inside) => { const e = document.createElement(tag); e.className = name; e.append(...inside); return e }
+  const about = (e, text, id) => { e.setAttribute('aria-label', text); e.onpointerenter = e.onfocus = () => { over = id; inform(text) }; e.onpointerleave = () => { over = null; inform() } }
+  const pouch = (id, key, run, text) => { const n = make('b', '', bag[id]), e = make('button', 'pouch' + (belt[chosen] === id ? ' held' : ''), pictureOf(id), n); e.dataset.k = key; e.onclick = run; about(e, text, id); if (BLOCK[id]) { e.draggable = true; e.ondragstart = d => d.dataTransfer.setData('text/plain', id) } return e }
+  const none = () => make('div', 'pouch none'), ids = Object.keys(bag).map(Number)
+  $('#things').replaceChildren(...ids.map(id => { const t = THING[id]; return pouch(id, 'i' + id, () => t?.food ? wish({ eat: id }) : t ? wish({ wear: id }) : toBelt(id, chosen), `${nameOf(id)}, ${bag[id]}. ${t?.food ? body[1] > 99 ? 'You are full now' : `Click to eat it. It fills ${t.food} of 100` : t ? 'Click to put it on' : 'Click to take it in your hand'}`) }), ...Array.from({ length: Math.max(0, (Math.ceil(ids.length / 8) || 1) * 8 - ids.length, 24 - ids.length) }, none))
+  $('#belt2').replaceChildren(...belt.map((id, i) => { const e = id ? pouch(id, 'b' + i, () => { chosen = i; drawBelt(); drawBag() }, `${nameOf(id)} is on place ${i + 1} of your belt`) : none(); e.ondragover = d => { d.preventDefault(); e.classList.add('over') }; e.ondragleave = () => e.classList.remove('over'); e.ondrop = d => { d.preventDefault(); const id = +d.dataTransfer.getData('text/plain'); if (bag[id] && BLOCK[id]) toBelt(id, i) }; return e }))
+  $('#worn').replaceChildren(...PLACES.map((p, i) => { const id = worn[i], e = make('button', '', pictureOf(id || 101 + i)); e.dataset.k = 'w' + i; e.disabled = !id; e.style.top = `calc(${[14, 33, 57, 77][i]}% - 32px)`; e.style.left = i % 2 ? 'calc(50% + min(150px, 30%))' : 'calc(50% - min(150px, 30%) - 64px)'; about(e, id ? `${nameOf(id)}. Click to take it off` : `${p}: nothing on`); e.onclick = () => wish({ off: i }); return e }))
+  $('#makes').replaceChildren(...ways().map(w => { const e = make('button', 'card' + (w.ready ? '' : ' no'), pictureOf(w.what), make('strong', '', (w.many > 1 ? w.many + ' ' : '') + nameOf(w.what)), make('span', '', ...w.list.flatMap(([k, n]) => [pictureOf(+k), (bag[k] || 0) >= n ? `${n}` : `${bag[k] || 0} of ${n}`]))); e.dataset.k = 'm' + w.what; e.setAttribute('aria-disabled', !w.ready); const miss = w.list.filter(([k, n]) => (bag[k] || 0) < n).map(([k, n]) => `${n - (bag[k] || 0)} ${nameOf(k)}`).join(' and '); about(e, w.ready ? `Click to make ${nameOf(w.what)}` : `${nameOf(w.what)}: you still need ${miss}`); e.onclick = () => { if (w.ready) wish({ make: w.i }) }; return e }))
+  if (at) document.querySelector(`[data-k="${at}"]:not(:disabled)`)?.focus({ focusVisible: false })
 }
 /** The animal you look at, if it is near and nothing stands in between. */
 function beastAhead() { const e = eyes(), d = gaze(); let best = 0, near = aim ? Math.hypot(...aim.at.map((v, i) => v + .5 - e[i])) : 4.5; for (const [id, o] of beasts) { const v = [o.at[0] - e[0], o.at[1] + .7 - e[1], o.at[2] - e[2]], along = v[0] * d[0] + v[1] * d[1] + v[2] * d[2]; if (along > 0 && along < Math.min(near, 4.5) && Math.hypot(...v.map((p, i) => p - d[i] * along)) < .75) { near = along; best = id } } return best }
@@ -106,7 +113,7 @@ function beastAhead() { const e = eyes(), d = gaze(); let best = 0, near = aim ?
 // ---- keys and mouse
 const lock = () => { const p = canvas.requestPointerLock(); p?.catch?.(() => {}) }, free = () => document.pointerLockElement !== canvas
 function begin() { looked = 0; $('#pause').hidden = true }
-document.addEventListener('pointerlockchange', () => { if (free()) { keys.clear(); left = false; if (playing && $('#write').hidden && $('#bag').hidden) $('#pause').hidden = false } else $('#pause').hidden = $('#bag').hidden = true })
+document.addEventListener('pointerlockchange', () => { if (free()) { keys.clear(); left = false; if (playing && $('#write').hidden && $('#bag').hidden) $('#pause').hidden = false } else { $('#pause').hidden = $('#bag').hidden = true; document.body.classList.remove('bagged') } })
 canvas.addEventListener('click', () => { if (playing && free()) lock() }); $('#on').onclick = lock; $('#out').onclick = () => leave()
 addEventListener('mousemove', e => { if (free() || !me) return; me.yaw = (me.yaw - e.movementX * .0023 * set.mouse) % (Math.PI * 2); me.pitch = clamp(me.pitch - e.movementY * .0023 * set.mouse, -1.54, 1.54) })
 addEventListener('mousedown', e => { if (free()) return; if (e.button === 0) { left = true; const b = beastAhead(); if (b) { swing = .1; wish({ touch: b }) } } if (e.button === 2) build() }); addEventListener('mouseup', e => { if (e.button === 0) left = false }); addEventListener('contextmenu', e => { if (playing) e.preventDefault() })
@@ -115,6 +122,7 @@ addEventListener('keydown', e => {
   if (!playing || e.target === $('#write')) return
   if (e.code === 'KeyT' && !free()) { e.preventDefault(); $('#write').hidden = false; $('#write').focus(); document.exitPointerLock() }
   if (e.code === 'KeyB' || (e.key === 'Escape' && !$('#bag').hidden)) { e.preventDefault(); return $('#bag').hidden ? openBag() : lock() }
+  if (!$('#bag').hidden && over && BLOCK[over] && /^Digit[1-8]$/.test(e.code)) return toBelt(over, +e.code[5] - 1)
   if (free()) return; if (e.code === 'KeyF') (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})
   if (/^Digit[1-8]$/.test(e.code)) { chosen = +e.code[5] - 1; drawBelt() } keys.add(e.code); if (e.code === 'Space') e.preventDefault()
 }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); left = false })
@@ -152,7 +160,9 @@ function drawOthers(dt, now) {
 function frameOf([x, y, z]) { here = [1, 1]; const e = .012, w = .02; push(); move(x + .5, y, z + .5); for (const a of [-.5 - e, .5 + e]) for (const b of [-e, 1 + e - w]) { box(0, b, a, 1 + e * 2, w, w, '#1b1411'); box(a, b, 0, w, w, 1 + e * 2, '#1b1411') } for (const a of [-.5 - e, .5 + e]) for (const b of [-.5 - e, .5 + e]) box(a, 0, b, w, 1, w, '#1b1411'); pop() }
 function drawHand(now) {
   const e = eyes(), id = belt[chosen], hit = Math.sin(swing), walkBob = me.ground ? Math.hypot(me.speed[0], me.speed[2]) * .0035 : 0, bob = Math.sin(now * .009) * walkBob
-  out = hand; here = [Math.max(.12, lit(sky, e[0], e[1], e[2])), lit(glow, e[0], e[1], e[2])]; push(); move(...e); yaw(me.yaw); pitch(me.pitch); move(-.34 + bob, -.4 + Math.abs(bob), .6 + Math.max(0, hit) * .14)
+  out = hand; here = [Math.max(.12, lit(sky, e[0], e[1], e[2])), lit(glow, e[0], e[1], e[2])]; push(); move(...e); yaw(me.yaw); pitch(-me.pitch)
+  if (!$('#bag').hidden) { const wide = innerWidth / innerHeight, small = innerWidth <= 800, z = small ? 5.2 : 3.05, half = z * Math.tan(.475), b = $('#body2').getBoundingClientRect(); here = [1, .75]; move(-((b.left + b.width / 2) / innerWidth * 2 - 1) * half * wide, small ? .55 : -.92, z); yaw(Math.PI + spun + Math.sin(now * .0006) * .22); traveller(now / 1000, { cloak: COATS[me.id % 8], worn, hem: me.id % 2 ? 'rugRed' : 'rugBlue', hat: HATS[me.id % 4], beard: me.id % 3 === 0 }); pop(); out = live; return }
+  move(-.34 + bob, -.4 + Math.abs(bob), .6 + Math.max(0, hit) * .14)
   if (id) { push(); yaw(.6); pitch(hit * .5); size(.2); box(0, 0, 0, 1, 1, 1, '#ffffff', Object.keys(TILE)[BLOCK[id].side]); box(0, 1, 0, 1, .01, 1, '#ffffff', Object.keys(TILE)[BLOCK[id].top]); pop() }
   pitch(1.15 + hit * .6); yaw(.2); size(.5); if (worn[1]) { box(0, -.62, -.06, .26, .5, .28, COATS[me.id % 8], 'wool'); box(0, -.14, -.06, .28, .06, .3, '#e0a53c') } else box(0, -.62, -.06, .2, .5, .22, '#cfc4aa'); box(0, -.08, -.06, .17, .2, .19, '#c98f66'); pop(); out = live
 }

@@ -20,7 +20,16 @@
   <div id="belt" role="listbox" aria-label="Belt"></div><div id="talk" role="log"></div><input id="write" maxlength="200" aria-label="Say something" hidden>
   <p id="where"></p>
 </div>
-<div id="bag" hidden role="dialog" aria-label="Your bag"><div><header><h2>Your bag</h2><p id="how"></p><button id="shut">Close</button></header><section aria-label="What you wear"><h3>On you</h3><div id="me2"></div><ul id="worn"></ul></section><section aria-label="What you carry"><h3>You carry</h3><ul id="things"></ul></section><section aria-label="What you can make"><h3>Make</h3><ul id="makes"></ul></section></div></div>
+<div id="bag" hidden role="dialog" aria-label="Your bag">
+  <div id="body2"><div id="worn"></div></div>
+  <div id="sack">
+    <header><h2>Your bag</h2><button id="shut" aria-label="Close the bag">Close <kbd>B</kbd></button></header>
+    <div id="things"></div>
+    <h3>On your belt</h3><div id="belt2"></div>
+    <h3>Make</h3><div id="makes"></div>
+    <p id="info"></p>
+  </div>
+</div>
 <div id="pause" hidden><div><h2 id="paused">Paused</h2><p id="keys"><b>W A S D</b> walk, <b>Space</b> jump or swim up, <b>Shift</b> run<br><b>Hold left</b> dig, <b>right</b> build, <b>1 to 8</b> or wheel choose<br><b>B</b> bag and clothes, <b>T</b> talk, <b>F</b> full screen, <b>Esc</b> this page</p><button id="on">Play on</button><button id="out">Leave the world</button></div></div>
 <div id="load" hidden><p>Making the land…</p><progress max="1" value="0"></progress></div>
 <script src="{{blocks.js}}"></script><script src="{{things.js}}"></script><script src="{{world.js}}"></script><script src="{{models.js}}"></script><script src="{{draw.js}}"></script><script src="{{game.js}}"></script>
