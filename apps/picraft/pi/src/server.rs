@@ -157,6 +157,7 @@ fn talk(app: &App, stream: TcpStream) -> io::Result<()> {
         let (method, path) = (r.method.unwrap_or_default(), r.path.unwrap_or_default().split('?').next().unwrap_or_default());
         // a page from elsewhere must not make worlds or play
         let own = head("origin").is_some_and(|o| o.split_once("://").map(|o| o.1) == head("host"));
+        let last = head("connection").is_some_and(|c| c.eq_ignore_ascii_case("close"));
         match (method, path) {
             ("GET", "/play") => {
                 let Some(key) = head("sec-websocket-key").filter(|_| own) else { return send(&stream, "400 Bad Request", "Connection: close\r\n", b"") };
@@ -176,6 +177,7 @@ fn talk(app: &App, stream: TcpStream) -> io::Result<()> {
                 while buf.len() < used + len { let mut b = [0; 1024]; match (&stream).read(&mut b)? { 0 => return Ok(()), n => buf.extend(&b[..n]) } }
                 match app.create(&buf[used..used + len]) { Ok(v) => send_json(&stream, "200 OK", &v)?, Err(why) => send_json(&stream, "409 Conflict", &json!({ "error": why }))? }
                 buf.drain(..used + len);
+                if last { return Ok(()) }
                 continue;
             }
             ("GET", path) => match ASSETS.iter().find(|a| a.url == path) {
@@ -184,6 +186,7 @@ fn talk(app: &App, stream: TcpStream) -> io::Result<()> {
             },
             _ => return send(&stream, "405 Method Not Allowed", "Connection: close\r\n", b""),
         }
+        if last { return Ok(()) }
         buf.drain(..used);
     }
 }

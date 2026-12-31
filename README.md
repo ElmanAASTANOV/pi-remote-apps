@@ -12,6 +12,7 @@ All apps in the Store of [Pi Remote](https://github.com/ElmanAASTANOV/pi-remote)
 | [Uptime](apps/uptime) | Services | Watches your services, and tells you when one stops | A small program |
 | [Karvan](apps/karvan) | Developer tools | Sends requests from your Pi and shows the answer | A small program, only while it sends |
 | [Ulduz](apps/ulduz) | Services | Your films, for everybody at home, on every screen | A small program |
+| [Picraft](apps/picraft) | Games | A block world to build and explore together | A small program |
 
 You get them in Pi Remote, with one click in the Store. There is nothing to download here.
 

@@ -1,0 +1,19 @@
+/* The wood, wool and evening land of the game, in every theme. */
+main { --text: #f6ecd8; --dim: #d9c6a4; --window: #1c1613; --accent: #e8bd6a; --bad: #ffb59a; --weave: repeating-linear-gradient(90deg, #d6c7a4 0 7px, #33415f 7px 14px, #b98a4a 14px 21px, #6c3136 21px 28px);
+  position: relative; flex: 1; min-height: 0; overflow: hidden auto; display: flex; flex-direction: column; isolation: isolate; color-scheme: dark; color: var(--text); background: var(--window); font-size: calc(15 * var(--px)); line-height: 1.45; }
+.phone main { font-size: 16px; } .phone main .bar { background: none; }
+.land { position: fixed; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; } main::before { content: ''; position: fixed; inset: 0; z-index: -1; background: linear-gradient(#1c161300 20%, #1c1613cc 70%); }
+main h1, main h2 { line-height: 1.15; letter-spacing: -.02em; font-weight: 750; text-wrap: balance; } main :focus-visible { outline-color: var(--accent); } main button:disabled { opacity: .6; }
+.middle { flex: 1; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 30px; text-align: center; }
+main .wrong { color: var(--bad); } .page > .wrong { padding: 10px 14px; border-radius: 8px; background: #4a2018; }
+.page { margin-top: auto; display: grid; gap: 14px; padding: 20px 16px calc(20px + var(--bottom)); }
+.head, section { padding: 18px 20px; border-radius: 12px; background: radial-gradient(130% 90% at 50% 0, #4a3028f2, #2c1c17f2); box-shadow: inset 0 0 0 2px #1d120e, inset 0 0 0 4px #6b4a34, 0 10px 30px #0006; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; } .head > div { flex: 1 1 220px; } .head h1 { font-size: calc(26 * var(--px)); } .head p, section > p, main small { margin-top: 4px; color: var(--dim); } section h2 { font-size: calc(20 * var(--px)); }
+section::before { content: ''; display: block; height: 7px; margin-bottom: 14px; background: var(--weave); }
+.go, main .plain { min-height: calc(42 * var(--px)); padding: 0 calc(18 * var(--px)); border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; font-weight: 600; } .go { background: #5d6b3c; } .go:hover:not(:disabled) { background: #6f8049; } main .plain { background: #6c3136; } main .plain:hover:not(:disabled) { background: #87413a; }
+.phone .go, .phone main .plain { min-height: 50px; } .phone .head button { flex: 1; }
+.address { display: flex; align-items: center; gap: 6px; margin-top: 14px; padding: 5px; border-radius: 8px; background: #140d0a; } .address code { flex: 1; min-width: 0; padding-left: 10px; font: 600 calc(16 * var(--px))/1.35 inherit; font-family: inherit; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.more { flex: none; width: calc(42 * var(--px)); height: calc(42 * var(--px)); border-radius: 5px; display: grid; place-items: center; color: var(--accent); } .more:hover { background: #ffffff1a; } .phone .more { width: 48px; height: 48px; }
+.easy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; } main small { margin: 0; font-size: calc(13.5 * var(--px)); } .phone main small, .phone .note { font-size: 14.5px; }
+.note { padding: 0 4px; font-size: calc(13.5 * var(--px)); color: var(--dim); }
+@media (min-width: 640px) { .page { padding: 24px 28px; } }
