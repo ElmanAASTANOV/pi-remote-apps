@@ -1,9 +1,9 @@
 /** What the numbers of a test mean. All speeds are in Mbit/s, those of disks in MB/s, and all times in ms. */
 
 export type Kind = 'card' | 'chip' | 'usb' | 'nvme' | 'disk'
-export interface Internet { download: number; upload: number; delay: number; /** The id of the server. Speeds of two servers can't be compared. */ server?: string }
+export interface Internet { download: number; upload: number; delay: number; /** The id of the server. Speeds of two servers can't be compared. */ server?: string; /** The processor had no moment of rest, so the internet can do more. */ busy?: boolean }
 export interface Home { speed: number; delay: number | null; /** cable, wifi, vpn or other */ way: string | null; /** The processor had no moment of rest, so the network can do more. */ busy: boolean }
-export interface DiskResult { at: string; kind: Kind; name: string | null; write: number; read: number; /** Small files in a second. */ smallWrite: number; smallRead: number }
+export interface DiskResult { at: string; kind: Kind; name: string | null; write: number; read: number; /** Small files in a second. */ smallWrite: number; smallRead: number; /** How much of the time for small reads went to the processor, between 0 and 1. */ busy?: number }
 export interface Wifi { /** In dBm. */ signal: number | null; /** What both sides agreed on. */ rate: number | null }
 /** One test, as it stands in the file. A part that was not tested is not there. */
 export interface Test { at: string; note: string; internet?: Internet; home?: Home; wifi?: Wifi; disks?: DiskResult[] }
@@ -19,9 +19,11 @@ export const levelOf = (speed: number): Level => (speed < ENOUGH.music ? 'slow' 
 export const signalOf = (dbm: number) => (dbm >= SIGNAL.strong ? 'strong' : dbm >= SIGNAL.good ? 'good' : dbm >= SIGNAL.weak ? 'weak' : 'poor') as 'strong' | 'good' | 'weak' | 'poor'
 
 export type DiskLevel = 'good' | 'small' | 'slow'
+/** What the disk alone would do. The processor of a Zero W needs half of the time for itself, and that is not the fault of the card. */
+export const ownReads = (d: DiskResult) => d.smallRead / (1 - (typeof d.busy === 'number' ? Math.min(Math.max(d.busy, 0), 0.6) : 0))
 /** `small` is good for large files alone, as disks that turn are. */
 export function diskLevel(d: DiskResult): DiskLevel {
-  const small = d.smallWrite >= NEEDS.smallWrite && d.smallRead >= NEEDS.smallRead
+  const small = d.smallWrite >= NEEDS.smallWrite && ownReads(d) >= NEEDS.smallRead
   if (d.write >= NEEDS.write && small) return 'good'
   return d.write >= NEEDS.write && d.kind !== 'card' ? 'small' : 'slow'
 }
@@ -29,7 +31,7 @@ export function diskLevel(d: DiskResult): DiskLevel {
 /** Which part holds up the others. `at` is the place of a disk. */
 export type Slow = { is: 'wifi' | 'internet' | 'home' } | { is: 'disk'; kind: Kind; at: string } | { is: 'nothing' }
 export function slowPart({ internet, home, wifi, disks = [] }: Test): Slow {
-  const slowNet = internet && internet.download < ENOUGH.fourK
+  const slowNet = internet && !internet.busy && internet.download < ENOUGH.fourK
   const slowHome = home && home.speed < ENOUGH.fourK && !home.busy && home.way !== 'vpn'
   if (wifi && (slowNet || slowHome)) {
     const far = wifi.signal !== null && wifi.signal < SIGNAL.good
@@ -37,7 +39,7 @@ export function slowPart({ internet, home, wifi, disks = [] }: Test): Slow {
     const both = slowNet && slowHome && home!.way === 'wifi' && home!.speed < internet!.download * 1.3
     if (far || both || (slowHome && home!.way === 'wifi' && home!.speed < ENOUGH.video)) return { is: 'wifi' }
   }
-  if (internet && internet.download < ENOUGH.video) return { is: 'internet' }
+  if (slowNet && internet.download < ENOUGH.video) return { is: 'internet' }
   if (slowHome && home!.speed < ENOUGH.video) return { is: 'home' }
   const disk = disks.find((d) => diskLevel(d) === 'slow')
   return disk ? { is: 'disk', kind: disk.kind, at: disk.at } : { is: 'nothing' }

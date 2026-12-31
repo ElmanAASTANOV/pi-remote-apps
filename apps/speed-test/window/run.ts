@@ -41,6 +41,8 @@ const put = (more: Partial<State>) => { state = { ...state, ...more }; watchers.
 export const getRun = () => state
 export const useRun = () => useSyncExternalStore((run) => { watchers.add(run); return () => watchers.delete(run) }, () => state)
 
+/** From here on the processor holds up a test, and not what is tested. */
+const LIMIT = 0.9
 const canTest = (d: Disk) => d.writable && !d.locked
 export const partsOf = (about: About): Part[] => ['internet', 'home', ...about.disks.filter(canTest).map((d) => d.at)]
 export function flip(part: Part) {
@@ -121,14 +123,15 @@ export async function start(): Promise<Test | null> {
       put({ server })
       step('internet', 'delay')
       const { ms } = await pi.ask<{ ms: number }>('delay', { server })
-      const speeds: number[] = []
+      const speeds: number[] = [], works: number[] = []
       for (const way of ['down', 'up'] as const) {
         step('internet', way)
-        const { bits } = await listen<{ bits: number }>(way, { server }, (_, speed) => { if (speed !== null) put({ speed: speed / 1e6 }) })
+        const { bits, busy } = await listen<{ bits: number; busy?: number | null }>(way, { server }, (_, speed) => { if (speed !== null) put({ speed: speed / 1e6 }) })
         speeds.push(rounded(bits / 1e6))
+        works.push(busy ?? 0)
         await rest('internet', way, speeds.at(-1)!)
       }
-      put({ now: { ...state.now, internet: { download: speeds[0]!, upload: speeds[1]!, delay: rounded(ms), server } } })
+      put({ now: { ...state.now, internet: { download: speeds[0]!, upload: speeds[1]!, delay: rounded(ms), server, ...(works[0]! >= LIMIT && { busy: true }) } } })
     })
     await attempt('home', async () => {
       const speeds: number[] = [], works: number[] = [], delays: number[] = []
@@ -144,7 +147,7 @@ export async function start(): Promise<Test | null> {
         if (got.delay !== null) delays.push(got.delay)
         way = got.link?.kind ?? way
       }
-      const home: Home = { speed: rounded(middle(speeds)), delay: delays.length ? rounded(Math.min(...delays)) : null, way, busy: middle(works) >= 0.9 }
+      const home: Home = { speed: rounded(middle(speeds)), delay: delays.length ? rounded(Math.min(...delays)) : null, way, busy: middle(works) >= LIMIT }
       await rest('home', 'home', home.speed)
       put({ now: { ...state.now, home } })
     })
@@ -155,7 +158,7 @@ export async function start(): Promise<Test | null> {
         if (before.is !== is) { if (state.speed !== null) reach(at, before.is as Measure, state.speed); put({ step: { part: at, is }, speed: null }) }
         if (speed !== null) put({ speed: is === 'write' || is === 'read' ? speed / 1e6 : speed })
       })
-      const disk = { at, kind, name, write: rounded(got.write / 1e6), read: rounded(got.read / 1e6), smallWrite: Math.round(got.smallWrite), smallRead: Math.round(got.smallRead) }
+      const disk = { at, kind, name, write: rounded(got.write / 1e6), read: rounded(got.read / 1e6), smallWrite: Math.round(got.smallWrite), smallRead: Math.round(got.smallRead), ...(got.busy && { busy: got.busy }) }
       for (const is of ['write', 'read', 'smallWrite'] as const) reach(at, is, disk[is])
       await rest(at, 'smallRead', disk.smallRead)
       put({ now: { ...state.now, disks: [...(state.now.disks ?? []), disk] } })

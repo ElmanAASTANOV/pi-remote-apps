@@ -272,6 +272,7 @@ fn reads_and_writes_a_disk_and_leaves_nothing() {
     let before = count();
     let begun = Instant::now();
     let says = ask(&json!({ "do": "disk", "at": disk["at"] }), "");
+    assert!(says["ok"]["busy"].as_f64().is_none_or(|b| (0.0..=1.0).contains(&b)), "{says}");
     for name in ["write", "read", "smallWrite", "smallRead"] {
         assert!(says["ok"][name].as_f64().is_some_and(|n| n > 0.0), "{name}: {says}");
     }

@@ -2,6 +2,7 @@
 //! pulls the plug. Large files say how long a copy takes. Small ones, all over the place, say how the whole Pi feels.
 
 use crate::Failure;
+use crate::here::Busy;
 use crate::here::{self, Disk};
 use crate::home::Noise;
 use crate::live::Needle;
@@ -89,11 +90,12 @@ fn run(disk: &Disk) -> io::Result<Value> {
         file.write_all_at(room.get(SMALL), at)
     }, || file.sync_data())?;
     forget(&file);
+    let busy = Busy::now();
     let small_read = many("smallRead", u64::MAX, || {
         let at = noise.next() % places * SMALL as u64;
         file.read_exact_at(room.get(SMALL), at)
     }, || Ok(()))?;
-    Ok(json!({ "write": write.round(), "read": read.round(), "smallWrite": small_write.round(), "smallRead": small_read.round() }))
+    Ok(json!({ "write": write.round(), "read": read.round(), "smallWrite": small_write.round(), "smallRead": small_read.round(), "busy": busy.share() }))
 }
 
 /// How often it goes in a second.

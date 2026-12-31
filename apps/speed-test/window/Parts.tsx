@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { pi } from 'kit'
 import { bytes, count, dates, digits } from 'kit/language'
 import { Icon } from 'kit/parts'
-import { diskLevel, ENOUGH, levelOf, mbit, NEEDS, placeOf, placeOfSmall, signalOf, slowPart, type DiskResult, type Kind, type Test } from './facts'
+import { diskLevel, ENOUGH, levelOf, mbit, NEEDS, ownReads, placeOf, placeOfSmall, signalOf, slowPart, type DiskResult, type Kind, type Test } from './facts'
 import { Count, Gauge, type Mark } from './Gauge'
 import { choose as chooseServer, flip, keyOf, look, partsOf, serverOf, start, stop, useRun, type Part, type Step } from './run'
 import { load, PATH, remove, rename, useBook } from './tests'
@@ -111,6 +111,8 @@ const DIALS: Record<string, { name: string; unit: (n: number) => string; place: 
   smallWrite: { name: say('small'), unit: (n) => say('unit.files', { n: count(Math.round(n)) as never }), place: placeOfSmall, marks: enough(placeOfSmall(NEEDS.smallWrite)) },
   smallRead: { name: say('small'), unit: (n) => say('unit.files', { n: count(Math.round(n)) as never }), place: placeOfSmall, marks: enough(placeOfSmall(NEEDS.smallRead)) },
 }
+/** Each step has a color of its own, the same one while it runs and in its result. */
+const hueOf = (is: string) => `hue-${({ near: 'down', delay: 'down', smallWrite: 'small', smallRead: 'small' } as Record<string, string>)[is] ?? is}`
 /** One large gauge, and beside it what comes and what is done. It is there while a test runs, and before the first one. */
 export function Stage({ s }: { s: Speed }) {
   const now = s.running && s.step!.part ? s.step! : null
@@ -129,7 +131,7 @@ export function Stage({ s }: { s: Speed }) {
   if (!steps.length) return null
   const arrived = !!now && s.speed !== null && s.reached[keyOf(now.part, now.is)] !== undefined
   return (
-    <section className="stage">
+    <section className={`stage${now ? ` ${hueOf(now.is)}` : steps[0] ? ` ${hueOf(steps[0].is)}` : ''}`}>
       <div className="dial">
         <Gauge large busy={s.running && s.speed === null && !wakes} wakes={wakes && s.speed === null} flows={s.speed !== null && !arrived} arrived={arrived} place={s.speed === null ? null : dial.place(s.speed)} marks={dial.marks} />
         <p className={`number${arrived ? ' arrived' : ''}`}><b>{s.speed === null ? '–' : <Count key={now ? keyOf(now.part, now.is) : ''} value={s.speed} say={dial.unit} />}</b><small>{now ? `${nameOfPart(now.part)} · ${dial.name}` : ' '}</small></p>
@@ -138,7 +140,7 @@ export function Stage({ s }: { s: Speed }) {
         {steps.map((step, i) => {
           const reached = s.reached[keyOf(step.part, step.is)], failed = step.part in s.problems, done = s.running && (reached !== undefined || i < at)
           const { name, unit } = DIALS[step.is]!
-          return <li key={keyOf(step.part, step.is)} className={i === at ? 'now' : done ? 'done' : ''} aria-current={i === at ? 'step' : undefined}><i>{failed ? <Icon name="warning" size={14} /> : done && i !== at ? <Icon name="check" size={13} /> : i + 1}</i><span><b>{name}</b><small>{nameOfPart(step.part)}</small></span><em>{failed ? '' : reached !== undefined ? unit(reached) : ''}</em></li>
+          return <li key={keyOf(step.part, step.is)} className={`${hueOf(step.is)}${i === at ? ' now' : done ? ' done' : ''}`} aria-current={i === at ? 'step' : undefined}><i>{failed ? <Icon name="warning" size={14} /> : done && i !== at ? <Icon name="check" size={13} /> : i + 1}</i><span><b>{name}</b><small>{nameOfPart(step.part)}</small></span><em>{failed ? '' : reached !== undefined ? unit(reached) : ''}</em></li>
         })}
       </ol>
     </section>
@@ -153,7 +155,7 @@ interface Way { is: string; value: number | undefined; before: number | undefine
 function Small({ is, value, before, wait }: Way & { wait: number }) {
   const { name, unit, place, marks } = DIALS[is]!
   const past = value !== undefined && before !== undefined && unit(before) !== unit(value) ? before : undefined
-  return <li><Gauge place={value === undefined ? null : place(value)} past={past === undefined ? undefined : place(past)} marks={marks} wait={wait} /><b>{value === undefined ? '–' : <Count value={value} say={unit} wait={wait} />}</b><span>{name}</span><small>{past === undefined ? ' ' : say('before', { value: unit(past) })}</small></li>
+  return <li className={hueOf(is)}><Gauge place={value === undefined ? null : place(value)} past={past === undefined ? undefined : place(past)} marks={marks} wait={wait} /><b>{value === undefined ? '–' : <Count value={value} say={unit} wait={wait} />}</b><span>{name}</span><small>{past === undefined ? ' ' : say('before', { value: unit(past) })}</small></li>
 }
 function Card({ s, part, title, note, verdict, hints, ways, slow, bad, nth }: { /** Which gauge of all is its first one. */ nth: number; s: Speed; part: Part; title: string; note?: string | null | undefined; verdict: string | null; hints: (string | null | undefined | false)[]; ways: Way[]; slow: boolean; bad?: boolean }) {
   const problem = s.problems[part]
@@ -183,7 +185,7 @@ export function Results({ s }: { s: Speed }) {
   return (
     <div className="parts">
       {shows('internet', internet) && <Card nth={0} s={s} part="internet" title={say('internet')} note={internet?.server && cityOf(internet.server)} slow={slow.is === 'internet' || (slow.is === 'wifi' && !home)} verdict={internet ? say(`level.${levelOf(internet.download)}`) : null}
-        hints={[internet && say('delay', { ms: short(internet.delay) }), internet && internet.delay > 100 && say('hint.delay'), !shows('home', home) && signal]}
+        hints={[internet && say('delay', { ms: short(internet.delay) }), internet && internet.delay > 100 && say('hint.delay'), internet?.busy && say('hint.busyNet'), !shows('home', home) && signal]}
         ways={[{ is: 'down', value: internet?.download, before: past.internet?.download }, { is: 'up', value: internet?.upload, before: past.internet?.upload }]} />}
       {shows('home', home) && <Card nth={2} s={s} part="home" title={say('home')} slow={slow.is === 'home' || slow.is === 'wifi'} verdict={home ? say(`level.${levelOf(home.speed)}`) : null}
         hints={[home && home.delay !== null && say('delay', { ms: short(home.delay) }), signal, home && (home.way === 'vpn' ? say('hint.vpn') : say(home.busy ? 'hint.busy' : 'hint.ssh'))]}
@@ -191,7 +193,7 @@ export function Results({ s }: { s: Speed }) {
       {all.map(({ at, kind, is }, n) => {
         const level = is && diskLevel(is), old = past.disk(at)
         return <Card key={at} nth={3 + n * 2} s={s} part={at} title={diskName(at, kind, all)} note={is?.name} slow={slow.is === 'disk' && slow.at === at} bad={level === 'slow'} verdict={level ? (level === 'slow' ? say(kind === 'card' ? 'disk.slowCard' : 'disk.slowDisk') : say(`disk.${level}`)) : null}
-          hints={[is && say('hint.small', { write: count(is.smallWrite), read: count(is.smallRead), needWrite: count(NEEDS.smallWrite), needRead: count(NEEDS.smallRead) })]}
+          hints={[is && say('hint.small', { write: count(is.smallWrite), read: count(is.smallRead), needWrite: count(NEEDS.smallWrite), needRead: count(NEEDS.smallRead) }), is && is.smallRead < NEEDS.smallRead && ownReads(is) >= NEEDS.smallRead && say('hint.busyDisk')]}
           ways={[{ is: 'write', value: is?.write, before: old?.write }, { is: 'read', value: is?.read, before: old?.read }]} />
       })}
     </div>

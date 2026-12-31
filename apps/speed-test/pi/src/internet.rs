@@ -51,6 +51,10 @@ impl Server {
         drop(TcpStream::connect_timeout(&to, TO_REACH)?);
         Ok(begun.elapsed().as_secs_f64() * 1000.0)
     }
+    /// Of a few tries. The others had to wait for something.
+    pub fn quickest(&self, to: SocketAddr) -> f64 {
+        (0..4).filter_map(|_| self.greet(to).ok()).fold(f64::MAX, f64::min)
+    }
     fn why(&self, e: &io::Error) -> Failure {
         let host = &self.host;
         match e.get_ref().and_then(|e| e.downcast_ref::<rustls::Error>()) {
@@ -89,8 +93,10 @@ impl Server {
         let trusted = RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
         // The newer one needs three times the room, and does not build for the chip of the Zero W.
         #[allow(deprecated)]
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
-        let how = ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().map_err(|e| Failure::other(e.to_string()))?;
+        let mut provider = rustls::crypto::ring::default_provider();
+        // Most Pis have no part of the chip for the other kind. On a Zero W it takes three times as long, and then the test measures the processor.
+        provider.cipher_suites.retain(|s| format!("{:?}", s.suite()).contains("CHACHA20"));
+        let how = ClientConfig::builder_with_provider(Arc::new(provider)).with_safe_default_protocol_versions().map_err(|e| Failure::other(e.to_string()))?;
         Ok(Some(Arc::new(how.with_root_certificates(trusted).with_no_client_auth())))
     }
 }
