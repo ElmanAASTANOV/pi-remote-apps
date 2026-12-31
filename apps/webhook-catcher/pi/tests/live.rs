@@ -147,8 +147,14 @@ fn takes_only_what_knows_the_address() {
     b.child.kill().unwrap();
     b.child.wait().unwrap();
     assert_eq!(b.ask_as(user("pi"), json!({ "do": "state" }))["error"]["kind"], "stopped");
+    // Whoever asks while it still starts gets the answer a little later.
+    let mut early = b.window(user("pi"));
+    let mut to = early.stdin.take().unwrap();
+    writeln!(to, "{}", json!({ "do": "state" })).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
     b.child = Bench::launch(&b.data, b.port, "8");
-    until("it is back", || b.ask_as(user("pi"), json!({ "do": "state" }))["ok"].is_object());
+    let says: Value = serde_json::from_slice(&early.wait_with_output().unwrap().stdout).unwrap();
+    assert!(says["ok"].is_object(), "{says}");
     assert_eq!(b.secret(), secret);
     let new = b.ask(json!({ "do": "renew" }))["secret"].clone();
     assert!(new != json!(secret));
