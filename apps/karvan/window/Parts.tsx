@@ -2,7 +2,8 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { pi } from 'kit'
 import { bytes, copy, CopyButton, Icon, Json, jsonIn, type IconName } from 'kit/parts'
-import { appOf, device, span, sumOf, toneOf, useSince, wordOf, type Karvan } from './data'
+import { farOf } from './Journey'
+import { appOf, device, span, sumOf, toneOf, useSince, wordOf, type Karvan, type Trip } from './data'
 import { APPS, PORTS, type Answer } from './pretend'
 import { addressOf, METHODS, pair, queryOf, rowsOf, takesBody, tidy, toCurl, withRows, type BodyKind, type Pair, type Req } from './request'
 
@@ -162,17 +163,19 @@ export function TimeBar({ answer }: { answer: Answer }) {
 export function AnswerView({ k }: { k: Karvan }) {
   const { trip } = k
   if (!trip) return <Rest k={k} />
-  if (trip.is === 'going') return <Going k={k} since={trip.since} />
+  if (trip.is === 'going') return <Going k={k} trip={trip} />
   if (trip.is === 'failed') return <div className="calm failed"><i className="round"><Icon name="warning" size={26} /></i><h2>It did not arrive</h2><p>{trip.message}.</p><button className="ghost" onClick={() => void k.go()}><Icon name="refresh" size={15} />Try again</button></div>
   return <Here k={k} answer={trip.answer} />
 }
 function Rest({ k }: { k: Karvan }) {
   const ready = !!(k.now.url || k.now.to)
-  return <div className="calm"><i className="round go"><Icon name={ready ? 'send' : 'globe'} size={26} /></i><h2>{ready ? 'Ready to go' : 'Where to?'}</h2><p>{ready ? 'Send it, and the answer shows here.' : 'Type an address, or paste a line for curl.'}</p>{ready && !pi.device.phone && <kbd>{/Mac/.test(navigator.userAgent) ? '⌘' : 'Ctrl'} ↵</kbd>}</div>
+  return <div className="calm"><i className="round go"><Icon name={ready ? 'send' : 'globe'} size={26} /></i><h2>{ready ? 'Ready to go' : 'Where to?'}</h2><p>{ready ? `${device} sends it, and the answer shows here.` : `Type an address, or paste a line for curl. The request starts on ${device}.`}</p>{ready && !pi.device.phone && <kbd>{/Mac/.test(navigator.userAgent) ? '⌘' : 'Ctrl'} ↵</kbd>}</div>
 }
-function Going({ k, since }: { k: Karvan; since: number }) {
-  const ms = useSince(since)
-  return <div className="calm going"><i className="ring"><b>{(ms / 1000).toFixed(1)}</b><small>seconds</small></i><h2>{ms < 2500 ? 'On its way' : `${appOf(k.now)?.title ?? 'The other side'} takes its time`}</h2><button className="ghost" onClick={k.stopWaiting}>Stop waiting</button></div>
+/** As long as the light takes for one part of the way. See `.packet` in look.css. */
+const LEG = 450
+function Going({ k, trip }: { k: Karvan; trip: Trip }) {
+  const ms = useSince(trip.at), far = farOf(trip.sent) ?? 'the address'
+  return <div className="calm going"><p className="count">{(ms / 1000).toFixed(1)}<small>s</small></p><h2>{ms < LEG ? `On its way to ${device}` : ms < 2 * LEG ? `${device} passes it on` : ms < 3000 ? `${device} waits for ${far}` : `${far} takes its time`}</h2><button className="ghost" onClick={k.stopWaiting}>Stop waiting</button></div>
 }
 function Here({ k, answer }: { k: Karvan; answer: Answer }) {
   const [tab, setTab] = useState<'body' | 'headers'>('body')

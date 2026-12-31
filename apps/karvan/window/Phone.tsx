@@ -3,6 +3,7 @@ import { Icon } from 'kit/parts'
 import { pi } from 'kit'
 import { ago, appOf, span, toneOf, useKarvan, type Karvan } from './data'
 import { Address, AnswerView, chooseMethod, Editor, Method, moreOf, partsOf, Route, saveTo, Tabs, TargetButton, Targets, type Part } from './Parts'
+import { Journey } from './Journey'
 import { titleOf, type Req } from './request'
 
 export function Phone() {
@@ -39,7 +40,7 @@ function One({ k, close }: { k: Karvan; close: () => void }) {
   return (
     <div className="phone-page">
       <header className={`hero one glow${k.trip?.is === 'going' ? ' going' : ''}`}><button className="icon-button corner" aria-label="Back" onClick={close}><Icon name="back" size={24} /></button>
-        <div className="bar"><div className="bar-title"><h1>{titleOf(k.now)}</h1><small>{k.home?.name ?? 'Not saved yet'}</small></div>{k.changed && <button className="text-button" onClick={(e) => void saveTo(k, e)}>Save</button>}<button className="icon-button" aria-label="More" onClick={(e) => void moreOf(k, e)}><Icon name="dots" size={24} /></button></div></header>
+        <div className="bar"><div className="bar-title"><h1>{titleOf(k.now)}</h1><small>{k.home?.name ?? 'Not saved yet'}</small></div>{k.changed && <button className="text-button" onClick={(e) => void saveTo(k, e)}>Save</button>}<button className="icon-button" aria-label="More" onClick={(e) => void moreOf(k, e)}><Icon name="dots" size={24} /></button></div><Journey k={k} /></header>
       <div className="switch"><Tabs label="Request or answer" now={side} choose={setSide} all={[{ id: 'request', name: 'Request' }, { id: 'answer', name: 'Answer', note: k.trip?.is === 'here' && k.trip.answer.status }]} /></div>
       {side === 'answer' ? <div className="scroll answer" aria-live="polite"><AnswerView k={k} /></div> : (
         <div className="scroll">

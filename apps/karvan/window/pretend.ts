@@ -4,7 +4,7 @@ import { addressOf, hereOf, newRequest, pair, type Collection, type Req } from '
 
 export interface App { name: string; title: string; port: number; running: boolean; address: string | null }
 export interface Times { find: number; reach: number; safe: number; wait: number; load: number }
-export interface Answer { status: number; headers: [string, string][]; text: string | null; image: string | null; bytes: number; times: Times }
+export interface Answer { status: number; headers: [string, string][]; text: string | null; image: string | null; bytes: number; times: Times; /** Only here. The window measures it. */ way: number }
 
 export const APPS: App[] = [
   { name: 'shop', title: 'Shop', port: 3000, running: true, address: 'https://shop.local' },
@@ -48,7 +48,7 @@ function answerTo(r: Req): Answer {
   const url = addressOf(r), here = hereOf(url)
   const far = !here, safe = url.startsWith('https:')
   const make = (status: number, type: string, text: string | null, more: [string, string][] = [], wait = 18): Answer => ({
-    status, text, image: null, bytes: text ? new TextEncoder().encode(text).length : 0,
+    status, text, image: null, way: 70 + Math.round(Math.random() * 40), bytes: text ? new TextEncoder().encode(text).length : 0,
     headers: [...(type ? [['content-type', type] as [string, string]] : []), ['date', new Date().toUTCString()], ['server', far ? 'github.com' : 'node'], ...more],
     times: { find: far ? 21 : 0, reach: far ? 18 : 1, safe: safe ? 64 : 0, wait: wait + Math.round(Math.random() * 9), load: text && text.length > 400 ? 6 : 1 },
   })

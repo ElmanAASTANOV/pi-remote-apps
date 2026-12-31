@@ -2,7 +2,8 @@ import { useEffect, useState } from 'preact/hooks'
 import { pi } from 'kit'
 import { Icon } from 'kit/parts'
 import { ago, span, toneOf, useKarvan, type Karvan } from './data'
-import { Address, AnswerView, chooseMethod, Editor, IconButton, Method, moreOf, partsOf, Route, saveTo, Tabs, TargetButton, Targets, type Part } from './Parts'
+import { Address, AnswerView, chooseMethod, Editor, IconButton, Method, moreOf, partsOf, saveTo, Tabs, TargetButton, Targets, type Part } from './Parts'
+import { Journey } from './Journey'
 import { titleOf, type Collection, type Req } from './request'
 
 export function Desk() {
@@ -38,7 +39,7 @@ export function Desk() {
             <button className="main send" disabled={k.trip?.is === 'going' || (!k.now.url && !k.now.to)}>{k.trip?.is === 'going' ? <i className="spinner" /> : <Icon name="send" size={16} />}Send</button>
             {picks && <Targets k={k} close={() => setPicks(false)} />}
           </form>
-          <Route k={k} />
+          <Journey k={k} />
         </header>
         <div className="panes">
           <section className="pane"><Tabs label="Request" now={part} choose={setPart} all={partsOf(k)} /><div className="pane-body" key={part}><Editor k={k} part={part} /></div></section>

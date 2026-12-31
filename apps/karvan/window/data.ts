@@ -12,8 +12,8 @@ export const device = pi.device.name || 'the device'
 export const appOf = (r: Req): App | null => (r.to ? (APPS.find((a) => a.name === r.to!.app) ?? null) : null)
 
 export interface Recent { id: string; at: number; request: Req; status: number | null; ms: number }
-/** How it went: on its way, here, or not at all. */
-export type Trip = { is: 'going'; since: number } | { is: 'here'; answer: Answer } | { is: 'failed'; message: string }
+/** How it went: on its way, here, or not at all. `sent` is the request as it left, `at` when this began. */
+export type Trip = { sent: Req; at: number } & ({ is: 'going' } | { is: 'here'; answer: Answer; /** How long the way to the Pi and back took, beside what the Pi did. */ way: number } | { is: 'failed'; message: string; /** Which part of the way failed: to the Pi, or from there on. */ leg: 1 | 2 })
 
 export function useKarvan() {
   const [collections, setCollections] = useState<Collection[]>(SAMPLE)
@@ -68,12 +68,12 @@ export function useKarvan() {
     const mine = (turn.current[r.id] = (turn.current[r.id] ?? 0) + 1)
     const set = (trip: Trip) => { if (turn.current[r.id] === mine) setTrips((all) => ({ ...all, [r.id]: trip })) }
     const note = (status: number | null, ms: number) => setRecent((all) => [{ id: newId(), at: Date.now(), request: r, status, ms }, ...all].slice(0, 30))
-    set({ is: 'going', since: Date.now() })
+    set({ is: 'going', sent: r, at: Date.now() })
     try {
       const answer = await send(r)
-      set({ is: 'here', answer }); note(answer.status, sumOf(answer))
+      set({ is: 'here', sent: r, at: Date.now(), answer, way: answer.way }); note(answer.status, sumOf(answer))
       pi.buzz()
-    } catch (e) { set({ is: 'failed', message: toPiError(e).message }); note(null, 0) }
+    } catch (e) { set({ is: 'failed', sent: r, at: Date.now(), message: toPiError(e).message, leg: 2 }); note(null, 0) }
   }
   const stopWaiting = () => { turn.current[now.id] = (turn.current[now.id] ?? 0) + 1; setTrips(({ [now.id]: _, ...rest }) => rest) }
   const follow = (to: string) => { const next = { ...now, url: /^https?:/.test(to) ? to : to, ...(/^https?:/.test(to) && { to: null }) }; change(next); void go(next) }
