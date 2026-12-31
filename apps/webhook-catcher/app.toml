@@ -1,6 +1,7 @@
 id = "webhook-catcher"
 name = "Webhook Catcher"
 about = "Shows what other services send to you, as it arrives"
+category = "developer"
 color = "#a92d62"
 points = [
   "Gives you an address, and shows each request that comes there",

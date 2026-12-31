@@ -61,6 +61,7 @@ The starter app is a small note that saves itself. It already does the hard part
 id = "shopping-list"
 name = "Shopping List"
 about = "What to buy, for everybody at home"   # one sentence, up to 60 letters
+category = "productivity"             # where the Store lists it, see below
 color = "#3a8f5c"                     # its page in the Store has this colour
 points = [                            # what it is good for: 1 to 4 lines of up to 90 letters
   "Everybody at home adds to the same list",
@@ -75,6 +76,16 @@ may = ["change:~/shopping.txt"]       # what it may do
 [window]
 size = [560, 420]                     # on a computer. A phone gives it the full screen
 ```
+
+The category says what your app is for, not how it runs:
+
+| `category` | In the Store | For apps that |
+|---|---|---|
+| `services` | Services | run services on the Pi, reach them or watch them, such as Stoker, Flue and Uptime |
+| `productivity` | Productivity | help people to get things done, such as Tasks |
+| `developer` | Developer tools | help to build and test software, such as Database Viewer, Karvan and Webhook Catcher |
+
+If you change only the category, the version stays as it is.
 
 Two more keys are there if you need them:
 

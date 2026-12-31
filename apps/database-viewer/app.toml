@@ -1,6 +1,7 @@
 id = "database-viewer"
 name = "Database Viewer"
 about = "Looks into SQLite files, without copying them"
+category = "developer"
 color = "#0f6f6c"
 points = [
   "Opens .db and .sqlite files with a double-click in Files",

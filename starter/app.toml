@@ -1,6 +1,7 @@
 id = "starter"
 name = "Starter"
 about = "Say in one sentence what it does"
+category = "productivity"       # or "services" or "developer". Where the Store lists it
 color = "#3a6ea5"               # the Store shows the app on it
 points = [
   "One line on what it is good for",

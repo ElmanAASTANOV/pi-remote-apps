@@ -16,6 +16,8 @@ export const isOlder = (a, b) => { const [x, y] = [numbers(a), numbers(b)]; cons
 /** Ours, and no others may use the type `system`. */
 const SYSTEM = ['stoker', 'flue']
 const TYPES = ['window', 'tool', 'service', 'system']
+/** What an app is for. Pi Remote has their names, see src/shop.ts there. One that it does not know shows only under all apps. */
+const CATEGORIES = ['services', 'productivity', 'developer']
 /** Those with a window, and those with a program of their own for each kind of Pi. */
 export const hasWindow = (app) => app.type !== 'system'
 export const hasProgram = (app) => app.type !== 'window'
@@ -43,13 +45,14 @@ export function readApp(id, from = path.join(APPS, id)) {
   const text = (name) => { try { return fs.readFileSync(path.join(from, name), 'utf8') } catch { wrong.push(`${name} is missing`); return '' } }
   let app = {}
   try { app = parse(text('app.toml')) } catch (e) { wrong.push(`app.toml can't be read: ${e.message.split('\n')[0]}`) }
-  const known = ['id', 'name', 'about', 'version', 'type', 'pi-remote', 'needs', 'may', 'window', 'color', 'points', 'opens', 'service']
+  const known = ['id', 'name', 'about', 'category', 'version', 'type', 'pi-remote', 'needs', 'may', 'window', 'color', 'points', 'opens', 'service']
   for (const key of Object.keys(app)) need(known.includes(key), `app.toml has “${key}”, which nobody knows`)
   need(idOk(id), 'the name of the folder may have 1 to 40 small letters, digits and dashes')
   need(!TAKEN.includes(id) && !/^g\d+$/.test(id), `Pi Remote has something called ${id} already, so the folder needs another name`)
   need(app.id === id, 'id in app.toml has to be the name of the folder')
   need(typeof app.name === 'string' && app.name.length > 0 && app.name.length <= 24, 'name has to have 1 to 24 letters')
   need(typeof app.about === 'string' && app.about.length > 0 && app.about.length <= 60, 'about has to be one sentence of up to 60 letters')
+  need(CATEGORIES.includes(app.category), `category has to be one of: ${CATEGORIES.join(', ')}`)
   need(VERSION.test(app.version ?? ''), 'version has to look like 0.1.0')
   need(VERSION.test(app['pi-remote'] ?? ''), 'pi-remote has to be the oldest version of Pi Remote it works with, such as 0.20.0')
   need(TYPES.includes(app.type), `type has to be one of: ${TYPES.join(', ')}`)

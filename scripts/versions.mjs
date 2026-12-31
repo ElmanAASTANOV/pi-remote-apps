@@ -27,7 +27,8 @@ if (what === 'plan' || what === 'join') {
     const all = now.map(({ id }) => {
       const app = fresh.includes(id) ? built.get(id) : old.get(id)
       if (!app) throw new Error(`${id} was not built`)
-      return app
+      // It is told to the Store only here, so an app can move to another one without a new version.
+      return { ...app, category: readApp(id).category }
     })
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.writeFileSync(file, JSON.stringify(all))
@@ -39,12 +40,15 @@ if (what === 'raised') {
   const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' })
   const [from, to] = args
   const changed = git('diff', '--name-only', '--no-renames', from, to).split('\n')
-  const versionAt = (commit, id) => { try { return /^version = "(.*)"$/m.exec(git('show', `${commit}:apps/${id}/app.toml`))?.[1] } catch { return undefined } }
+  const tomlAt = (commit, id) => { try { return git('show', `${commit}:apps/${id}/app.toml`) } catch { return '' } }
+  const versionAt = (commit, id) => /^version = "(.*)"$/m.exec(tomlAt(commit, id))?.[1]
+  // Nor does the category, see above.
+  const besidesCategory = (commit, id) => tomlAt(commit, id).replace(/^category = .*\n/m, '')
   const kit = changed.some((f) => f.startsWith('kit/') || f === 'scripts/build.mjs')
   let bad = false
   for (const id of allApps()) {
     // Texts and tests don't reach the Pi.
-    const mine = changed.filter((f) => f.startsWith(`apps/${id}/`) && !/\.(md|test\.tsx?)$|\/pi\/tests\//.test(f))
+    const mine = changed.filter((f) => f.startsWith(`apps/${id}/`) && !/\.(md|test\.tsx?)$|\/pi\/tests\//.test(f) && !(f === `apps/${id}/app.toml` && besidesCategory(from, id) === besidesCategory(to, id)))
     const before = versionAt(from, id)
     if (!before || before !== versionAt(to, id)) continue
     if (mine.length || (kit && hasWindow(readApp(id)))) { bad = true; console.error(`${id} changed (${mine[0] ?? 'the kit'}), but its version is still ${before}. Raise it in app.toml, and say in CHANGES.md what is new.`) }

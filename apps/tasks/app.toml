@@ -1,6 +1,7 @@
 id = "tasks"
 name = "Tasks"
 about = "A board for what there is to do, kept in one text file"
+category = "productivity"
 color = "#4d5bd1"
 points = [
   "Drag cards from To do to Done, on the computer and on the phone",
