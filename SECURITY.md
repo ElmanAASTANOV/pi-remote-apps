@@ -34,6 +34,14 @@ We can take an app out of the Store at once. Those who have it then see a warnin
 - **It stops by itself** after 8 hours.
 - **Without https,** others in the network can read what comes in. Give it a web address through Flue for that.
 
+## Uptime
+
+- **It asks only what you add.** It sends nothing along but the name and version of the app, and takes no address with a password in it.
+- **Messages** go only to the address you put in. They hold the name of the service and what is wrong. On a public server such as ntfy.sh, whoever knows the name you chose can read them.
+- **What it watches** can be read and changed only by the one who got the app and by root. The address for messages lies in a file that only the app can read.
+- **The status page** is off until you turn it on. Then everybody who reaches the port sees the names, their state and how often they were up, but no address and no reason. It takes nothing in.
+- **"Take any certificate"** is for devices at home. The app then no longer notices if somebody else answers in place of the service.
+
 ## Flue
 
 - **Rights:** Flue needs no root. It needs the permission `CAP_NET_BIND_SERVICE` for ports below 1024. Pi Remote runs it as a user of its own, `flue`.
