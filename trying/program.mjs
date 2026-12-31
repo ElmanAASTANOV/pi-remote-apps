@@ -53,7 +53,7 @@ export class Program {
     const send = (value) => { response.writeHead(200, { 'Content-Type': 'application/json' }); response.end(JSON.stringify(value)) }
     if (what.startsWith('text?')) {
       const file = path.join(this.home, path.basename(new URLSearchParams(what.slice(5)).get('name') ?? ''))
-      return send(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null)
+      return send(fs.statSync(file, { throwIfNoEntry: false })?.isFile() ? fs.readFileSync(file, 'utf8') : null) // it may be a folder
     }
     if (what === 'files') return send(fs.readdirSync(this.home).filter((f) => !/-(wal|shm|journal)$/.test(f)).sort().map((f) => `${HOME}/${f}`))
     if (what === 'ask') {

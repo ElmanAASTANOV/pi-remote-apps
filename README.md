@@ -11,6 +11,7 @@ All apps in the Store of [Pi Remote](https://github.com/ElmanAASTANOV/pi-remote)
 | [Webhook Catcher](apps/webhook-catcher) | Developer tools | Shows what other services send to you, as it arrives | A small program, only while it catches |
 | [Uptime](apps/uptime) | Services | Watches your services, and tells you when one stops | A small program |
 | [Karvan](apps/karvan) | Developer tools | Sends requests from your Pi and shows the answer | A small program, only while it sends |
+| [Ulduz](apps/ulduz) | Services | Your films, for everybody at home, on every screen | A small program |
 
 You get them in Pi Remote, with one click in the Store. There is nothing to download here.
 
