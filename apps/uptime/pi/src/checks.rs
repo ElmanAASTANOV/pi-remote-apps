@@ -1,6 +1,6 @@
 //! What is watched, and what was seen of it. Never more than a little for each.
 
-use crate::tls::Cert;
+use crate::tls::{CLOCK, Cert};
 use crate::web::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -159,6 +159,14 @@ pub struct Seen {
     pub ms: u32,
     pub why: Option<String>,
     pub cert: Option<Cert>,
+    /// The clock of this device is behind this moment, in seconds since 1970.
+    pub after: Option<u64>,
+}
+impl Seen {
+    /// Only the clock was in the way, so it says nothing about the service.
+    pub fn is_clock(&self) -> bool {
+        self.why.as_deref() == Some(CLOCK)
+    }
 }
 
 /// An hour or a day: its number since 1970, how many answers were right, how many there were, and their time together.
@@ -185,6 +193,9 @@ pub struct History {
     paper: Option<Cert>,
     /// The end of the certificate that somebody was warned of.
     pub warned: u64,
+    /// The clock was in the way the last time. What is known is from before.
+    #[serde(skip)]
+    pub clock: bool,
     hours: VecDeque<Span>,
     days: VecDeque<Span>,
     falls: VecDeque<Fall>,
@@ -219,6 +230,7 @@ fn count(to: &mut VecDeque<Span>, number: u32, seen: &Seen, most: usize) {
 impl History {
     /// `day` is the number of the day where the device is.
     pub fn add(&mut self, at: u64, day: u32, tries: u8, seen: Seen) -> Option<News> {
+        self.clock = false;
         push(&mut self.beats, (at, if seen.why.is_none() { seen.ms.min(i32::MAX as u32) as i32 } else { -1 }), BEATS);
         count(&mut self.hours, (at / 3_600_000) as u32, &seen, HOURS);
         count(&mut self.days, day, &seen, DAYS);
@@ -277,7 +289,7 @@ impl History {
         share(self.days.iter().filter(|s| s.0 > today.saturating_sub(days)))
     }
     pub fn brief(&self, now: u64, today: u32) -> Value {
-        json!({ "state": self.state, "since": self.since, "why": self.why, "cert": self.cert, "beats": self.beats, "day": self.part(24, now), "week": self.part(168, now), "month": self.part_of_days(30, today) })
+        json!({ "state": self.state, "since": self.since, "why": self.why, "clock": self.clock, "cert": self.cert, "beats": self.beats, "day": self.part(24, now), "week": self.part(168, now), "month": self.part_of_days(30, today) })
     }
     pub fn whole(&self, today: u32) -> Value {
         json!({ "hours": self.hours, "days": self.days, "falls": self.falls, "cert": self.paper, "today": today, "quarter": self.part_of_days(90, today) })
@@ -294,7 +306,7 @@ mod tests {
     use super::*;
 
     fn seen(why: Option<&str>) -> Seen {
-        Seen { ms: 40, why: why.map(Into::into), cert: None }
+        Seen { ms: 40, why: why.map(Into::into), ..Seen::default() }
     }
     const HOUR: u64 = 3_600_000;
 

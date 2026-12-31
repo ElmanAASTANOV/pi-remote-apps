@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
-import { certOf, headline, inOrder, isHeard, kindOf, long, nameOf, percent, placeOf, placesOf, pointsOf, targetOf, topOf, type Past, type Watched } from './facts'
+import { aheadBy, certOf, headline, inOrder, isHeard, kindOf, long, nameOf, percent, placeOf, placesOf, pointsOf, targetOf, toneOf, topOf, wordOf, type Past, type Watched } from './facts'
 
-const one = (more: Partial<Watched>): Watched => ({ id: 1, name: 'Shop', kind: 'web', target: 'https://example.org', every: 60, tries: 2, status: 0, word: '', loose: false, mail: [], paused: false, tell: null, state: 'up', since: 0, why: null, cert: null, beats: [], day: 1, week: 1, month: 1, ...more })
+const one = (more: Partial<Watched>): Watched => ({ id: 1, name: 'Shop', kind: 'web', target: 'https://example.org', every: 60, tries: 2, status: 0, word: '', loose: false, mail: [], paused: false, tell: null, state: 'up', since: 0, why: null, clock: false, cert: null, beats: [], day: 1, week: 1, month: 1, ...more })
 
 test('knows what somebody means', () => {
   for (const [text, kind, target] of [
@@ -72,4 +72,14 @@ test('leaves a gap where nobody asked', () => {
   expect(pointsOf('quarter', one({}), past, now).at(-1)).toMatchObject({ ms: 20, part: 1 })
   expect(pointsOf('last', one({ beats: [[now, 12], [now, -1]] }), null, now).map((p) => p.ms)).toEqual([12, null])
   expect([topOf(day), topOf([]), topOf([{ label: '', ms: 230, part: 1 }])]).toEqual([50, 10, 400])
+})
+
+test('blames the clock and not the service', () => {
+  const hidden = one({ state: 'down', clock: true })
+  expect([toneOf(hidden), wordOf(hidden)]).toEqual(['warn', 'Can’t be checked'])
+  expect(headline([hidden, one({ id: 2 })], false)).toEqual({ tone: 'warn', text: 'The clock of your Pi is wrong' })
+  expect(headline([one({})], false, true).tone).toBe('warn')
+  expect(headline([hidden, one({ id: 2, name: 'Door', state: 'down' })], false).text).toBe('Door is down')
+  // A slow answer is no difference between the clocks.
+  expect([aheadBy(50, 0, 100), aheadBy(-300, 0, 100), aheadBy(500, 0, 100)]).toEqual([0, -300, 400])
 })

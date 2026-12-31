@@ -1,5 +1,12 @@
 # Changes
 
+## 0.3.0
+
+- Added: Uptime says "The clock of your Pi is wrong" when that is so, by how much, and how to set it right
+- Added: one message about a wrong clock, instead of one for each service
+- Changed: when a certificate has another fault besides its date, such as a wrong name, Uptime names that one
+- Fixed: a website or mail server no longer counts as down only because the clock of the Pi is behind
+
 ## 0.2.0
 
 - New: "Mail" watches a mail server by its name alone. It sees if the server takes mail from others, lets your mail app send, and lets it read, and tells you before the certificate ends. It needs no password

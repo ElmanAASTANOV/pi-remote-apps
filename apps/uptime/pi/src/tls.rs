@@ -6,10 +6,11 @@ use rustls::crypto::{CryptoProvider, ring, verify_tls12_signature, verify_tls13_
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{CertificateError, ClientConfig, ClientConnection, DigitallySignedStruct, Error, RootCertStore, SignatureScheme};
 use serde::{Deserialize, Serialize};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::io;
 use std::net::IpAddr;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 /// What a certificate says, and what is wrong with it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -25,17 +26,26 @@ pub struct Cert {
     pub count: usize,
     pub why: Option<String>,
 }
+/// Why a good certificate can't be checked. Whoever is asked has no part in it.
+pub const CLOCK: &str = "The clock of your Pi is wrong, so its certificate can't be checked";
 /// Some have hundreds of names.
 const MOST_NAMES: usize = 12;
 
 thread_local! {
     /// Whoever asks does so in a thread of their own, and a bad certificate ends the talk before anybody could ask for it.
     static SEEN: RefCell<Option<Cert>> = const { RefCell::new(None) };
+    /// When it is at least, going by the certificates that this thread saw.
+    static AFTER: Cell<Option<u64>> = const { Cell::new(None) };
 }
 /// The first certificate that this thread saw since the last time.
 pub fn seen() -> Option<Cert> {
     SEEN.with(RefCell::take)
 }
+/// The clock is behind this moment, in seconds since 1970, and that is certain. None if nothing speaks against it.
+pub fn after() -> Option<u64> {
+    AFTER.take()
+}
+
 
 /// Looks at every certificate. If it is loose it takes a bad one too. The line is still secret then, but nobody knows to whom.
 #[derive(Debug)]
@@ -46,7 +56,20 @@ struct Looks {
 }
 impl ServerCertVerifier for Looks {
     fn verify_server_cert(&self, cert: &CertificateDer, more: &[CertificateDer], name: &ServerName, ocsp: &[u8], now: UnixTime) -> Result<ServerCertVerified, Error> {
-        let says = self.strict.verify_server_cert(cert, more, name, ocsp, now);
+        let check = |at| self.strict.verify_server_cert(cert, more, name, ocsp, at);
+        let mut says = check(now);
+        // Nobody we trust signs one for later. So if it is right in all but the time, the clock is behind. It stays refused, only the reason is another one.
+        if let Err(Error::InvalidCertificate(CertificateError::NotValidYet | CertificateError::NotValidYetContext { .. })) = says
+            && let Some(Cert { begin, .. }) = read(cert)
+        {
+            says = Err(match check(UnixTime::since_unix_epoch(Duration::from_secs(begin))) {
+                Ok(_) => {
+                    AFTER.set(AFTER.get().max(Some(begin)));
+                    Error::General(CLOCK.into())
+                }
+                Err(e) => e,
+            });
+        }
         SEEN.with_borrow_mut(|seen| {
             if seen.is_none() {
                 *seen = read(cert).map(|c| Cert { why: says.as_ref().err().map(words), ..c });
@@ -99,10 +122,11 @@ pub fn why(e: &io::Error) -> Option<String> {
 fn words(e: &Error) -> String {
     match e {
         Error::InvalidCertificate(CertificateError::Expired | CertificateError::ExpiredContext { .. }) => "Its certificate is too old".into(),
-        Error::InvalidCertificate(CertificateError::NotValidYet | CertificateError::NotValidYetContext { .. }) => "Its certificate is not valid yet, or the clock of this device is wrong".into(),
+        Error::InvalidCertificate(CertificateError::NotValidYet | CertificateError::NotValidYetContext { .. }) => "Its certificate is not valid yet".into(),
         Error::InvalidCertificate(CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. }) => "Its certificate belongs to another name".into(),
         Error::InvalidCertificate(_) => "Nobody we trust signed its certificate".into(),
         Error::InvalidMessage(_) => "It does not speak https there".into(),
+        Error::General(why) if why == CLOCK => CLOCK.into(),
         e => format!("https did not work: {e}"),
     }
 }
@@ -230,6 +254,35 @@ mod tests {
     fn counts_days() {
         assert_eq!((days(1970, 1, 1), days(2000, 3, 1), days(2027, 1, 1)), (Some(0), Some(11_017), Some(20_819)));
         assert_eq!((days(2027, 13, 1), days(1969, 1, 1)), (None, None));
+    }
+    /// One for example.org that is valid in 2040, and who signed it. Nobody has the keys any more.
+    #[test]
+    fn knows_that_the_clock_is_behind() {
+        let (ca, cert) = (CertificateDer::from(&include_bytes!("../tests/later/ca.der")[..]), CertificateDer::from(&include_bytes!("../tests/later/example.org.der")[..]));
+        let begin = read(&cert).unwrap().begin;
+        let looks = |loose, known: bool| {
+            let mut roots = RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+            if known {
+                roots.add(ca.clone()).unwrap();
+            }
+            Looks { strict: WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider()).build().unwrap(), provider: provider(), loose }
+        };
+        let ask = |looks: &Looks, name: &str, at: u64| {
+            seen();
+            after();
+            let says = looks.verify_server_cert(&cert, &[], &ServerName::try_from(name.to_string()).unwrap(), &[], UnixTime::since_unix_epoch(Duration::from_secs(at)));
+            (says.err().map(|e| words(&e)), seen().unwrap().why, after())
+        };
+        let clock = Some(CLOCK.to_string());
+        // It is refused all the same, and taken only by whoever takes any.
+        assert_eq!(ask(&looks(false, true), "example.org", begin - 9), (clock.clone(), clock.clone(), Some(begin)));
+        assert_eq!(ask(&looks(true, true), "example.org", begin - 9), (None, clock, Some(begin)));
+        assert_eq!(ask(&looks(false, true), "example.org", begin + 9), (None, None, None));
+        // Anybody can write a date into one that nobody signed, or that is for another name. That says nothing about the clock.
+        for (looks, name, at, reason) in [(looks(false, false), "example.org", begin - 9, "Nobody we trust signed its certificate"), (looks(false, true), "example.com", begin - 9, "Its certificate belongs to another name"), (looks(false, true), "example.org", begin + 400 * 86_400, "Its certificate is too old")] {
+            let (says, why, after) = ask(&looks, name, at);
+            assert!(says.as_deref() == Some(reason) && says == why && after.is_none(), "{name}: {says:?}");
+        }
     }
     /// Puts something in its box.
     fn boxed(kind: u8, what: &[&[u8]]) -> Vec<u8> {
