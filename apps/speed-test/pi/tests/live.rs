@@ -232,6 +232,58 @@ fn reads_and_writes_a_disk_and_leaves_nothing() {
     assert!(count() == before && begun.elapsed() < Duration::from_secs(20));
 }
 
+/// All that it says on the way, and what it says last.
+fn hear(question: &Value, server: &str) -> (Vec<Value>, Value) {
+    let mut child = Command::new(program()).env("SPEED_TEST_SERVER", server).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    // The input stays open, as while somebody looks.
+    let mut to = child.stdin.take().unwrap();
+    writeln!(to, "{question}").unwrap();
+    let mut all: Vec<Value> = BufReader::new(child.stdout.take().unwrap()).lines().map(|l| serde_json::from_str(&l.unwrap()).unwrap()).collect();
+    child.wait().unwrap();
+    drop(to);
+    let last = all.pop().unwrap();
+    (all, last)
+}
+
+#[test]
+fn tells_how_it_goes_on_the_way() {
+    let _turn = TURN.lock();
+    let site = Site::new("slow");
+    let (all, last) = hear(&json!({ "do": "down", "live": true }), &site.at);
+    assert!(all[0]["ok"]["id"].is_number(), "{}", all[0]);
+    let speeds: Vec<f64> = all.iter().filter_map(|l| l["ok"]["speed"].as_f64()).collect();
+    assert!(speeds.len() > 5 && speeds.iter().all(|s| *s < 60e6), "{speeds:?}");
+    assert!(last["ok"]["done"]["bits"].as_f64().unwrap() > 10e6, "{last}");
+    let (all, last) = hear(&json!({ "do": "down", "live": true }), "no.such.name.invalid:80");
+    assert!(all[0]["ok"]["id"].is_number() && last["error"]["kind"] == "missing", "{last}");
+}
+
+#[test]
+fn tells_each_step_of_a_disk() {
+    let _turn = TURN.lock();
+    let about = ask(&json!({ "do": "about" }), "");
+    let Some(disk) = about["ok"]["disks"].as_array().unwrap().iter().find(|d| d["writable"] == true) else { return println!("no disk to write to here: {about}") };
+    let (all, last) = hear(&json!({ "do": "disk", "at": disk["at"], "live": true }), "");
+    let mut steps: Vec<_> = all.iter().filter_map(|l| l["ok"]["step"].as_str()).collect();
+    steps.dedup();
+    assert_eq!(steps, ["write", "read", "smallWrite", "smallRead"]);
+    assert!(last["ok"]["done"]["write"].is_number(), "{last}");
+}
+
+#[test]
+fn ends_when_nobody_looks_any_more() {
+    let _turn = TURN.lock();
+    let site = Site::new("slow");
+    let mut child = Command::new(program()).env("SPEED_TEST_SERVER", &site.at).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut to = child.stdin.take().unwrap();
+    writeln!(to, "{}", json!({ "do": "down", "live": true })).unwrap();
+    std::thread::sleep(Duration::from_millis(800));
+    assert!(child.try_wait().unwrap().is_none());
+    drop(to);
+    std::thread::sleep(Duration::from_millis(700));
+    assert!(child.try_wait().unwrap().is_some(), "it goes on without anybody");
+}
+
 #[test]
 fn waits_for_the_other_computer() {
     let _turn = TURN.lock();

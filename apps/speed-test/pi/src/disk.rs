@@ -4,6 +4,7 @@
 use crate::Failure;
 use crate::here::{self, Disk};
 use crate::home::Noise;
+use crate::live::Needle;
 use serde_json::{Value, json};
 use std::fs::{File, OpenOptions};
 use std::io::{self, ErrorKind};
@@ -57,6 +58,7 @@ fn run(disk: &Disk) -> io::Result<Value> {
     let mut noise = Noise(0x2545_f491_4f6c_dd1d ^ u64::from(std::process::id()));
     noise.bytes(room.get(LARGE));
 
+    let mut needle = Needle::new("write");
     let begun = Instant::now();
     let mut length = 0;
     while length < FILE && begun.elapsed() < TO_WRITE {
@@ -64,43 +66,48 @@ fn run(disk: &Disk) -> io::Result<Value> {
         room.get(8).copy_from_slice(&length.to_le_bytes());
         file.write_all_at(room.get(LARGE), length)?;
         length += LARGE as u64;
+        needle.at(|| length as f64 / begun.elapsed().as_secs_f64());
     }
     file.sync_data()?;
     let write = length as f64 / begun.elapsed().as_secs_f64();
     forget(&file);
 
-    let places = length / SMALL as u64;
-    let small_write = many(MOST_SMALL, || {
-        let at = noise.next() % places * SMALL as u64;
-        file.write_all_at(room.get(SMALL), at)
-    }, || file.sync_data())?;
-    forget(&file);
-    let small_read = many(u64::MAX, || {
-        let at = noise.next() % places * SMALL as u64;
-        file.read_exact_at(room.get(SMALL), at)
-    }, || Ok(()))?;
-    forget(&file);
-
+    let mut needle = Needle::new("read");
     let begun = Instant::now();
     let mut done = 0;
     while done < length && begun.elapsed() < TO_READ {
         file.read_exact_at(room.get(LARGE), done)?;
         done += LARGE as u64;
+        needle.at(|| done as f64 / begun.elapsed().as_secs_f64());
     }
     let read = done as f64 / begun.elapsed().as_secs_f64();
+    forget(&file);
+
+    let places = length / SMALL as u64;
+    let small_write = many("smallWrite", MOST_SMALL, || {
+        let at = noise.next() % places * SMALL as u64;
+        file.write_all_at(room.get(SMALL), at)
+    }, || file.sync_data())?;
+    forget(&file);
+    let small_read = many("smallRead", u64::MAX, || {
+        let at = noise.next() % places * SMALL as u64;
+        file.read_exact_at(room.get(SMALL), at)
+    }, || Ok(()))?;
     Ok(json!({ "write": write.round(), "read": read.round(), "smallWrite": small_write.round(), "smallRead": small_read.round() }))
 }
 
 /// How often it goes in a second.
-fn many(most: u64, mut once: impl FnMut() -> io::Result<()>, end: impl FnOnce() -> io::Result<()>) -> io::Result<f64> {
+fn many(step: &'static str, most: u64, mut once: impl FnMut() -> io::Result<()>, end: impl FnOnce() -> io::Result<()>) -> io::Result<f64> {
+    let mut needle = Needle::new(step);
     let begun = Instant::now();
-    let mut times = 0;
-    while times < most && begun.elapsed() < FOR_SMALL {
+    let mut times = 0u32;
+    while u64::from(times) < most && begun.elapsed() < FOR_SMALL {
         once()?;
         times += 1;
+        needle.at(|| f64::from(times) / begun.elapsed().as_secs_f64());
     }
     end()?;
-    Ok(times as f64 / begun.elapsed().as_secs_f64())
+    Ok(f64::from(times) / begun.elapsed().as_secs_f64())
 }
 
 /// A file without a name. It goes past the memory of the system, which would be faster than any disk.
@@ -165,8 +172,8 @@ mod tests {
     #[test]
     fn counts_no_more_than_it_may() {
         let mut n = 0;
-        assert!(many(5, || { n += 1; Ok(()) }, || Ok(())).unwrap() > 5.0);
+        assert!(many("smallRead", 5, || { n += 1; Ok(()) }, || Ok(())).unwrap() > 5.0);
         assert_eq!(n, 5);
-        assert!(many(5, || Err(ErrorKind::StorageFull.into()), || Ok(())).is_err());
+        assert!(many("smallRead", 5, || Err(ErrorKind::StorageFull.into()), || Ok(())).is_err());
     }
 }
