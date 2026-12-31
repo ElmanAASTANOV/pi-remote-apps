@@ -205,7 +205,7 @@ document.title = `Try ${app.name}`
 $('title').textContent = app.name
 Object.assign(frame.style, { width: `${w}px`, height: `${h}px` })
 document.body.classList.toggle('phone', phone)
-frame.name = JSON.stringify({ kit: 1, device: { name: 'zero', model: 'Raspberry Pi Zero W Rev 1.1', chip: 'armv6l', memory: 448e6, user: 'pi', home: HOME, phone }, vars: { ...(phone && { '--top': '0px' }), ...(look && { 'color-scheme': look }) }, kept, ...(query.has('file') && { opened: open(query.get('file')!) }) })
+frame.name = JSON.stringify({ kit: 1, language: query.get('language') ?? 'en', device: { name: 'zero', model: 'Raspberry Pi Zero W Rev 1.1', chip: 'armv6l', memory: 448e6, user: 'pi', home: HOME, phone }, vars: { ...(phone && { '--top': '0px' }), ...(look && { 'color-scheme': look }) }, kept, ...(query.has('file') && { opened: open(query.get('file')!) }) })
 frame.src = '/window/index.html'
 $('title').after(frame)
 show()
