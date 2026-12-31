@@ -2,7 +2,7 @@
 
 use crate::checks::{Check, Kind, Seen, split_port};
 use crate::web::{self, Ask, Url};
-use crate::names;
+use crate::{mail, names, tls};
 use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::process::{Command, Stdio};
@@ -18,6 +18,7 @@ pub fn look(check: &Check) -> Seen {
     let end = begun + PATIENCE;
     let done = match check.kind {
         Kind::Web => return page(check, begun, end),
+        Kind::Mail => return mail::look(&check.target, &check.mail, check.loose, begun, end),
         Kind::Port => split_port(&check.target).ok_or_else(|| "The port is missing".to_string()).and_then(|(host, port)| web::connect(host, port, end)).map(|_| None),
         Kind::Ping => ping(&check.target, end),
     };
@@ -31,12 +32,13 @@ fn since(begun: Instant) -> u32 {
 }
 
 fn page(check: &Check, begun: Instant, end: Instant) -> Seen {
+    tls::seen(); // forgets those from before
     let how = Ask { method: "GET", headers: &[], body: &[], loose: check.loose, most: if check.word.is_empty() { 0 } else { MOST_PAGE }, end };
     // Whoever wants one status wants that of this address, not of the next.
     let answer = Url::parse(&check.target).and_then(|url| if check.status == 0 { web::follow(&url, &how) } else { web::ask(&url, &how) });
     let answer = match answer {
         Ok(a) => a,
-        Err(why) => return Seen { why: Some(why), ..Seen::default() },
+        Err(why) => return Seen { why: Some(why), cert: tls::seen(), ..Seen::default() },
     };
     let right = if check.status == 0 { (200..300).contains(&answer.status) } else { answer.status == check.status };
     let why = if !right {
@@ -46,7 +48,7 @@ fn page(check: &Check, begun: Instant, end: Instant) -> Seen {
     } else {
         None
     };
-    Seen { ms: since(begun), why, cert: answer.cert }
+    Seen { ms: since(begun), why, cert: tls::seen() }
 }
 
 fn ping(host: &str, end: Instant) -> Result<Option<u32>, String> {
@@ -123,7 +125,7 @@ pub fn is_here(check: &Check) -> bool {
     let host = match check.kind {
         Kind::Web => Url::parse(&check.target).map(|u| u.host).unwrap_or_default(),
         Kind::Port => split_port(&check.target).map(|(h, _)| h.to_string()).unwrap_or_default(),
-        Kind::Ping => check.target.clone(),
+        Kind::Mail | Kind::Ping => check.target.clone(),
     };
     host == "localhost" || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }

@@ -5,24 +5,63 @@ use rustls::client::{Resumption, WebPkiServerVerifier};
 use rustls::crypto::{CryptoProvider, ring, verify_tls12_signature, verify_tls13_signature};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{CertificateError, ClientConfig, ClientConnection, DigitallySignedStruct, Error, RootCertStore, SignatureScheme};
+use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
 use std::io;
+use std::net::IpAddr;
 use std::sync::{Arc, OnceLock};
 
-/// Takes every certificate. The line is still secret, but nobody knows to whom.
+/// What a certificate says, and what is wrong with it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Cert {
+    /// From when to when it is valid, in seconds since 1970.
+    pub begin: u64,
+    pub end: u64,
+    /// Who signed it. Empty if it signed itself.
+    pub by: String,
+    /// What it is for: the first ones, and how many there are.
+    pub names: Vec<String>,
+    pub count: usize,
+    pub why: Option<String>,
+}
+/// Some have hundreds of names.
+const MOST_NAMES: usize = 12;
+
+thread_local! {
+    /// Whoever asks does so in a thread of their own, and a bad certificate ends the talk before anybody could ask for it.
+    static SEEN: RefCell<Option<Cert>> = const { RefCell::new(None) };
+}
+/// The first certificate that this thread saw since the last time.
+pub fn seen() -> Option<Cert> {
+    SEEN.with(RefCell::take)
+}
+
+/// Looks at every certificate. If it is loose it takes a bad one too. The line is still secret then, but nobody knows to whom.
 #[derive(Debug)]
-struct Anybody(Arc<CryptoProvider>);
-impl ServerCertVerifier for Anybody {
-    fn verify_server_cert(&self, _: &CertificateDer, _: &[CertificateDer], _: &ServerName, _: &[u8], _: UnixTime) -> Result<ServerCertVerified, Error> {
-        Ok(ServerCertVerified::assertion())
+struct Looks {
+    strict: Arc<WebPkiServerVerifier>,
+    provider: Arc<CryptoProvider>,
+    loose: bool,
+}
+impl ServerCertVerifier for Looks {
+    fn verify_server_cert(&self, cert: &CertificateDer, more: &[CertificateDer], name: &ServerName, ocsp: &[u8], now: UnixTime) -> Result<ServerCertVerified, Error> {
+        let says = self.strict.verify_server_cert(cert, more, name, ocsp, now);
+        SEEN.with_borrow_mut(|seen| {
+            if seen.is_none() {
+                *seen = read(cert).map(|c| Cert { why: says.as_ref().err().map(words), ..c });
+            }
+        });
+        if self.loose { Ok(ServerCertVerified::assertion()) } else { says }
     }
     fn verify_tls12_signature(&self, text: &[u8], cert: &CertificateDer, signed: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, Error> {
-        verify_tls12_signature(text, cert, signed, &self.0.signature_verification_algorithms)
+        verify_tls12_signature(text, cert, signed, &self.provider.signature_verification_algorithms)
     }
     fn verify_tls13_signature(&self, text: &[u8], cert: &CertificateDer, signed: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, Error> {
-        verify_tls13_signature(text, cert, signed, &self.0.signature_verification_algorithms)
+        verify_tls13_signature(text, cert, signed, &self.provider.signature_verification_algorithms)
     }
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.0.signature_verification_algorithms.supported_schemes()
+        self.provider.signature_verification_algorithms.supported_schemes()
     }
 }
 
@@ -39,12 +78,9 @@ fn config(loose: bool) -> Result<Arc<ClientConfig>, Error> {
         return Ok(Arc::clone(ready));
     }
     let provider = provider();
-    let verifier: Arc<dyn ServerCertVerifier> = if loose {
-        Arc::new(Anybody(Arc::clone(&provider)))
-    } else {
-        let roots = RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
-        WebPkiServerVerifier::builder_with_provider(Arc::new(roots), Arc::clone(&provider)).build().map_err(|e| Error::General(e.to_string()))?
-    };
+    let roots = RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+    let strict = WebPkiServerVerifier::builder_with_provider(Arc::new(roots), Arc::clone(&provider)).build().map_err(|e| Error::General(e.to_string()))?;
+    let verifier = Arc::new(Looks { strict, provider: Arc::clone(&provider), loose });
     let mut config = ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions()?.dangerous().with_custom_certificate_verifier(verifier).with_no_client_auth();
     // Each look is a first visit, and has to see the certificate.
     config.resumption = Resumption::disabled();
@@ -58,31 +94,103 @@ pub fn begin(host: &str, loose: bool) -> Result<ClientConnection, String> {
 
 /// None if it has nothing to do with https.
 pub fn why(e: &io::Error) -> Option<String> {
-    let e = e.get_ref()?.downcast_ref::<Error>()?;
-    Some(match e {
+    e.get_ref()?.downcast_ref::<Error>().map(words)
+}
+fn words(e: &Error) -> String {
+    match e {
         Error::InvalidCertificate(CertificateError::Expired | CertificateError::ExpiredContext { .. }) => "Its certificate is too old".into(),
         Error::InvalidCertificate(CertificateError::NotValidYet | CertificateError::NotValidYetContext { .. }) => "Its certificate is not valid yet, or the clock of this device is wrong".into(),
         Error::InvalidCertificate(CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. }) => "Its certificate belongs to another name".into(),
         Error::InvalidCertificate(_) => "Nobody we trust signed its certificate".into(),
         Error::InvalidMessage(_) => "It does not speak https there".into(),
         e => format!("https did not work: {e}"),
-    })
+    }
 }
 
-/// When this certificate ends, in seconds since 1970.
-pub fn end_of(cert: &[u8]) -> Option<u64> {
+/// None if it can't be read. What it says comes from the other side, so none of it is certain before somebody checked it.
+fn read(cert: &[u8]) -> Option<Cert> {
     let (_, cert, _) = part(cert)?;
     let (_, mut rest, _) = part(cert)?;
-    // The version may be left out. Then come the number, the way it is signed, and who signed it.
+    // The version may be left out. Then come the number and the way it is signed.
     if rest.first() == Some(&0xa0) {
         rest = part(rest)?.2;
     }
-    for _ in 0..3 {
+    for _ in 0..2 {
         rest = part(rest)?.2;
     }
-    let (_, times, _) = part(rest)?;
-    let (kind, end, _) = part(part(times)?.2)?;
-    let text = std::str::from_utf8(end).ok().filter(|t| t.is_ascii())?;
+    let (_, by, rest) = part(rest)?;
+    let (_, times, rest) = part(rest)?;
+    let (_, whose, rest) = part(rest)?;
+    let (kind, begin, after) = part(times)?;
+    let (begin, end) = (time(kind, begin)?, part(after).and_then(|(kind, end, _)| time(kind, end))?);
+    let (_, _, mut rest) = part(rest)?; // the key
+    let mut all = Vec::new();
+    while let Some((kind, what, after)) = part(rest) {
+        if kind == 0xa3 {
+            all = part(what).map(|(_, list, _)| names(list)).unwrap_or_default();
+        }
+        rest = after;
+    }
+    // Old ones, and some that were made at home, have only this one.
+    if all.is_empty() {
+        all.extend(said(whose, 3));
+    }
+    let count = all.len();
+    all.truncate(MOST_NAMES);
+    let by = if by == whose {
+        String::new()
+    } else {
+        match (said(by, 10), said(by, 3)) {
+            (Some(who), Some(name)) if who != name => format!("{who} ({name})"),
+            (who, name) => who.or(name).unwrap_or_else(|| "Somebody without a name".into()),
+        }
+    };
+    Some(Cert { begin, end, by, names: all, count, why: None })
+}
+/// The names among the things that were added to it.
+fn names(mut list: &[u8]) -> Vec<String> {
+    let mut all = Vec::new();
+    while let Some((_, one, after)) = part(list) {
+        list = after;
+        let Some((6, [0x55, 0x1d, 0x11], mut rest)) = part(one) else { continue };
+        // Between them may be if it is important.
+        while let Some((kind, what, after)) = part(rest) {
+            rest = after;
+            let Some((_, mut some, _)) = part(what).filter(|_| kind == 4) else { continue };
+            while let Some((kind, name, after)) = part(some) {
+                some = after;
+                match (kind, name.len()) {
+                    (0x82, _) => all.push(clean(&String::from_utf8_lossy(name))),
+                    (0x87, 4) => all.extend(<[u8; 4]>::try_from(name).map(|ip| IpAddr::from(ip).to_string())),
+                    (0x87, 16) => all.extend(<[u8; 16]>::try_from(name).map(|ip| IpAddr::from(ip).to_string())),
+                    _ => {}
+                }
+            }
+        }
+    }
+    all
+}
+/// One of the things that are said of somebody: 3 is the name, 10 the organisation.
+fn said(mut of: &[u8], which: u8) -> Option<String> {
+    while let Some((_, one, after)) = part(of) {
+        of = after;
+        let (_, one, _) = part(one)?;
+        if let Some((6, [0x55, 4, w], rest)) = part(one)
+            && *w == which
+        {
+            let (kind, text, _) = part(rest)?;
+            let wide = || String::from_utf16_lossy(&text.as_chunks().0.iter().map(|c| u16::from_be_bytes(*c)).collect::<Vec<_>>());
+            return Some(clean(&if kind == 0x1e { wide() } else { String::from_utf8_lossy(text).into_owned() })).filter(|t| !t.is_empty());
+        }
+    }
+    None
+}
+fn clean(text: &str) -> String {
+    text.chars().filter(|c| !c.is_control()).take(100).collect::<String>().trim().into()
+}
+/// In seconds since 1970.
+fn time(kind: u8, text: &[u8]) -> Option<u64> {
+    let text = std::str::from_utf8(text).ok().filter(|t| t.is_ascii())?;
     let (year, text) = match kind {
         0x17 => text.split_at_checked(2).and_then(|(y, t)| Some((y.parse::<u64>().ok()?, t))).map(|(y, t)| (if y < 50 { 2000 + y } else { 1900 + y }, t))?,
         0x18 => text.split_at_checked(4).and_then(|(y, t)| Some((y.parse::<u64>().ok()?, t)))?,
@@ -123,14 +231,34 @@ mod tests {
         assert_eq!((days(1970, 1, 1), days(2000, 3, 1), days(2027, 1, 1)), (Some(0), Some(11_017), Some(20_819)));
         assert_eq!((days(2027, 13, 1), days(1969, 1, 1)), (None, None));
     }
+    /// Puts something in its box.
+    fn boxed(kind: u8, what: &[&[u8]]) -> Vec<u8> {
+        let all = what.concat();
+        [&[kind, 0x82][..], &(all.len() as u16).to_be_bytes(), &all].concat()
+    }
     #[test]
-    fn half_a_certificate_does_no_harm() {
-        let whole = [0x30, 0x24, 0x30, 0x22, 0x02, 0x01, 1, 0x30, 0, 0x30, 0, 0x30, 0x1e, 0x17, 13, b'2', b'6', b'0', b'1', b'0', b'1', b'0', b'0', b'0', b'0', b'0', b'0', b'Z', 0x17, 13, b'2', b'7', b'0', b'1', b'0', b'1', b'0', b'0', b'0', b'0', b'1', b'0', b'Z'];
-        let mut whole = whole.to_vec();
-        (whole[1], whole[3]) = ((whole.len() - 2) as u8, (whole.len() - 4) as u8);
-        assert_eq!(end_of(&whole), Some(20_819 * 86_400 + 10));
+    fn reads_certificates() {
+        let person = |all: &[(u8, u8, &[u8])]| boxed(0x30, &all.iter().map(|(which, kind, text)| boxed(0x31, &[&boxed(0x30, &[&[6, 3, 0x55, 4, *which], &boxed(*kind, &[text])])])).collect::<Vec<_>>().iter().map(Vec::as_slice).collect::<Vec<_>>());
+        let times = boxed(0x30, &[&boxed(0x17, &[b"260101000000Z"]), &boxed(0x18, &[b"20270101000010Z"])]);
+        let make = |by: &[u8], whose: &[u8], more: &[u8]| boxed(0x30, &[&boxed(0x30, &[&[0xa0, 3, 2, 1, 2, 2, 1, 1, 0x30, 0], by, &times, whose, &[0x30, 0], more])]);
+        let list = |all: &[&[u8]]| boxed(0xa3, &[&boxed(0x30, &[&[0x30, 5, 6, 3, 0x55, 0x1d, 0x0f], &boxed(0x30, &[&[6, 3, 0x55, 0x1d, 0x11, 1, 1, 0xff], &boxed(4, &[&boxed(0x30, all)])])])]);
+        let (by, whose) = (person(&[(10, 0x13, b"Let's Sign"), (3, 0x0c, b"R1\n1")]), person(&[(3, 0x1e, &[0, b'a', 0, 0xe9])]));
+        let whole = make(&by, &whose, &list(&[&boxed(0x82, &[b"example.org"]), &boxed(0x82, &[b"*.example.org"]), &[0x87, 4, 10, 0, 0, 1], &boxed(0x81, &[b"me@x"])]));
+        let cert = read(&whole).unwrap();
+        assert_eq!((cert.end, cert.end - cert.begin, cert.by.as_str(), cert.count), (20_819 * 86_400 + 10, 365 * 86_400 + 10, "Let's Sign (R11)", 3));
+        assert_eq!(cert.names, ["example.org", "*.example.org", "10.0.0.1"]);
+        // One that somebody made at home.
+        let own = read(&make(&whose, &whose, &[])).unwrap();
+        assert_eq!((own.by.as_str(), own.names), ("", vec!["aé".to_string()]));
+        let name = boxed(0x82, &[b"a"]);
+        let many = read(&make(&by, &whose, &list(&vec![name.as_slice(); 300]))).unwrap();
+        assert_eq!((many.names.len(), many.count), (MOST_NAMES, 300));
+        // Half of it does no harm, and neither does one with a fault.
         for n in 0..whole.len() {
-            assert_eq!(end_of(&whole[..n]), None);
+            assert_eq!(read(&whole[..n]), None);
+            let mut other = whole.clone();
+            other[n] ^= 0xff;
+            read(&other);
         }
     }
 }

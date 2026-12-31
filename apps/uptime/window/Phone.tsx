@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { pi } from 'kit'
 import { Icon } from 'kit/parts'
 import { useClock, useUptime, type Uptime } from './data'
-import { headline, inOrder, long, percent, toneOf, type Watched } from './facts'
+import { headline, inOrder, isHeard, long, percent, toneOf, type Watched } from './facts'
 import { Beats, CheckForm, Chip, Extra, Heart, Reach, Sign, Whole } from './Parts'
 
 export function Phone() {
@@ -46,13 +46,13 @@ function Live({ u }: { u: Uptime }) {
         {u.problem && <div className="problem">{u.problem.message}<button className="soft" onClick={u.look}>Try again</button></div>}
         {all.length ? <>
           <div className={`banner card ${tone}`}><Heart size={58} live={tone === 'good'} /><h2>{text}</h2></div>
-          {!now.tell && <button className="hint" onClick={() => setForm('reach')}><Extra name="bell" size={22} /><span><b>Get a message when one goes down</b><small>Through ntfy, Discord or Slack</small></span><Icon name="chevron" size={16} /></button>}
+          {!isHeard(now.all, now.tell) && <button className="hint" onClick={() => setForm('reach')}><Extra name="bell" size={22} /><span><b>Get a message when one goes down</b><small>Through ntfy, Discord or Slack</small></span><Icon name="chevron" size={16} /></button>}
           <ul className="services">{all.map((x) => <li key={x.id}><button onClick={() => { pi.buzz(); setOpen(x.id) }}><Sign tone={toneOf(x)} size={30} /><span><b>{x.name}</b><Beats w={x} most={30} /></span><small>{x.paused ? 'Paused' : percent(x.day)}</small></button></li>)}</ul>
         </> : <div className="nothing"><Heart size={150} live /><h2>What should always be there?</h2><p>Add a website, a port such as nas.local:445, or a device by its address.</p></div>}
       </div>
       <button className="fab" onClick={() => setForm('new')}><Icon name="plus" size={24} />Add</button>
       {w && <Sheet close={() => setOpen(null)}><div className="about"><h2>{w.name}</h2><p><Chip w={w} /></p><code>{w.target}</code></div><Whole w={w} now={time} /><div className="answers"><button className="soft" onClick={() => setOpen(null)}>Close</button><button className="soft" onClick={(e) => one(e, w)}><Icon name="dots" size={20} />More</button></div></Sheet>}
-      {form && <Sheet close={() => setForm(null)}>{form === 'reach' ? <Reach u={u} now={now} close={() => setForm(null)} /> : <CheckForm old={form === 'new' ? null : form} close={() => setForm(null)} done={() => setForm(null)} />}</Sheet>}</>
+      {form && <Sheet close={() => setForm(null)}>{form === 'reach' ? <Reach u={u} now={now} close={() => setForm(null)} /> : <CheckForm now={now} old={form === 'new' ? null : form} close={() => setForm(null)} done={() => setForm(null)} />}</Sheet>}</>
   )
 }
 

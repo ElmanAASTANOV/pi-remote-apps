@@ -134,7 +134,7 @@ fn answer(watch: &Watch, question: Question) -> Result<Value, Failure> {
         Question::One { id } => watch.one(id),
         Question::Try { check } => {
             let seen = probe::look(&check.tidy().map_err(|e| ("invalid", e))?);
-            Ok(json!({ "ms": seen.ms, "why": seen.why, "cert": seen.cert }))
+            Ok(json!({ "ms": seen.ms, "why": seen.why, "cert": seen.cert.map(|c| c.end) }))
         }
         Question::Save { check } => watch.save(check),
         Question::Remove { id } => watch.remove(id),

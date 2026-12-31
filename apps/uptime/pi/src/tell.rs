@@ -1,7 +1,7 @@
 //! Sends a message when something goes down or comes back: to ntfy, Discord, Slack, or any address that takes a POST.
 
 use crate::web::{self, Ask, Url};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
@@ -9,6 +9,12 @@ pub struct Message {
     pub to: String,
     pub text: String,
     pub good: bool,
+}
+
+pub enum Post {
+    Message(Message),
+    /// The addresses that are wanted from now on. What waits for another one is not.
+    Places(BTreeSet<String>),
 }
 
 /// The way out may be what is broken, so it tries again for a while.
@@ -32,43 +38,62 @@ pub fn send(message: &Message) -> Result<(), String> {
     if (200..300).contains(&answer.status) { Ok(()) } else { Err(format!("It answered with {}", answer.status)) }
 }
 
-/// One after the other, so that nobody hears that it is up before they hear that it was down.
-pub fn run(from: &Receiver<Message>) {
-    let mut waiting: VecDeque<Message> = VecDeque::new();
-    let (mut next, mut tries) = (Instant::now(), 0);
-    loop {
-        let soon = if waiting.is_empty() { Duration::from_secs(86_400) } else { next.saturating_duration_since(Instant::now()) };
+/// What waits for one address.
+struct Queue {
+    waiting: VecDeque<Message>,
+    next: Instant,
+    tries: usize,
+}
+impl Queue {
+    /// One after the other, so that nobody hears that it is up before they hear that it was down.
+    fn send(&mut self) {
         // What is new shows that something changed, so it is worth a try before its time.
-        let mut fresh = match from.recv_timeout(soon) {
-            Ok(message) => {
-                waiting.retain(|m| m.to == message.to);
-                if waiting.len() < MOST_WAIT {
-                    waiting.push_back(message);
-                }
-                true
-            }
-            Err(RecvTimeoutError::Timeout) => false,
-            Err(RecvTimeoutError::Disconnected) => return,
-        };
-        while let Some(message) = waiting.front() {
-            if !fresh && next > Instant::now() {
-                break;
-            }
-            match (send(message), AGAIN.get(tries)) {
-                (Err(_), Some(_)) if fresh && next > Instant::now() => break,
+        let mut early = self.next > Instant::now();
+        while let Some(message) = self.waiting.front() {
+            match (send(message), AGAIN.get(self.tries)) {
+                (Err(_), Some(_)) if early => return,
                 (Err(_), Some(wait)) => {
-                    (next, tries) = (Instant::now() + Duration::from_secs(*wait), tries + 1);
-                    break;
+                    (self.next, self.tries) = (Instant::now() + Duration::from_secs(*wait), self.tries + 1);
+                    return;
                 }
                 (says, _) => {
                     if let Err(e) = says {
                         eprintln!("A message did not get out: {e}");
                     }
-                    waiting.pop_front();
-                    (next, tries) = (Instant::now(), 0);
+                    self.waiting.pop_front();
+                    (self.next, self.tries, early) = (Instant::now(), 0, false);
                 }
             }
-            fresh = false;
         }
+    }
+}
+
+/// Each address has a queue of its own, so that one that is broken does not hold up the others.
+pub fn run(from: &Receiver<Post>) {
+    let mut all: BTreeMap<String, Queue> = BTreeMap::new();
+    loop {
+        let soon = all.values().map(|q| q.next).min().map_or(Duration::from_secs(86_400), |next| next.saturating_duration_since(Instant::now()));
+        let fresh = match from.recv_timeout(soon) {
+            Ok(Post::Message(message)) => {
+                let to = message.to.clone();
+                let queue = all.entry(to.clone()).or_insert_with(|| Queue { waiting: VecDeque::new(), next: Instant::now(), tries: 0 });
+                if queue.waiting.len() < MOST_WAIT {
+                    queue.waiting.push_back(message);
+                }
+                Some(to)
+            }
+            Ok(Post::Places(places)) => {
+                all.retain(|to, _| places.contains(to));
+                continue;
+            }
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => return,
+        };
+        for (to, queue) in &mut all {
+            if queue.next <= Instant::now() || fresh.as_ref() == Some(to) {
+                queue.send();
+            }
+        }
+        all.retain(|_, q| !q.waiting.is_empty());
     }
 }
