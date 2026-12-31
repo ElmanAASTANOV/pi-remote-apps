@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0720">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Ulduz</title>
+<link rel="icon" href="{{icon}}" type="image/svg+xml">
+<link rel="preload" href="{{latin}}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{css}}">
+<script src="{{js}}" defer></script>
+</head>
+<body>
+<div id="app">
+<header id="top">
+<a class="logo" href="/" aria-label="Ulduz, home"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="gold" x2=".7" y2="1"><stop stop-color="#fff3c4"/><stop offset=".55" stop-color="#ffb95c"/><stop offset="1" stop-color="#ff4f9a"/></linearGradient></defs><path d="M16 3.500l3.900 8 8.700 1.200-6.300 6.100 1.500 8.700L16 23.400l-7.800 4.100 1.500-8.700-6.300-6.100 8.700-1.200z"/></svg><span>ulduz</span></a>
+<div class="right">
+<form id="find" role="search"><button type="button" class="icon" aria-label="Search"></button><input type="search" name="q" placeholder="Title, director or genre" aria-label="Search films" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></form>
+<a id="up" href="/upload" aria-label="Upload"><span>Upload</span></a>
+</div>
+</header>
+<main id="home"></main>
+<main id="results" hidden></main>
+<main id="desk" hidden></main>
+</div>
+<div id="sheet" hidden></div>
+<div id="player" hidden></div>
+<div id="say" role="status" aria-live="polite"></div>
+<noscript>Ulduz needs JavaScript to show and play your films.</noscript>
+</body>
+</html>

@@ -1,0 +1,23 @@
+id = "ulduz"
+name = "Ulduz"
+about = "Your films, for everybody at home, on every screen"
+category = "services"
+color = "#6a2bb8"
+points = [
+  "Watch in any browser at home, on a TV, computer or phone, without an account",
+  "Upload films in the browser, with cover, story and series. A broken upload goes on",
+  "Your films are plain files in a folder you choose, and stay when you remove Ulduz",
+  "Goes on where you stopped, shows subtitles, and needs about 10 MB of memory",
+]
+version = "0.1.0"
+type = "service"
+pi-remote = "0.22.0"
+needs = ["stoker"]
+may = ["change:~/Films"]
+
+[service]
+port = 8097
+memory_limit_mb = 256
+
+[window]
+size = [980, 660]

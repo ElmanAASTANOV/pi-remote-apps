@@ -42,6 +42,14 @@ We can take an app out of the Store at once. Those who have it then see a warnin
 - **The status page** is off until you turn it on. Then everybody who reaches the port sees the names, their state and how often they were up, but no address and no reason. It takes nothing in.
 - **"Take any certificate"** is for devices at home. The app then no longer notices if somebody else answers in place of the service.
 
+## Ulduz
+
+- **Everybody who reaches it can watch.** It is made for a network at home, not for the internet.
+- **The password** protects adding, changing and deleting films. Only the one who got the app and root can choose it, in Pi Remote. The page in the browser can't, and until somebody has chosen, nobody can upload.
+- **It keeps only a salted hash** of the password (PBKDF2), in a file that only the app can read. It takes one guess at a time, and a wrong one costs more than a second. A new password ends all logins.
+- **The folder of the films:** Ulduz runs as a user of its own. When you choose a folder, the window gives this user access to it with an access list, and lets it pass through your home without seeing what is there. It refuses folders of the system, hidden ones and your whole home. This access stays on the folder after you choose another one or remove the app. `setfacl -R -b` takes it away.
+- **Without https,** others in the network can read the password on its way to the upload page. Give it a web address through Flue for that.
+
 ## Flue
 
 - **Rights:** Flue needs no root. It needs the permission `CAP_NET_BIND_SERVICE` for ports below 1024. Pi Remote runs it as a user of its own, `flue`.
