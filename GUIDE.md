@@ -117,7 +117,7 @@ version = "0.1.0"                     # the version these texts belong to, the s
 about = "Was zu kaufen ist, für alle zu Hause"
 points = [                            # as many as in app.toml, in the same order
   "Alle zu Hause schreiben auf dieselbe Liste",
-  "Geht auch im Laden, am Handy",
+  "Geht auch im Laden, am Telefon",
 ]
 changes = ["Die erste Version"]       # as many lines as CHANGES.md has for this version
 ```
