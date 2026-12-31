@@ -32,13 +32,15 @@ fn since(begun: Instant) -> u32 {
 }
 
 fn page(check: &Check, begun: Instant, end: Instant) -> Seen {
-    tls::seen(); // forgets those from before
+    // Forgets those from before.
+    tls::seen();
+    tls::after();
     let how = Ask { method: "GET", headers: &[], body: &[], loose: check.loose, most: if check.word.is_empty() { 0 } else { MOST_PAGE }, end };
     // Whoever wants one status wants that of this address, not of the next.
     let answer = Url::parse(&check.target).and_then(|url| if check.status == 0 { web::follow(&url, &how) } else { web::ask(&url, &how) });
     let answer = match answer {
         Ok(a) => a,
-        Err(why) => return Seen { why: Some(why), cert: tls::seen(), ..Seen::default() },
+        Err(why) => return Seen { why: Some(why), cert: tls::seen(), after: tls::after(), ms: 0 },
     };
     let right = if check.status == 0 { (200..300).contains(&answer.status) } else { answer.status == check.status };
     let why = if !right {
@@ -48,7 +50,7 @@ fn page(check: &Check, begun: Instant, end: Instant) -> Seen {
     } else {
         None
     };
-    Seen { ms: since(begun), why, cert: tls::seen() }
+    Seen { ms: since(begun), why, cert: tls::seen(), after: tls::after() }
 }
 
 fn ping(host: &str, end: Instant) -> Result<Option<u32>, String> {

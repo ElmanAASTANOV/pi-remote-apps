@@ -27,6 +27,14 @@ It can't see if mail gets lost further on, or if others take yours for spam.
 
 A website with https and a mail server have a certificate, and the page of each one shows it: from when to when it is valid, who issued it, for which names, and what is wrong with it. You also see that of a service that is down because of it. A message comes 14 days before it ends.
 
+## A wrong clock
+
+A certificate is only valid between two dates, so a Pi with a wrong clock refuses good ones. When the clock is behind the date on a certificate that is right in every other way, Uptime says that the clock is wrong. The service does not count as down for it, and you get one message about the clock. Uptime asks again every minute, and goes on as before once the clock is right. The certificate stays refused until then.
+
+The window also compares the clock of the Pi with that of your computer or phone, and says so if they are more than five minutes apart. If the clock of the Pi is ahead, good certificates can look too old, and then a service still counts as down.
+
+To set the clock from the internet, run `sudo timedatectl set-ntp true` on the Pi.
+
 ## Messages
 
 Under "Get messages", put in an address. A message goes there when a service goes down, when it is back, and before a certificate ends.

@@ -3,7 +3,7 @@ import { pi } from 'kit'
 import { Icon } from 'kit/parts'
 import { useClock, useUptime, type Uptime } from './data'
 import { headline, inOrder, isHeard, long, percent, toneOf, type Watched } from './facts'
-import { Beats, CheckForm, Chip, Dialog, Extra, Heart, Reach, Sign, Whole } from './Parts'
+import { Beats, CheckForm, Chip, Clock, Dialog, Extra, Heart, Reach, Sign, Whole } from './Parts'
 
 export function Desk() {
   const u = useUptime()
@@ -33,7 +33,7 @@ function Live({ u }: { u: Uptime }) {
   const [form, setForm] = useState<'new' | 'reach' | Watched | null>(null)
   const all = inOrder(now.all)
   const w = all.find((x) => x.id === chosen) ?? all[0] ?? null
-  const { tone, text } = headline(now.all, now.offline)
+  const { tone, text } = headline(now.all, now.offline, now.clock || u.apart !== 0)
   const last = Math.max(0, ...now.all.map((x) => x.beats.at(-1)?.[0] ?? 0))
   const move = (e: KeyboardEvent) => {
     const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
@@ -60,6 +60,7 @@ function Live({ u }: { u: Uptime }) {
         <button className="glass" aria-label="More" disabled={!!u.busy} onClick={more}>{u.busy ? <i className="spinner" /> : <Icon name="dots" size={16} />}</button>
       </header>
       {u.problem && <p className="strip bad"><Icon name="warning" size={16} />{u.problem.message}<button className="ghost" onClick={u.look}>Try again</button></p>}
+      <Clock u={u} />
       {!w ? <Empty add={() => setForm('new')} /> : (
         <div className="two">
           <nav><ul role="listbox" aria-label="Services" onKeyDown={move}>{all.map((x) => (

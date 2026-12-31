@@ -47,6 +47,8 @@ enum Fault {
     /// Nobody opened.
     Closed(String),
     Wrong(String),
+    /// It is open, but the clock of this device is in the way.
+    Clock,
 }
 /// After so many milliseconds, or why not.
 type Found = Result<u32, Fault>;
@@ -54,6 +56,7 @@ struct Knock {
     port: u16,
     found: Found,
     cert: Option<Cert>,
+    after: Option<u64>,
 }
 
 pub fn look(host: &str, parts: &[Part], loose: bool, begun: Instant, end: Instant) -> Seen {
@@ -65,8 +68,8 @@ pub fn look(host: &str, parts: &[Part], loose: bool, begun: Instant, end: Instan
         };
         let all: Vec<_> = parts.iter().map(run).collect();
         let hear = |(port, thread): (u16, io::Result<std::thread::ScopedJoinHandle<_>>)| {
-            let (found, cert) = thread.map_or_else(|e| (Err(Fault::Wrong(e.to_string())), None), |t| t.join().unwrap_or_else(|_| (Err(Fault::Wrong("It could not be asked".into())), None)));
-            Knock { port, found, cert }
+            let failed = |why: String| Knock { port, found: Err(Fault::Wrong(why)), cert: None, after: None };
+            thread.map_or_else(|e| failed(e.to_string()), |t| t.join().unwrap_or_else(|_| failed("It could not be asked".into())))
         };
         all.into_iter().map(|(part, doors)| (part, doors.into_iter().map(hear).collect())).collect()
     });
@@ -77,7 +80,8 @@ fn sum_up(mut all: Vec<(Part, Vec<Knock>)>) -> Seen {
     // One that is wrong matters most, then the one that ends first.
     let cert = all.iter_mut().flat_map(|(_, doors)| doors).filter_map(|k| k.cert.take()).min_by_key(|c| (c.why.is_none(), c.end));
     let ms = all.iter().flat_map(|(_, doors)| doors).filter_map(|k| k.found.as_ref().ok()).max().copied().unwrap_or(0);
-    let mut seen = Seen { ms, cert, why: None };
+    let after = all.iter().flat_map(|(_, doors)| doors).filter_map(|k| k.after).max();
+    let mut seen = Seen { ms, cert, why: None, after };
     let closed: Vec<&String> = all.iter().flat_map(|(_, doors)| doors).filter_map(|k| if let Err(Fault::Closed(why)) = &k.found { Some(why) } else { None }).collect();
     let count: usize = all.iter().map(|(_, doors)| doors.len()).sum();
     if closed.len() == count && closed.windows(2).all(|w| w[0] == w[1]) {
@@ -89,25 +93,28 @@ fn sum_up(mut all: Vec<(Part, Vec<Knock>)>) -> Seen {
         if let Some((port, why)) = doors.iter().find_map(|k| if let Err(Fault::Wrong(why)) = &k.found { Some((k.port, why)) } else { None }) {
             return Some(format!("{name} (port {port}): {why}"));
         }
-        if doors.iter().any(|k| k.found.is_ok()) {
+        if doors.iter().any(|k| matches!(k.found, Ok(_) | Err(Fault::Clock))) {
             return None;
         }
         let ports = doors.iter().map(|k| k.port.to_string()).collect::<Vec<_>>().join(" and ");
         let why = doors.iter().find_map(|k| if let Err(Fault::Closed(why)) = &k.found { Some(if why == web::REFUSED { "Nothing listens there" } else { why }) } else { None })?;
         Some(format!("{name} (port{} {ports}): {why}", if doors.len() == 1 { "" } else { "s" }))
     }).collect();
-    seen.why = (!faults.is_empty()).then(|| faults.join(". "));
+    // A real fault says more than the clock does.
+    let clock = all.iter().flat_map(|(_, doors)| doors).any(|k| matches!(k.found, Err(Fault::Clock)));
+    seen.why = if faults.is_empty() { clock.then(|| tls::CLOCK.into()) } else { Some(faults.join(". ")) };
     seen
 }
 
-fn knock(host: &str, door: Door, loose: bool, begun: Instant, end: Instant) -> (Found, Option<Cert>) {
+fn knock(host: &str, door: Door, loose: bool, begun: Instant, end: Instant) -> Knock {
+    let port = door.port;
     let stream = match web::connect(host, door.port, end.min(begun + OPENS)) {
         Ok(stream) => stream,
-        Err(why) => return (Err(Fault::Closed(why)), None),
+        Err(why) => return Knock { port, found: Err(Fault::Closed(why)), cert: None, after: None },
     };
     // The words of the part for websites speak of https.
-    let found = talk(host, door, loose, begun, Slow::new(stream, end)).map_err(|why| Fault::Wrong(why.replace("https", "TLS")));
-    (found, tls::seen())
+    let found = talk(host, door, loose, begun, Slow::new(stream, end)).map_err(|why| if why == tls::CLOCK { Fault::Clock } else { Fault::Wrong(why.replace("https", "TLS")) });
+    Knock { port, found, cert: tls::seen(), after: tls::after() }
 }
 
 fn talk(host: &str, door: Door, loose: bool, begun: Instant, line: Slow) -> Result<u32, String> {
@@ -209,7 +216,7 @@ mod tests {
     #[test]
     fn says_what_is_missing() {
         let closed = |why: &str| Err(Fault::Closed(why.into()));
-        let one = |port, found| Knock { port, found, cert: None };
+        let one = |port, found| Knock { port, found, cert: None, after: None };
         let read = |a: Found, b: Found| (Part::Read, vec![one(993, a), one(143, b)]);
         let receive = |a: Found| (Part::Receive, vec![one(25, a)]);
         // One open door is enough, and the slowest counts.
@@ -220,9 +227,14 @@ mod tests {
         assert_eq!(why(vec![receive(closed("late")), read(closed(web::REFUSED), closed(web::REFUSED))]), "Receiving (port 25): late. Reading (ports 993 and 143): Nothing listens there");
         assert_eq!(why(vec![receive(closed("late")), read(closed("late"), closed("late"))]), "late");
         assert_eq!(why(vec![receive(closed(web::REFUSED))]), "It is there, but no mail server listens");
+        // The clock is nobody's fault but ours, and hides none of theirs.
+        let clock = || Err(Fault::Clock);
+        assert!(sum_up(vec![receive(Ok(9)), read(clock(), closed("late"))]).is_clock() && sum_up(vec![read(clock(), clock())]).is_clock());
+        assert_eq!(why(vec![receive(closed("late")), read(clock(), clock())]), "Receiving (port 25): late");
+        assert_eq!(why(vec![read(clock(), Err(Fault::Wrong("no".into())))]), "Reading (port 143): no");
         // The certificate that ends first, unless one is wrong.
         let cert = |end, why: Option<&str>| Some(Cert { end, why: why.map(Into::into), ..Cert::default() });
-        let with = |all: Vec<Option<Cert>>| sum_up(vec![(Part::Read, all.into_iter().map(|cert| Knock { port: 1, found: Ok(1), cert }).collect())]).cert.map(|c| c.end);
+        let with = |all: Vec<Option<Cert>>| sum_up(vec![(Part::Read, all.into_iter().map(|cert| Knock { port: 1, found: Ok(1), cert, after: None }).collect())]).cert.map(|c| c.end);
         assert_eq!((with(vec![cert(9, None), cert(7, None), None]), with(vec![cert(7, None), cert(9, Some("old"))])), (Some(7), Some(9)));
     }
 }

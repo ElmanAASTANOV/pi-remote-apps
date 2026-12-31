@@ -1,9 +1,9 @@
 /** The line to the program on the Pi. */
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { pi, toPiError, type PiError, type ServiceState } from 'kit'
-import type { Check, Past, Watched } from './facts'
+import { aheadBy, FAR, type Check, type Past, type Watched } from './facts'
 
-interface Part { now: number; offline: boolean; tell: string; page: boolean; order: number[]; new: Watched[] }
+interface Part { now: number; offline: boolean; /** Its clock is wrong for certain. */ clock: boolean; tell: string; page: boolean; order: number[]; new: Watched[] }
 export interface Now extends Omit<Part, 'new' | 'order'> { all: Watched[]; /** By how much the clock of the device is ahead of ours. */ ahead: number }
 
 /** The time that goes by on the device, while somebody looks. */
@@ -19,9 +19,25 @@ export function useUptime() {
   const [problem, setProblem] = useState<PiError | null>(null)
   const [busy, setBusy] = useState<'start' | 'stop' | null>(null)
   const stop = useRef<(() => void) | null>(null)
+  /** By how much the two clocks differ, if that is much. */
+  const [apart, setApart] = useState(0)
+  const differ = useRef(false)
+  const compares = useRef(false)
+  // What comes by itself may have waited on the way, such as while this computer slept. So this asks, and looks at the clock before and after.
+  const compare = async () => {
+    if (compares.current) return
+    compares.current = true
+    try {
+      const from = Date.now()
+      const by = aheadBy((await pi.ask<Part>('state')).now, from, Date.now())
+      differ.current = Math.abs(by) > FAR
+      setApart(differ.current ? by : 0)
+    } catch { /* the next news asks again */ } finally { compares.current = false }
+  }
 
   const hear = ({ new: news, order, ...rest }: Part) => {
     setProblem(null)
+    if (differ.current || Math.abs(rest.now - Date.now()) > FAR) void compare()
     setNow((old) => {
       const known = new Map([...(old?.all ?? []), ...news].map((w) => [w.id, w]))
       return { ...rest, ahead: rest.now - Date.now(), all: order.flatMap((id) => known.get(id) ?? []) }
@@ -58,7 +74,7 @@ export function useUptime() {
   }
   const ask = (name: string, data = {}) => pi.ask<unknown>(name, data).then(() => true, (e) => { pi.tell(toPiError(e).message, { bad: true }); return false })
   return {
-    service, now, problem, busy, look, start: () => turn('start'),
+    service, now, apart, problem, busy, look, start: () => turn('start'),
     stop: async () => { if ((await pi.question('Stop watching?', 'Nobody hears of it then if a service goes down. What is set up stays.', ['Cancel', 'Stop'])) === 1) await turn('stop') },
     hurry: (id?: number) => ask('hurry', { id: id ?? null }),
     pause: (w: Watched) => ask('pause', { id: w.id, paused: !w.paused }),
@@ -81,6 +97,6 @@ export function usePast(w: Watched) {
 }
 
 export const save = (check: Check) => pi.ask<{ id: number }>('save', { check })
-export const tryOut = (check: Check) => pi.ask<{ ms: number; why: string | null; cert: number | null }>('try', { check })
+export const tryOut = (check: Check) => pi.ask<{ ms: number; clock: boolean; why: string | null; cert: number | null }>('try', { check })
 export const tellTo = (to: string) => pi.ask<null>('tell', { to })
 export const testMessage = (to: string) => pi.ask<null>('test', { to })

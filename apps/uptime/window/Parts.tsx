@@ -22,6 +22,21 @@ const MORE = { mail: 'M3 5h14v10.500H3zM3.500 5.500l6.500 5.200 6.500-5.200', be
 export const Extra = ({ name, size = 16 }: { name: keyof typeof MORE; size?: number }) => <svg style={{ width: `calc(${size} * var(--px))`, height: `calc(${size} * var(--px))`, flex: 'none' }} viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width={1.7} stroke-linecap="round" stroke-linejoin="round"><path d={MORE[name]} /></svg>
 export const Switch = ({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) => <button type="button" role="switch" aria-checked={on} aria-label={label} className="switch" onClick={() => { pi.buzz(); onChange(!on) }}><i /></button>
 
+/** What sets the clock right, for the Terminal. */
+const FIX = 'sudo timedatectl set-ntp true'
+/** Says once for all of them that the clock is wrong, and what to do. */
+export function Clock({ u }: { u: Uptime }) {
+  if (!u.now?.clock && !u.apart) return null
+  const how = u.apart ? `${long(Math.abs(u.apart))} ${u.apart < 0 ? 'behind' : 'ahead of'} this ${pi.device.phone ? 'phone' : 'computer'}` : 'behind'
+  return (
+    <section className="clock" role="status">
+      <Icon name="clock" size={20} />
+      <div><b>The clock of your Pi is {how}</b><p>Until it is right, some certificates can’t be checked. To set it from the internet, run this in the Terminal:</p></div>
+      <div className="page-at"><code>{FIX}</code><CopyButton text={FIX} /></div>
+    </section>
+  )
+}
+
 /** The last answers, one bar each. Those without an answer are red and reach the top. */
 export function Beats({ w, most }: { w: Watched; most: number }) {
   const some = w.beats.slice(-most)
@@ -102,9 +117,10 @@ export function Whole({ w, now }: { w: Watched; now: number }) {
   const last = w.beats.at(-1)
   return (
     <>
-      {!w.paused && w.why && <p className={`why ${toneOf(w)}`}><Icon name="warning" size={17} /><span><b>{w.why}</b><small>{w.state === 'down' ? `Down for ${long(now - w.since)}, since ${when(w.since)}` : 'It counts as down if the next answers are missing too'}</small></span></p>}
+      {!w.paused && w.clock && <p className="why warn"><Icon name="clock" size={17} /><span><b>Its certificate can’t be checked until the clock is right</b><small>It does not count as down for this. Uptime asks again every minute</small></span></p>}
+      {!w.paused && !w.clock && w.why && <p className={`why ${toneOf(w)}`}><Icon name="warning" size={17} /><span><b>{w.why}</b><small>{w.state === 'down' ? `Down for ${long(now - w.since)}, since ${when(w.since)}` : 'It counts as down if the next answers are missing too'}</small></span></p>}
       <dl className="tiles">
-        <div><dt>Answers in</dt><dd>{last && last[1] >= 0 && w.state === 'up' ? speed(last[1]) : '–'}</dd></div>
+        <div><dt>Answers in</dt><dd>{last && last[1] >= 0 && !w.clock && w.state === 'up' ? speed(last[1]) : '–'}</dd></div>
         {([['24 hours', w.day], ['7 days', w.week], ['30 days', w.month]] as const).map(([name, part]) => <div key={name}><dt>Up in {name}</dt><dd>{percent(part)}</dd></div>)}
       </dl>
       <section className="block">
@@ -137,7 +153,7 @@ export function CheckForm({ old, now, done, close }: { old: Watched | null; now:
   const [chosen, setChosen] = useState(!!old)
   const [more, setMore] = useState(!!old && (old.status > 0 || !!old.word || old.loose || old.tries !== 2))
   const [busy, setBusy] = useState<'try' | 'save' | 'test' | null>(null)
-  const [seen, setSeen] = useState<{ good: boolean; text: string } | null>(null)
+  const [seen, setSeen] = useState<{ good: boolean; text: string; fix?: boolean } | null>(null)
   const set = (part: Partial<Check>) => { setSeen(null); setC({ ...c, ...part }) }
   const target = targetOf(c.target, c.kind)
   const tell = place === 'all' ? null : place === 'none' ? '' : place === 'else' ? own.trim() : place.slice(3)
@@ -149,7 +165,7 @@ export function CheckForm({ old, now, done, close }: { old: Watched | null; now:
     setBusy(what); setSeen(null)
     try { await job() } catch (e) { setSeen({ good: false, text: toPiError(e).message }) } finally { setBusy(null) }
   }
-  const attempt = () => run('try', async () => { const s = await tryOut(ready); if (s.why?.includes('certificate')) setMore(true); setSeen(s.why ? { good: false, text: s.why } : { good: true, text: `It answered after ${speed(s.ms)}` }) })
+  const attempt = () => run('try', async () => { const s = await tryOut(ready); if (!s.clock && s.why?.includes('certificate')) setMore(true); setSeen(s.why ? { good: false, text: s.why, fix: s.clock } : { good: true, text: `It answered after ${speed(s.ms)}` }) })
   const keep = (e: Event) => { e.preventDefault(); void run('save', async () => { const { id } = await save(ready); pi.buzz(); done(id) }) }
   return (
     <form className="form" onSubmit={keep}>
@@ -175,7 +191,7 @@ export function CheckForm({ old, now, done, close }: { old: Watched | null; now:
         </>}
         {(c.kind === 'web' || c.kind === 'mail') && <div className="line"><span>Take any certificate<small>For a device at home that made its own</small></span><Switch on={c.loose} label="Take any certificate" onChange={(loose) => set({ loose })} /></div>}
       </div>}
-      {seen && <p className={`seen ${seen.good ? 'good' : 'bad'}`} role="status"><Sign tone={seen.good ? 'good' : 'bad'} size={20} />{seen.text}</p>}
+      {seen && <p className={`seen ${seen.good ? 'good' : 'bad'}`} role="status"><Sign tone={seen.good ? 'good' : 'bad'} size={20} /><span>{seen.text}{seen.fix && <>. To set it right, run <code>{FIX}</code> in the Terminal</>}</span></p>}
       <footer><button type="button" className="second" disabled={!complete || !!busy} onClick={attempt}>{busy === 'try' ? <i className="spinner" /> : <Icon name="play" size={15} />}Try it</button><span className="space" /><button type="button" className="second" onClick={close}>Cancel</button><button className="main" disabled={!complete || (place === 'else' && !tell) || !!busy}>{busy === 'save' && <i className="spinner" />}{old ? 'Save' : 'Watch it'}</button></footer>
     </form>
   )

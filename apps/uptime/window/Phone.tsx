@@ -3,7 +3,7 @@ import { pi } from 'kit'
 import { Icon } from 'kit/parts'
 import { useClock, useUptime, type Uptime } from './data'
 import { headline, inOrder, isHeard, long, percent, toneOf, type Watched } from './facts'
-import { Beats, CheckForm, Chip, Extra, Heart, Reach, Sign, Whole } from './Parts'
+import { Beats, CheckForm, Chip, Clock, Extra, Heart, Reach, Sign, Whole } from './Parts'
 
 export function Phone() {
   const u = useUptime()
@@ -25,7 +25,7 @@ function Live({ u }: { u: Uptime }) {
   const [form, setForm] = useState<'new' | 'reach' | Watched | null>(null)
   const all = inOrder(now.all)
   const w = all.find((x) => x.id === open)
-  const { tone, text } = headline(now.all, now.offline)
+  const { tone, text } = headline(now.all, now.offline, now.clock || u.apart !== 0)
   const last = Math.max(0, ...now.all.map((x) => x.beats.at(-1)?.[0] ?? 0))
   const more = async (e: MouseEvent) => {
     const n = await pi.menu([{ label: 'Ask all now', icon: 'refresh', disabled: !all.length }, { label: 'Messages and status page…', icon: 'people' }, null, { label: 'Stop watching…', bad: true }], { x: e.clientX, y: e.clientY, title: 'Uptime' })
@@ -46,6 +46,7 @@ function Live({ u }: { u: Uptime }) {
         {u.problem && <div className="problem">{u.problem.message}<button className="soft" onClick={u.look}>Try again</button></div>}
         {all.length ? <>
           <div className={`banner card ${tone}`}><Heart size={58} live={tone === 'good'} /><h2>{text}</h2></div>
+          <Clock u={u} />
           {!isHeard(now.all, now.tell) && <button className="hint" onClick={() => setForm('reach')}><Extra name="bell" size={22} /><span><b>Get a message when one goes down</b><small>Through ntfy, Discord or Slack</small></span><Icon name="chevron" size={16} /></button>}
           <ul className="services">{all.map((x) => <li key={x.id}><button onClick={() => { pi.buzz(); setOpen(x.id) }}><Sign tone={toneOf(x)} size={30} /><span><b>{x.name}</b><Beats w={x} most={30} /></span><small>{x.paused ? 'Paused' : percent(x.day)}</small></button></li>)}</ul>
         </> : <div className="nothing"><Heart size={150} live /><h2>What should always be there?</h2><p>Add a website, a port such as nas.local:445, or a device by its address.</p></div>}

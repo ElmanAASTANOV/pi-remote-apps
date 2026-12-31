@@ -5,7 +5,7 @@ use crate::probe;
 use crate::tell::{self, Message, Post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{BufReader, BufWriter, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -21,6 +21,8 @@ const AT_ONCE: usize = 4;
 const KEEP: Duration = Duration::from_secs(1800);
 /// 2026-12-01. A Pi has no clock of its own, so before it reached a time server it may think it is 1970.
 const EARLIEST: u64 = 1_796_083_200_000;
+/// How often to look again while the clock is in the way, in seconds.
+const CLOCK: u32 = 60;
 /// After a start the network may still be on its way.
 const START: Duration = Duration::from_secs(120);
 /// Before a certificate ends, in seconds.
@@ -58,7 +60,28 @@ struct Now {
     /// There is no way out of the device at the moment.
     offline: bool,
     had_way: bool,
+    /// It is later than this for certain, in seconds since 1970. If the clock says otherwise, it is wrong.
+    after: u64,
+    wrong: bool,
+    /// Who heard already that it is.
+    told: BTreeSet<String>,
     unkept: bool,
+}
+impl Now {
+    /// Compares the clock with what is certain.
+    fn set_clock(&mut self) {
+        let wrong = now_ms() / 1000 < self.after;
+        if wrong == self.wrong {
+            return;
+        }
+        (self.wrong, self.turn) = (wrong, self.turn + 1);
+        if !wrong {
+            self.told.clear();
+            for one in self.all.values_mut().filter(|o| o.history.clock) {
+                one.due = Instant::now();
+            }
+        }
+    }
 }
 
 pub struct Watch {
@@ -139,7 +162,7 @@ impl Watch {
         let all = wishes.checks.iter().enumerate().map(|(n, c)| (c.id, Watched { history: seen.remove(&c.id).unwrap_or_default(), due: begun + Duration::from_millis(300 * n as u64), busy: false, turn: 1, age: 0 })).collect();
         let (messages, from) = channel();
         std::thread::Builder::new().stack_size(STACK).spawn(move || tell::run(&from)).map_err(|e| e.to_string())?;
-        let now = Now { wishes, all, turn: 1, running: 0, offline: false, had_way: false, unkept: false };
+        let now = Now { wishes, all, turn: 1, running: 0, offline: false, had_way: false, after: EARLIEST / 1000, wrong: false, told: BTreeSet::new(), unkept: false };
         Ok(Watch { now: Mutex::new(now), news: Condvar::new(), work: Condvar::new(), data: data.into(), begun, messages: Mutex::new(messages) })
     }
     fn lock(&self) -> MutexGuard<'_, Now> {
@@ -171,6 +194,11 @@ impl Watch {
             if offline != now.offline {
                 now.offline = offline;
                 now.turn += 1;
+                self.news.notify_all();
+            }
+            let turn = now.turn;
+            now.set_clock();
+            if now.turn != turn {
                 self.news.notify_all();
             }
             let moment = Instant::now();
@@ -221,13 +249,23 @@ impl Watch {
         let lost = self.is_cut_off(now.had_way, has_way);
         now.running -= 1;
         now.turn += 1;
+        now.after = now.after.max(seen.after.unwrap_or(0));
+        now.set_clock();
+        let mut clock = None;
         let (turn, to) = (now.turn, check.tell.as_ref().unwrap_or(&now.wishes.tell).clone());
         let mut news = None;
         let mut warn = None;
         if let Some(one) = now.all.get_mut(&check.id) {
             one.busy = false;
             one.turn = turn;
-            if one.age == age && !lost {
+            if one.age == age && seen.is_clock() {
+                // Nobody can say anything about the service, so what was known stays.
+                one.history.clock = true;
+                one.due = Instant::now() + Duration::from_secs(u64::from(check.every.min(CLOCK)));
+                if !to.is_empty() && now.told.insert(to.clone()) {
+                    clock = Some((now.after * 1000).saturating_sub(at));
+                }
+            } else if one.age == age && !lost {
                 news = one.history.add(at, day_of(at), check.tries, seen);
                 one.due = Instant::now() + Duration::from_secs(u64::from(one.history.wait(check.every)));
                 if let Some(end) = one.history.cert.filter(|e| *e != one.history.warned && *e < at / 1000 + WARN && one.history.state == State::Up) {
@@ -241,6 +279,9 @@ impl Watch {
         self.news.notify_all();
         self.work.notify_all();
         let Check { name, .. } = check;
+        if let Some(behind) = clock {
+            self.tell(&to, format!("The clock of your Pi is wrong\nIt is at least {} behind, so some certificates can't be checked. To set it right, run this on the Pi: sudo timedatectl set-ntp true", long(behind)), false);
+        }
         if let Some(left) = warn {
             self.tell(&to, format!("The certificate of {name} ends in {}", long(left)), false);
         }
@@ -267,6 +308,14 @@ impl Watch {
             Ok(()) => now.unkept = false,
             Err(e) => eprintln!("{e}"),
         }
+    }
+
+    /// What somebody saw who asked beside the others.
+    pub fn learn(&self, after: Option<u64>) {
+        let mut now = self.lock();
+        now.after = now.after.max(after.unwrap_or(0));
+        now.set_clock();
+        self.news.notify_all();
     }
 
     // ---- what the window wants
@@ -362,7 +411,7 @@ impl Watch {
             }
             Some(all)
         }).collect();
-        json!({ "now": at, "offline": now.offline, "tell": now.wishes.tell, "page": now.wishes.page, "order": now.wishes.checks.iter().map(|c| c.id).collect::<Vec<_>>(), "new": news })
+        json!({ "now": at, "offline": now.offline, "clock": now.wrong, "tell": now.wishes.tell, "page": now.wishes.page, "order": now.wishes.checks.iter().map(|c| c.id).collect::<Vec<_>>(), "new": news })
     }
     pub fn state(&self) -> (u64, Value) {
         let now = self.lock();
@@ -382,7 +431,7 @@ impl Watch {
         let now = self.lock();
         now.wishes.page.then(|| now.wishes.checks.iter().filter_map(|c| {
             let h = &now.all.get(&c.id)?.history;
-            Some((c.name.clone(), (!c.paused).then_some(h.state), h.part(24, now_ms())))
+            Some((c.name.clone(), (!c.paused).then_some(if h.clock { State::New } else { h.state }), h.part(24, now_ms())))
         }).collect())
     }
 }

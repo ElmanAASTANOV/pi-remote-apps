@@ -9,6 +9,8 @@ export interface Watched extends Check {
   state: State
   since: number
   why: string | null
+  /** The clock of the Pi was in the way the last time. The rest is from before. */
+  clock: boolean
   /** When the certificate ends, in seconds. */
   cert: number | null
   /** When it was asked, and how long the answer took. -1 if there was none. */
@@ -80,6 +82,10 @@ export function long(ms: number): string {
   if (s < 172_800) return say(Math.round(s / 3600), 'hour')
   return say(Math.round(s / 86_400), 'day')
 }
+/** By how much the clock of the Pi is ahead of ours for certain, if it said `at` after we asked `from` and before we heard it at `to`. A slow line makes it less, never more. */
+export const aheadBy = (at: number, from: number, to: number) => (at < from ? at - from : Math.max(0, at - to))
+/** Clocks that differ by less than this do no harm. */
+export const FAR = 5 * 60_000
 export const speed = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`)
 /** Days until the certificate ends, if there is one. */
 export const certDays = (w: Watched, now: number) => (w.cert === null ? null : Math.floor((w.cert * 1000 - now) / 86_400_000))
@@ -99,20 +105,21 @@ export function certOf(w: Watched, cert: Cert | null, now: number): { tone: Tone
 }
 
 export type Tone = 'good' | 'warn' | 'bad' | 'plain'
-export const toneOf = (w: Watched): Tone => (w.paused ? 'plain' : w.state === 'up' ? 'good' : w.state === 'down' ? 'bad' : w.state === 'shaky' ? 'warn' : 'plain')
-export const wordOf = (w: Watched) => (w.paused ? 'Paused' : { new: 'Not asked yet', up: 'Up', shaky: 'No answer, asks again', down: 'Down' }[w.state])
+export const toneOf = (w: Watched): Tone => (w.paused ? 'plain' : w.clock ? 'warn' : w.state === 'up' ? 'good' : w.state === 'down' ? 'bad' : w.state === 'shaky' ? 'warn' : 'plain')
+export const wordOf = (w: Watched) => (w.paused ? 'Paused' : w.clock ? 'Can’t be checked' : { new: 'Not asked yet', up: 'Up', shaky: 'No answer, asks again', down: 'Down' }[w.state])
 /** Those that need a look come first. The others stay in their order. */
 export const inOrder = (all: Watched[]) => {
-  const bad = (w: Watched) => !w.paused && w.state === 'down'
+  const bad = (w: Watched) => !w.paused && (w.clock || w.state === 'down')
   return [...all.filter(bad), ...all.filter((w) => !bad(w))]
 }
 
 /** The one line above all of it. */
-export function headline(all: Watched[], offline: boolean): { tone: Tone; text: string } {
+export function headline(all: Watched[], offline: boolean, clock = false): { tone: Tone; text: string } {
   const on = all.filter((w) => !w.paused)
-  const down = on.filter((w) => w.state === 'down')
+  const down = on.filter((w) => !w.clock && w.state === 'down')
   if (offline) return { tone: 'plain', text: 'The device has no network' }
   if (down.length) return { tone: 'bad', text: down.length === 1 ? `${down[0]!.name} is down` : `${down.length} services are down` }
+  if (clock || on.some((w) => w.clock)) return { tone: 'warn', text: 'The clock of your Pi is wrong' }
   if (!on.length) return { tone: 'plain', text: 'All are paused' }
   if (on.every((w) => w.state === 'new')) return { tone: 'plain', text: 'Asks them for the first time' }
   return { tone: 'good', text: on.length === 1 ? `${on[0]!.name} answers` : `All ${on.length} services answer` }
