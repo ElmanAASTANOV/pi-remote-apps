@@ -95,7 +95,7 @@ export const de: Same<typeof en> = {
   'again.goes': 'Geht von {device} an {host}',
   'again.goesKeys': 'Geht von {device} an {host}, mit den Schlüsseln in ihren Headern',
   'again.itself': '{host} ist {device} selbst',
-  'again.device': 'dem Gerät',
+  'again.device': 'Pi',
   'again.itselfUnnamed': '{host} ist das Gerät selbst',
   'again.after': 'nach {ms} ms',
 }

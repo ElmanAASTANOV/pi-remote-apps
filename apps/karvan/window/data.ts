@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { pi, toPiError } from 'kit'
+import { dates, digits } from 'kit/language'
 import { changeAll, getBook, load, useBook, type Change } from './file'
 import { getApps, loadApps, NotArrived, NotSent, send, useApps, type Answer, type App } from './program'
 import { addressOf, followed, fromCurl, hereOf, newId, newRequest, titleOf, type Collection, type Req } from './request'
+import { say } from './texts'
 
-const WORDS: Record<number, string> = { 200: 'OK', 201: 'Created', 202: 'Accepted', 204: 'No content', 206: 'A part', 301: 'Moved', 302: 'Found', 303: 'See there', 304: 'Not modified', 307: 'Moved for now', 308: 'Moved', 400: 'Bad request', 401: 'Not signed in', 403: 'Forbidden', 404: 'Not found', 405: 'Wrong method', 406: 'Not acceptable', 408: 'Too slow', 409: 'Conflict', 410: 'Gone', 413: 'Too large', 415: 'Wrong type', 418: 'A teapot', 422: 'Not accepted', 429: 'Too many requests', 500: 'Error in the app', 501: 'Not built', 502: 'Bad gateway', 503: 'Not ready', 504: 'Too slow' }
-export const wordOf = (status: number) => WORDS[status] ?? ''
+const KNOWN = [200, 201, 202, 204, 206, 301, 302, 303, 304, 307, 308, 400, 401, 403, 404, 405, 406, 408, 409, 410, 413, 415, 418, 422, 429, 500, 501, 502, 503, 504] as const
+export const wordOf = (status: number) => { const known = KNOWN.find((n) => n === status); return known ? say(`status.${known}`) : '' }
 export const toneOf = (status: number) => (status < 300 ? 'good' : status < 400 ? 'moved' : status < 500 ? 'warn' : 'bad')
 export const sumOf = ({ times: t }: Answer) => t.find + t.reach + t.safe + t.wait + t.load
-export const span = (ms: number) => (ms < 0.95 ? '< 1 ms' : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`)
-export const device = pi.device.name || 'the device'
+export const span = (ms: number) => (ms < 0.95 ? '< 1 ms' : ms < 1000 ? `${Math.round(ms)} ms` : `${digits(ms / 1000, ms < 10_000 ? 1 : 0)} s`)
+export const device = pi.device.name || say('device')
 /** The app that a request goes to, if we know it. It may listen on another port by now. */
 export function appOf(r: Req): App | null {
   if (!r.to) return null
@@ -76,7 +78,7 @@ export function useKarvan() {
     const url = read?.url ?? text
     const here = now.to && !read ? null : hereOf(url)
     const app = here && getApps().apps.find((a) => a.port === here.port)
-    if (read) pi.tell('Filled in from curl')
+    if (read) pi.tell(say('fromCurl'))
     if (app) return change({ ...read, to: { app: app.name, port: app.port }, url: here.rest })
     if (/^https?:\/\//i.test(url)) return change({ ...read, to: null, url })
     change({ ...read, url })
@@ -89,12 +91,12 @@ export function useKarvan() {
     if (!changeAll((all) => (all.some((c) => c.requests.some((o) => o.id === r.id)) ? all.map((c) => ({ ...c, requests: c.requests.map((o) => (o.id === r.id ? r : o)) })) : update(to, (c) => ({ ...c, requests: [...c.requests, r] }))(all)))) return
     forget(r.id)
     setMine(r)
-    pi.tell(`Saved in ${getBook().collections.find((c) => c.id === to)?.name}`)
+    pi.tell(say('savedIn', { name: getBook().collections.find((c) => c.id === to)?.name ?? '' }))
   }
   const undo = () => { if (saved) { forget(now.id); setMine(saved) } }
   const add = (name: string) => { const c: Collection = { id: newId(), name, requests: [] }; changeAll((all) => (all.some((o) => o.id === c.id) ? all : [...all, c])); return c.id }
   const copy = (r: Req) => {
-    const twin = { ...r, id: newId(), name: `${titleOf(r)} copy` }
+    const twin = { ...r, id: newId(), name: say('copyOf', { name: titleOf(r) }) }
     if (changeAll((all) => all.map((c) => ({ ...c, requests: c.requests.flatMap((o) => (o.id === r.id ? [o, twin] : [o])) })))) setMine(twin)
   }
   /** Puts a request before another one, or at the end of a collection. */
@@ -116,18 +118,18 @@ export function useKarvan() {
     if (!c) return
     const at = c.requests.findIndex((r) => r.id === id), r = c.requests[at]!, next = c.requests[at + 1]?.id
     if (!changeAll((all) => all.map((c) => ({ ...c, requests: c.requests.filter((r) => r.id !== id) })))) return
-    pi.tell(`Deleted “${titleOf(r)}”`, { button: 'Undo', run: () => changeAll(update(c.id, (c) => { const at = c.requests.findIndex((o) => o.id === next); return { ...c, requests: at < 0 ? [...c.requests, r] : [...c.requests.slice(0, at), r, ...c.requests.slice(at)] } })) })
+    pi.tell(say('deleted', { name: titleOf(r) }), { button: say('undo'), run: () => changeAll(update(c.id, (c) => { const at = c.requests.findIndex((o) => o.id === next); return { ...c, requests: at < 0 ? [...c.requests, r] : [...c.requests.slice(0, at), r, ...c.requests.slice(at)] } })) })
   }
   const dropAll = (id: string) => {
     const at = collections.findIndex((c) => c.id === id), c = collections[at]
     if (!c || !changeAll((all) => all.filter((c) => c.id !== id))) return
-    if (c.requests.length) pi.tell(`Deleted “${c.name}” and its requests`, { button: 'Undo', run: () => changeAll((all) => [...all.slice(0, at), c, ...all.slice(at)]) })
+    if (c.requests.length) pi.tell(say('deletedAll', { name: c.name }), { button: say('undo'), run: () => changeAll((all) => [...all.slice(0, at), c, ...all.slice(at)]) })
   }
   const rename = (id: string, name: string) => { const c = collections.find((c) => c.id === id); if (c && name.trim() && name.trim() !== c.name) changeAll(update(id, (c) => ({ ...c, name: name.trim().slice(0, 80) }))) }
 
   const go = async (r: Req = now) => {
     if ((!r.url && !r.to) || trips[r.id]?.is === 'going') return
-    if (r.method === 'DELETE' && (await pi.question(`Send DELETE to ${(appOf(r)?.title ?? addressOf(r).split('/')[2] ?? '').slice(0, 100)}?`, `${addressOf(r).slice(0, 600)}\n\nWhat it deletes may be gone for good.`, ['Cancel', 'Send'])) !== 1) return
+    if (r.method === 'DELETE' && (await pi.question(say('delete.title', { to: (appOf(r)?.title ?? addressOf(r).split('/')[2] ?? '').slice(0, 100) }), `${addressOf(r).slice(0, 600)}\n\n${say('delete.text')}`, [say('cancel'), say('send')], 0)) !== 1) return
     const mine = (turn.current[r.id] = (turn.current[r.id] ?? 0) + 1)
     const isMine = () => turn.current[r.id] === mine
     const set = (trip: Trip) => { if (isMine()) setTrips(({ [r.id]: _, ...rest }) => Object.fromEntries([...Object.entries(rest).slice(1 - MOST_TRIPS), [r.id, trip]])) }
@@ -144,7 +146,7 @@ export function useKarvan() {
       note(answer.status, sumOf(answer))
       pi.buzz()
       const { port } = answer
-      if (port && r.to && shown.current.now.id === r.id && shown.current.now.to?.app === r.to.app) { change({ to: { ...r.to, port } }); pi.tell(`${appOf(r)?.title ?? r.to.app} listens on port ${port} now`) }
+      if (port && r.to && shown.current.now.id === r.id && shown.current.now.to?.app === r.to.app) { change({ to: { ...r.to, port } }); pi.tell(say('movedPort', { app: appOf(r)?.title ?? r.to.app, port })) }
     } catch (e) {
       const error = toPiError(e)
       set({ is: 'failed', sent: r, at: Date.now(), message: error.message, leg: error instanceof NotSent ? 0 : error instanceof NotArrived ? 2 : 1, certificate: error instanceof NotArrived && error.kind === 'denied' })
@@ -156,7 +158,7 @@ export function useKarvan() {
   const follow = (to: string) => {
     const trip = trips[now.id]
     if (trip?.is !== 'here') return
-    try { goAs(followed(trip.sent, trip.answer.status, to)) } catch { pi.tell('The answer names no address that anybody could follow', { bad: true }) }
+    try { goAs(followed(trip.sent, trip.answer.status, to)) } catch { pi.tell(say('moved.nowhere'), { bad: true }) }
   }
   const trust = () => goAs({ ...now, anyCertificate: true })
   /** Those that were deleted since then are left out. */
@@ -171,4 +173,5 @@ export function useSince(since: number | null) {
   useEffect(() => { if (since === null) return; const timer = setInterval(() => setTick((n) => n + 1), 100); return () => clearInterval(timer) }, [since])
   return since === null ? 0 : Date.now() - since
 }
-export const ago = (at: number) => { const s = Math.round((Date.now() - at) / 1000), then = new Date(at); return s < 50 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : then.toDateString() === new Date().toDateString() ? then.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : then.toLocaleDateString([], { day: 'numeric', month: 'short' }) }
+const clock = dates({ hour: '2-digit', minute: '2-digit' }), day = dates({ day: 'numeric', month: 'short' })
+export const ago = (at: number) => { const s = Math.round((Date.now() - at) / 1000), then = new Date(at); return s < 50 ? say('justNow') : s < 3600 ? say('minutesAgo', { n: Math.round(s / 60) }) : (then.toDateString() === new Date().toDateString() ? clock : day).format(then) }
