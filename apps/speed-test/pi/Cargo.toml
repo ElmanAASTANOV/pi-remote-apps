@@ -1,0 +1,20 @@
+[package]
+name = "speed-test"
+version = "0.1.0"
+edition = "2024"
+description = "Measures how fast the connections and disks of a Raspberry Pi are"
+license = "MIT"
+publish = false
+
+[dependencies]
+libc = "0.2"
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
+serde_json = "1"
+webpki-roots = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "z"
+strip = true
+panic = "abort"
