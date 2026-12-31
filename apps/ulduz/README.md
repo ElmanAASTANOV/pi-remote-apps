@@ -12,9 +12,9 @@ Ulduz shows your films in every browser at home. *Ulduz* is Azerbaijani for star
 Open Ulduz in Pi Remote. It asks for two things:
 
 1. **A password** for adding, changing and deleting films. There is no default one. Until you choose it, nobody can upload.
-2. **The folder for the films.** It offers `~/Films`, and the folder `Films` on each disk. You can name any other.
+2. **The folder for the films.** It offers `~/Films`, and the folder `Films` on each disk. For any other, click your way through your folders, or make a new one there.
 
-Then the window shows the address, and a code for the camera of a phone. Forgot the password? Choose a new one in the same window.
+Then the window shows the address, and a code for the camera of a phone. **Give it an easy address** opens the form for a name such as `ulduz.local`. That needs Flue, and without it you get to Flue in the Store. Forgot the password? Choose a new one in the same window.
 
 Shall Ulduz start with the device? Turn that on in the Service Manager.
 

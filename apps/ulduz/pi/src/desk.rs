@@ -22,6 +22,8 @@ const START: Duration = Duration::from_secs(10);
 enum Question {
     /// What there is to choose, and how it is if it runs. The window's side answers this one.
     Look,
+    /// Which folders are in one. The window's side answers this one too.
+    Folders { path: String },
     State,
     /// The first time: both at once.
     Setup { password: String, folder: String },
@@ -89,7 +91,7 @@ fn talk(mut stream: UnixStream, app: &App, owner: Option<u32>) -> std::io::Resul
 fn answer(app: &App, question: Question) -> std::result::Result<Value, Failure> {
     let good = |p: &str| match p.chars().count() { 8..=200 => Ok(()), 0..8 => Err(("invalid", "Take at least 8 letters or digits".to_string())), _ => Err(("invalid", "This password is too long".into())) };
     match question {
-        Question::Look | Question::State => {}
+        Question::Look | Question::Folders { .. } | Question::State => {}
         Question::Setup { password, folder } => { good(&password)?; let folder = fits(folder)?; app.choose(Some(&password), Some(folder)).map_err(other)? }
         Question::Password { password } => { good(&password)?; app.choose(Some(&password), None).map_err(other)? }
         Question::Folder { folder } => { let folder = fits(folder)?; app.choose(None, Some(folder)).map_err(other)? }
@@ -127,8 +129,9 @@ fn reply(data: &Path, line: &str) -> std::result::Result<String, Failure> {
                 Ok(says) => { let says: Value = serde_json::from_str(&says).map_err(other)?; if says["error"].is_object() { return Ok(format!("{says}\n")) } says["ok"].clone() }
                 Err(_) => Value::Null,
             };
-            Ok(line_of(Ok(json!({ "set": data.join(NAME).exists(), "places": places::all(), "now": now }))))
+            Ok(line_of(Ok(json!({ "set": data.join(NAME).exists(), "home": places::home(), "places": places::all(), "now": now }))))
         }
+        Question::Folders { path } => places::inside(&path).map(|f| line_of(Ok(f))),
         Question::Setup { .. } | Question::Folder { .. } => {
             let mut question = question;
             question["folder"] = json!(open(&question["folder"])?);

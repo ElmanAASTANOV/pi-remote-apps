@@ -2,12 +2,17 @@
 import { useEffect, useState } from 'preact/hooks'
 import { pi, toPiError, type ServiceState } from 'kit'
 
-export interface Place { path: string; /** The name of the disk, or null for the one of the system. */ disk: string | null; free: number | null; /** Ulduz can add films there, and not only show them. */ adds: boolean; /** Whether this person may write there. */ open: boolean }
+export interface Place { path: string; /** The name of the disk, or null for the one of the system. */ disk: string | null; free: number | null; /** How many are there already. */ films: number; /** There may be more: it did not look at everything. */ more: boolean; /** Ulduz can add films there, and not only show them. */ adds: boolean; /** Whether this person may write there. */ open: boolean }
 export interface Now { folder: string; there: boolean; adds: boolean; films: number; bytes: number; free: number | null; busy: boolean }
-interface Look { set: boolean; places: Place[]; now: Now | null }
+/** One folder, and those in it. */
+export interface Inside { path: string; up: string | null; folders: string[]; films: number; more: boolean; /** Why films can't lie right here. */ wrong: string | null; adds: boolean; free: number | null }
+interface Look { set: boolean; home: string | null; places: Place[]; now: Now | null }
 
+let home = pi.device.home
 /** "/home/pi/Films" is "~/Films" for those at home. */
-export const short = (path: string, home = pi.device.home) => (path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path)
+export const short = (path: string) => (path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path)
+export const isHome = (path: string) => path === home
+export const lookInto = (path: string) => pi.ask<Inside>('folders', { path })
 
 export type Busy = 'start' | 'stop' | 'password' | 'folder' | null
 export function useUlduz() {
@@ -20,6 +25,7 @@ export function useUlduz() {
     try {
       const [state, seen] = [await pi.service.state(), await pi.ask<Look>('look')]
       setService(state)
+      home = seen.home ?? home
       setLook(seen)
       setProblem(null)
     } catch (e) { setProblem(toPiError(e).message) }

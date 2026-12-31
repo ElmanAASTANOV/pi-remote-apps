@@ -1,7 +1,7 @@
 //! Where the films can lie. The service runs as a user of its own, who may write only to DATA. So the window, which runs as
 //! the person who looks, opens the folder they choose for that user, with an access list. Nobody needs to be root for that,
 //! and the films stay when somebody removes the app.
-use crate::{desk::Failure, upload::free};
+use crate::{desk::Failure, library::{ENDINGS, ending}, upload::free};
 use serde_json::{Value, json};
 use std::{fs, io, os::unix::fs::MetadataExt, path::{Component, Path, PathBuf}};
 
@@ -56,13 +56,47 @@ fn disks(mounts: &str) -> Vec<(PathBuf, bool)> {
 /// What the window offers. The first one is what it takes if nobody chooses.
 pub fn all() -> Vec<Value> {
     let place = |folder: PathBuf, disk: Option<&Path>, knows_users: bool| {
+        let (films, more) = films_in(&folder);
         let near = folder.ancestors().find(|p| p.exists()).unwrap_or(Path::new("/")).to_path_buf();
-        json!({ "path": folder, "disk": disk.and_then(|d| d.file_name()).map(|n| n.to_string_lossy()), "free": free(&near), "adds": knows_users, "open": may(&near, libc::W_OK | libc::X_OK) || folder.is_dir() })
+        json!({ "path": folder, "disk": disk.and_then(|d| d.file_name()).map(|n| n.to_string_lossy()), "free": free(&near), "films": films, "more": more, "adds": knows_users, "open": may(&near, libc::W_OK | libc::X_OK) || folder.is_dir() })
     };
     let mounts = fs::read_to_string("/proc/self/mounts").unwrap_or_default();
     let mut found: Vec<Value> = home().map(|h| place(h.join("Films"), None, true)).into_iter().collect();
     found.extend(disks(&mounts).into_iter().take(12).map(|(at, users)| place(at.join("Films"), Some(&at), users)));
     found
+}
+
+/// How many films are there already, and whether there may be more. It only reads names, and not without end.
+fn films_in(folder: &Path) -> (u32, bool) {
+    fn count(dir: &Path, depth: u32, films: &mut u32, left: &mut u32) {
+        for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+            if *left == 0 { return }
+            *left -= 1;
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') { continue }
+            if e.file_type().is_ok_and(|t| t.is_dir()) { if depth < DEEPEST { count(&e.path(), depth + 1, films, left) } }
+            else if ENDINGS.contains(&ending(&name).as_str()) { *films += 1 }
+        }
+    }
+    let (mut films, mut left) = (0, 3000);
+    count(folder, 0, &mut films, &mut left);
+    (films, left == 0)
+}
+
+/// The folders in one, so that somebody can click their way to the right one. It shows what this person may see anyway.
+pub fn inside(text: &str) -> Result<Value, Failure> {
+    let home = home();
+    let path = if text.is_empty() { home.clone().unwrap_or_else(|| "/".into()) } else { PathBuf::from(text) };
+    let path = fs::canonicalize(&path).map_err(|_| ("missing", "This folder is not there any more".to_string()))?;
+    let all = fs::read_dir(&path).map_err(|e| if e.kind() == io::ErrorKind::PermissionDenied { ("denied", "You may not look into this folder".to_string()) } else { ("other", e.to_string()) })?;
+    let top = path.parent().is_none();
+    let mut names: Vec<String> = all.flatten().filter(|e| fs::metadata(e.path()).is_ok_and(|m| m.is_dir())).filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| !n.starts_with('.') && n != "lost+found" && !(top && (SYSTEM.contains(&n.as_str()) || n == "run"))).collect();
+    names.sort_by_key(|n| n.to_lowercase());
+    names.truncate(500);
+    let wrong = check(&path.to_string_lossy(), home.as_deref()).err().map(|e| e.1);
+    let (films, more) = if wrong.is_none() { films_in(&path) } else { (0, false) };
+    Ok(json!({ "path": path, "up": path.parent(), "folders": names, "films": films, "more": more, "wrong": wrong, "adds": may(&path, libc::W_OK | libc::X_OK), "free": free(&path) }))
 }
 
 /// The folder in its plain form, if films may lie there.

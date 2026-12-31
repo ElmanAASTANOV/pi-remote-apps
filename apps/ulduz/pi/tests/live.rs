@@ -364,6 +364,33 @@ fn opens_one_folder_and_nothing_else() {
 }
 
 #[test]
+fn leads_through_the_folders() {
+    let k = Ulduz::bare("folders");
+    let home = k.dir.join("home");
+    for f in ["Films", "Music", "Music/Live", ".hidden", "zebra"] { folder(&home.join(f), "pi", 0o755) }
+    folder(&home.join("shut"), "root", 0o700);
+    fs::write(home.join("file.txt"), "x").unwrap();
+    let see = |path: &Path| k.ask(json!({ "do": "folders", "path": path }));
+    let first = k.ask(json!({ "do": "folders", "path": "" }));
+    assert_eq!((&first["path"], &first["folders"]), (&json!(home), &json!(["Films", "Music", "shut", "zebra"])), "it begins at home");
+    assert!(first["wrong"].as_str().unwrap().contains("more than films"), "the whole home is too much");
+    let music = see(&home.join("Music"));
+    assert_eq!((&music["up"], &music["folders"], &music["wrong"], &music["adds"]), (&json!(home), &json!(["Live"]), &Value::Null, &json!(true)));
+    // films that are there already count, also in folders below, and nothing else does
+    for f in ["a.mp4", "b.MKV", "b.nfo", ".c.mp4", "Live/d.webm"] { fs::write(home.join("Music").join(f), "x").unwrap() }
+    let music = see(&home.join("Music"));
+    assert_eq!((&music["films"], &music["more"]), (&json!(3), &json!(false)));
+    let top = see(Path::new("/"));
+    assert!(top["up"].is_null() && top["folders"].as_array().unwrap().contains(&json!("mnt")) && !top["folders"].as_array().unwrap().contains(&json!("etc")), "{top}");
+    assert_eq!(k.refused(json!({ "do": "folders", "path": home.join("shut") })), "denied");
+    assert_eq!(k.refused(json!({ "do": "folders", "path": home.join("gone") })), "missing");
+    // a new one is made only when it is taken
+    let new = home.join("Music/My films");
+    assert_eq!(k.ask(json!({ "do": "setup", "password": "open sesame", "folder": new }))["adds"], true);
+    assert!(new.is_dir());
+}
+
+#[test]
 fn moves_to_another_folder_and_back() {
     let mut k = Ulduz::start("moves");
     let first = k.list()[0].clone();
