@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'preact/hooks'
 import { pi, toPiError } from 'kit'
+import { dates } from 'kit/language'
 import { bytes, CopyButton, Icon, Json, jsonIn } from 'kit/parts'
 import { addressIn, isHere } from './address'
+import { rich, say } from './texts'
 import { eventOf, isSecret, senderOf, sentTo, toneOf, wordOf, type Sent, type Whole } from './data'
 
 /** Rings that something falls into. They move only where nothing else happens. */
@@ -29,19 +31,19 @@ function fieldsIn(whole: Whole): [string, string][] | null {
 
 export function Body({ whole }: { whole: Whole }) {
   const [raw, setRaw] = useState(false)
-  if (!whole.bytes) return <div className="empty-body"><Icon name="file" size={22} />It has no body</div>
+  if (!whole.bytes) return <div className="empty-body"><Icon name="file" size={22} />{say('body.none')}</div>
   const json = whole.text === null ? undefined : jsonIn(whole.text)
   const fields = fieldsIn(whole)
   return (
     <section className="block">
-      <header><h3>Body</h3><small>{whole.type?.split(';')[0] ?? 'no type'}, {bytes(whole.bytes)}</small><span className="space" />
-        {(json || fields) && <button className="quiet" aria-pressed={raw} onClick={() => setRaw(!raw)}>{raw ? 'Show it in order' : 'Show it as it came'}</button>}
+      <header><h3>{say('body')}</h3><small>{say('body.size', { type: whole.type?.split(';')[0] ?? say('body.noType'), size: bytes(whole.bytes) })}</small><span className="space" />
+        {(json || fields) && <button className="quiet" aria-pressed={raw} onClick={() => setRaw(!raw)}>{say(raw ? 'body.order' : 'body.raw')}</button>}
         {whole.text !== null && <CopyButton text={whole.text} />}</header>
       {whole.text === null ? <pre className="raw">{whole.hex!.replace(/(..)/g, '$1 ')}</pre>
         : json && !raw ? <Json value={json} />
         : fields && !raw ? <dl className="pairs">{fields.map(([n, v], i) => <div key={i}><dt>{n}</dt><dd>{v}</dd></div>)}</dl>
         : <pre className="raw">{whole.text}</pre>}
-      {whole.cut && <p className="note"><Icon name="warning" size={14} />It was longer. Only the first 256 kB were kept.</p>}
+      {whole.cut && <p className="note"><Icon name="warning" size={14} />{say('body.cut')}</p>}
     </section>
   )
 }
@@ -51,9 +53,9 @@ export function Headers({ whole }: { whole: Whole }) {
   useEffect(() => setShown(new Set()), [whole.id])
   return (
     <section className="block">
-      <header><h3>Headers</h3><small>{whole.headers.length}</small><span className="space" /><CopyButton text={whole.headers.map(([n, v]) => `${n}: ${v}`).join('\n')} /></header>
+      <header><h3>{say('headers')}</h3><small>{whole.headers.length}</small><span className="space" /><CopyButton text={whole.headers.map(([n, v]) => `${n}: ${v}`).join('\n')} /></header>
       <dl className="pairs">{whole.headers.map(([n, v], i) => (
-        <div key={i}><dt>{n}</dt><dd>{isSecret(n) && !shown.has(i) ? <button className="hidden" onClick={() => setShown(new Set([...shown, i]))}><span>••••••••••••</span><Icon name="eye" size={14} />Show</button> : v}</dd></div>
+        <div key={i}><dt>{n}</dt><dd>{isSecret(n) && !shown.has(i) ? <button className="hidden" onClick={() => setShown(new Set([...shown, i]))}><span>••••••••••••</span><Icon name="eye" size={14} />{say('show')}</button> : v}</dd></div>
       ))}</dl>
     </section>
   )
@@ -67,7 +69,7 @@ export function Again({ whole }: { whole: Whole }) {
   const [problem, setProblem] = useState<string | null>(null)
   useEffect(() => { setSent(null); setProblem(null) }, [whole.id])
   const to = addressIn(text)
-  const device = pi.device.name || 'the device'
+  const device = pi.device.name || say('again.device')
   const secrets = whole.headers.some(([n]) => isSecret(n))
   const go = async (e: Event) => {
     e.preventDefault()
@@ -79,34 +81,35 @@ export function Again({ whole }: { whole: Whole }) {
   }
   const earlier = async (e: MouseEvent) => {
     const all = sentTo()
-    const n = await pi.menu(all.map((a) => ({ label: a, on: a === to?.href })), { x: e.clientX, y: e.clientY, title: 'Sent to before' })
+    const n = await pi.menu(all.map((a) => ({ label: a, on: a === to?.href })), { x: e.clientX, y: e.clientY, title: say('again.sentBefore') })
     if (n !== null) setText(all[n]!)
   }
   return (
     <section className="again">
-      <header><span className="again-sign"><Icon name="send" size={17} /></span><div><b>Send it again</b><small>The same request once more, to your own app or any other server</small></div></header>
+      <header><span className="again-sign"><Icon name="send" size={17} /></span><div><b>{say('again.title')}</b><small>{say('again.text')}</small></div></header>
       <form onSubmit={go}>
-        <div className={`to${text && !to ? ' bad' : ''}`}><Icon name="link" size={16} /><input value={text} placeholder="http://localhost:3000/hook" aria-label="Where to send it" inputMode="url" spellcheck={false} autocomplete="off" autocapitalize="off" onInput={(e) => setText(e.currentTarget.value)} />
-          {sentTo().length > 1 && <button type="button" className="to-more" aria-label="Addresses used before" onClick={earlier}><i className="turn"><Icon name="chevron" size={13} /></i></button>}</div>
-        <button className="main" disabled={!to || busy || whole.cut}>{busy ? <i className="spinner" /> : 'Send'}</button>
+        <div className={`to${text && !to ? ' bad' : ''}`}><Icon name="link" size={16} /><input value={text} placeholder="http://localhost:3000/hook" aria-label={say('again.where')} inputMode="url" spellcheck={false} autocomplete="off" autocapitalize="off" onInput={(e) => setText(e.currentTarget.value)} />
+          {sentTo().length > 1 && <button type="button" className="to-more" aria-label={say('again.before')} onClick={earlier}><i className="turn"><Icon name="chevron" size={13} /></i></button>}</div>
+        <button className="main" disabled={!to || busy || whole.cut}>{busy ? <i className="spinner" /> : say('again.send')}</button>
       </form>
-      <p className="to-note">{whole.cut ? <><Icon name="warning" size={14} />Only its beginning was kept, so it can’t be sent again</>
-        : text && !to ? <><Icon name="warning" size={14} />This is no web address yet</>
-        : to && !isHere(to) ? <><Icon name={secrets ? 'key' : 'globe'} size={14} /><span>Goes from {device} to <b>{to.host}</b>{secrets ? ', with the keys in its headers' : ''}</span></>
-        : <><Icon name="check" size={14} /><span><b>localhost</b> is {device} itself</span></>}</p>
-      {sent && <div className={`result ${toneOf(sent.status)}`}><p><Status status={sent.status} /><small>after {sent.ms} ms</small></p>{sent.text && <pre className="raw">{sent.text}</pre>}</div>}
+      <p className="to-note">{whole.cut ? <><Icon name="warning" size={14} />{say('again.cut')}</>
+        : text && !to ? <><Icon name="warning" size={14} />{say('again.noAddress')}</>
+        : to && !isHere(to) ? <><Icon name={secrets ? 'key' : 'globe'} size={14} /><span>{rich(secrets ? 'again.goesKeys' : 'again.goes', { device, host: <b>{to.host}</b> })}</span></>
+        : <><Icon name="check" size={14} /><span>{pi.device.name ? rich('again.itself', { host: <b>localhost</b>, device }) : rich('again.itselfUnnamed', { host: <b>localhost</b> })}</span></>}</p>
+      {sent && <div className={`result ${toneOf(sent.status)}`}><p><Status status={sent.status} /><small>{say('again.after', { ms: sent.ms })}</small></p>{sent.text && <pre className="raw">{sent.text}</pre>}</div>}
       {problem && <div className="result bad"><p><Icon name="warning" size={16} />{problem}.</p></div>}
     </section>
   )
 }
 
+const moment = dates({ dateStyle: 'medium', timeStyle: 'medium' })
 export function Head({ whole }: { whole: Whole }) {
   const [sender, event] = [senderOf(whole.headers), eventOf(whole.headers)]
   return (
     <div className="about">
       <p><Method method={whole.method} />{sender && <b>{sender}</b>}{event && <span className="event">{event}</span>}</p>
       <h2>{whole.path}</h2>
-      <p className="facts"><span><Icon name="clock" size={14} />{new Date(whole.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'medium' })}</span><span><Icon name="globe" size={14} />{whole.from}</span><span>Got <Status status={whole.status} /></span></p>
+      <p className="facts"><span><Icon name="clock" size={14} />{moment.format(whole.at)}</span><span><Icon name="globe" size={14} />{whole.from}</span><span>{rich('got', { what: <Status status={whole.status} /> })}</span></p>
     </div>
   )
 }
