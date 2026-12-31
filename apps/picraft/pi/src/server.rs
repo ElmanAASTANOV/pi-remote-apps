@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File},
     io::{self, Read, Write},
     net::{TcpListener, TcpStream},
@@ -23,14 +23,12 @@ const SILENT: Duration = Duration::from_secs(150);
 const MOST_HEAD: usize = 8 << 10;
 
 /// A world on the card. It takes memory only while somebody plays in it.
-struct Place { id: String, folder: PathBuf, about: Mutex<About>, live: Mutex<Option<World>> }
-pub struct App { data: PathBuf, places: Mutex<BTreeMap<String, Arc<Place>>>, guess: Mutex<()> }
+struct Place { id: String, folder: PathBuf, about: Mutex<About>, /** Everybody who ever played here. */ people: Mutex<BTreeSet<String>>, live: Mutex<Option<World>> }
+pub struct App { data: PathBuf, places: Mutex<BTreeMap<String, Arc<Place>>> }
 
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.into_inner()) }
 fn random() -> io::Result<[u8; 8]> { let mut b = [0; 8]; File::open("/dev/urandom")?.read_exact(&mut b)?; Ok(b) }
 fn hex(b: &[u8]) -> String { b.iter().map(|b| format!("{b:02x}")).collect() }
-/// The code is short, so this only keeps it from being read by accident. What stops guessing is that each wrong try takes a second.
-fn secret(salt: &str, code: &str) -> String { let mut h = sha1_smol::Sha1::from(format!("{salt}:{code}")).digest().bytes(); for _ in 0..500 { h = sha1_smol::Sha1::from(h).digest().bytes() } hex(&h) }
 fn tidy(name: &str, most: usize) -> Option<String> { let n: String = name.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| !c.is_control()).take(most).collect(); (!n.is_empty()).then_some(n) }
 
 impl App {
@@ -41,18 +39,21 @@ impl App {
         for e in fs::read_dir(&root)?.flatten() {
             let (id, folder) = (e.file_name().to_string_lossy().into_owned(), e.path());
             match fs::read(folder.join("world.json")).map_err(anyhow::Error::from).and_then(|b| Ok(serde_json::from_slice::<About>(&b)?)) {
-                Ok(about) => { places.insert(id.clone(), Arc::new(Place { id, folder, about: Mutex::new(about), live: Mutex::default() })); }
+                Ok(about) => {
+                    let people = fs::read_dir(folder.join("players")).into_iter().flatten().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "json")).filter_map(|e| serde_json::from_slice::<Kept>(&fs::read(e.path()).ok()?).ok()).map(|k| k.name).collect();
+                    places.insert(id.clone(), Arc::new(Place { id, folder, about: Mutex::new(about), people: Mutex::new(people), live: Mutex::default() }));
+                }
                 Err(e) => eprintln!("The world in {} can't be read: {e:#}", folder.display()),
             }
         }
-        Ok(App { data: data.into(), places: Mutex::new(places), guess: Mutex::default() })
+        Ok(App { data: data.into(), places: Mutex::new(places) })
     }
     pub fn worlds(&self) -> Value {
         let places: Vec<_> = lock(&self.places).values().cloned().collect();
         places.iter().map(|p| {
             let live = lock(&p.live);
             let about = lock(&p.about);
-            json!({ "id": p.id, "name": about.name, "days": (live.as_ref().map_or(about.clock, |w| w.about.clock) / world::DAY) as u32 + 1, "players": live.as_ref().map(World::names).unwrap_or_default() })
+            json!({ "id": p.id, "name": about.name, "days": (live.as_ref().map_or(about.clock, |w| w.about.clock) / world::DAY) as u32 + 1, "players": live.as_ref().map(World::names).unwrap_or_default(), "people": *lock(&p.people) })
         }).collect()
     }
     fn create(&self, wish: &[u8]) -> std::result::Result<Value, String> {
@@ -69,7 +70,7 @@ impl App {
             let about = About { name: name.clone(), seed, clock: world::DAY * 0.14 };
             fs::create_dir_all(folder.join("players"))?;
             world::write_whole(&folder.join("world.json"), &serde_json::to_vec(&about)?)?;
-            lock(&self.places).insert(id.clone(), Arc::new(Place { id: id.clone(), folder, about: Mutex::new(about), live: Mutex::default() }));
+            lock(&self.places).insert(id.clone(), Arc::new(Place { id: id.clone(), folder, about: Mutex::new(about), people: Mutex::default(), live: Mutex::default() }));
             Ok(id)
         };
         if lock(&self.places).values().any(|p| lock(&p.about).name.to_lowercase() == name.to_lowercase()) { return Err("There is a world with this name already".into()) }
@@ -78,25 +79,25 @@ impl App {
 
     fn enter(&self, wish: &str, line: &Arc<Line>) -> std::result::Result<(Arc<Place>, u16), String> {
         #[derive(Deserialize)]
-        struct Wish { world: String, name: String, code: String }
+        struct Wish { world: String, name: String, #[serde(default)] ticket: String }
         let wish: Wish = serde_json::from_str(wish).map_err(|_| "This can't be read")?;
         let place = lock(&self.places).get(&wish.world).cloned().ok_or("This world is gone")?;
         let name = tidy(&wish.name, 20).ok_or("Type your name")?;
-        if wish.code.chars().count() < 4 || wish.code.len() > 100 { return Err("The code needs 4 signs or more".into()) }
         let file = place.folder.join("players").join(format!("{}.json", hex(&sha1_smol::Sha1::from(name.to_lowercase()).digest().bytes()[..8])));
         let known = |file: &Path| -> std::result::Result<Option<Kept>, String> { match fs::read(file) { Ok(b) => serde_json::from_slice(&b).map(Some).map_err(|_| "What was saved of this player can't be read".into()), Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None), Err(e) => Err(format!("What was saved of this player can't be read: {e}")) } };
-        {
-            let _one = lock(&self.guess);
-            if let Some(k) = known(&file)? && secret(&k.salt, &wish.code) != k.code { thread::sleep(Duration::from_secs(1)); return Err(format!("{name} plays here already, with another code. Take another name, or type the right code")) }
-        }
         let mut live = lock(&place.live);
         let fresh = live.is_none();
         if fresh { *live = Some(World::open(&place.folder, lock(&place.about).clone()).map_err(|e| { eprintln!("{e:#}"); "This world can't be opened".to_string() })?) }
         let world = live.as_mut().unwrap();
-        // the last place of somebody who still plays from another computer is not on the card yet
-        if world.players.iter().any(|p| p.kept.name.to_lowercase() == name.to_lowercase()) { let id = world.players.iter().find(|p| p.kept.name.to_lowercase() == name.to_lowercase()).unwrap().id; world.leave(id) }
-        let kept = match known(&file)? { Some(k) => k, None => { let salt = hex(&random().map_err(|e| e.to_string())?); Kept { name, code: secret(&salt, &wish.code), salt, at: None, turn: [0; 2], bag: BTreeMap::new() } } };
-        let id = world.join(kept, file, line.clone());
+        // One name, one player. Only the same browser may come back while its old line still looks alive
+        if let Some(p) = world.players.iter().find(|p| p.kept.name.to_lowercase() == name.to_lowercase()) {
+            if p.ticket != wish.ticket { return Err(format!("{name} plays right now. Choose somebody else")) }
+            let id = p.id;
+            world.leave(id);
+        }
+        let kept = known(&file)?.unwrap_or_else(|| Kept { name: name.clone(), at: None, turn: [0; 2], bag: BTreeMap::new(), health: 100.0, food: 100.0, worn: [0; 4] });
+        lock(&place.people).insert(kept.name.clone());
+        let id = world.join(kept, file, hex(&random().map_err(|e| e.to_string())?), line.clone());
         drop(live);
         if fresh { let place = place.clone(); thread::Builder::new().stack_size(256 << 10).spawn(move || run_world(&place)).map_err(|e| e.to_string())?; }
         Ok((place, id))
@@ -197,7 +198,7 @@ fn play(app: &App, stream: TcpStream) -> io::Result<()> {
         let Some(world) = live.as_mut() else { break };
         match said {
             Said::Bytes(b) => if world.hear(id, &b).is_none() { break },
-            Said::Text(t) => if let Ok(v) = serde_json::from_str::<Value>(&t) && let Some(text) = v["say"].as_str() { world.chat(id, text) },
+            Said::Text(t) => if let Ok(v) = serde_json::from_str::<Value>(&t) { world.wish(id, &v) },
             Said::Nothing => {}
             Said::Bye => break,
         }

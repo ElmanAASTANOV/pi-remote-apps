@@ -3,6 +3,7 @@
 mod land;
 mod line;
 mod server;
+mod things;
 mod world;
 
 use anyhow::{Context, Result};

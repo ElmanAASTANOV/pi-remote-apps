@@ -1,6 +1,6 @@
 //! One world while somebody plays in it: what players changed, who is there, the animals and the time. The land itself comes
 //! from land.rs, so the memory card holds only the changes, six bytes each, one after the other.
-use crate::{land::{self, Chunk, EDGE, HIGH, SEA, block, loose, place, solid}, line::Line};
+use crate::{land::{self, Chunk, EDGE, HIGH, SEA, block, loose, place, solid}, line::Line, things};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -30,10 +30,11 @@ pub struct About { pub name: String, pub seed: u32, #[serde(default)] pub clock:
 
 /// What is kept of a player.
 #[derive(Clone, Serialize, Deserialize)]
-pub struct Kept { pub name: String, pub salt: String, pub code: String, pub at: Option<[f32; 3]>, #[serde(default)] pub turn: [i8; 2], #[serde(default)] pub bag: BTreeMap<u8, u32> }
+pub struct Kept { pub name: String, pub at: Option<[f32; 3]>, #[serde(default)] pub turn: [i8; 2], #[serde(default)] pub bag: BTreeMap<u8, u32>, #[serde(default = "full")] pub health: f32, #[serde(default = "full")] pub food: f32, #[serde(default)] pub worn: [u8; 4] }
+fn full() -> f32 { 100.0 }
 
-pub struct Player { pub id: u16, pub kept: Kept, file: PathBuf, line: Arc<Line>, at: [f32; 3], turn: [i8; 2], does: u8, moved: bool, dirty: bool }
-struct Animal { id: u16, kind: u8, at: [f32; 3], way: u8, walks: u16, moved: bool }
+pub struct Player { pub id: u16, pub kept: Kept, /** With it the same browser may come back at once. */ pub ticket: String, file: PathBuf, line: Arc<Line>, at: [f32; 3], turn: [i8; 2], does: u8, moved: bool, dirty: bool, /** The highest point since the feet last touched something. */ peak: f32, air: f32, /** What the browser shows now. */ told: [u8; 3] }
+struct Animal { id: u16, kind: u8, at: [f32; 3], way: u8, walks: u16, moved: bool, /** A sheep has no wool until this step. */ bare: u32 }
 
 pub struct World {
     folder: PathBuf, pub about: About, start: (i32, i32, i32),
@@ -66,7 +67,7 @@ impl World {
         }
         let many: usize = changes.values().map(Vec::len).sum();
         // A block that changed often is in there often. A power cut may also have left half an entry.
-        if old.len() % 6 != 0 || old.len() / 6 > many * 2 + 1000 {
+        if !old.len().is_multiple_of(6) || old.len() / 6 > many * 2 + 1000 {
             let mut body = Vec::with_capacity(many * 6);
             for ((cx, cz), list) in &changes { for (p, b) in list { body.extend(entry(*cx as i32 * 16 + (p & 15) as i32, (p >> 8) as i32, *cz as i32 * 16 + (p >> 4 & 15) as i32, *b)) } }
             write_whole(&at, &body)?;
@@ -81,7 +82,7 @@ impl World {
 
     fn chunk(&mut self, cx: i32, cz: i32) -> &mut Chunk {
         if !self.near.contains_key(&(cx, cz)) {
-            if self.near.len() >= MOST_CHUNKS && let Some(old) = self.near.iter().min_by_key(|(_, c)| c.1).map(|(k, _)| *k) { self.near.remove(&old); }
+            if self.near.len() >= MOST_CHUNKS + self.players.len() * 2 && let Some(old) = self.near.iter().min_by_key(|(_, c)| c.1).map(|(k, _)| *k) { self.near.remove(&old); }
             let mut c: Box<Chunk> = vec![0; land::SIZE].into_boxed_slice().try_into().unwrap();
             land::make(self.about.seed, cx, cz, &mut c);
             for (p, b) in self.changes.get(&(cx as i16, cz as i16)).into_iter().flatten() { c[*p as usize] = *b }
@@ -108,20 +109,18 @@ impl World {
     pub fn names(&self) -> Vec<&str> { self.players.iter().map(|p| p.kept.name.as_str()).collect() }
     fn tell(&self, what: serde_json::Value) { let text = what.to_string(); for p in &self.players { p.line.text(&text) } }
 
-    pub fn join(&mut self, kept: Kept, file: PathBuf, line: Arc<Line>) -> u16 {
-        // the same player from another computer: the new one stays
-        if let Some(old) = self.players.iter().find(|p| p.file == file).map(|p| p.id) { self.leave(old) }
+    pub fn join(&mut self, kept: Kept, file: PathBuf, ticket: String, line: Arc<Line>) -> u16 {
         loop { self.last = self.last.wrapping_add(1).max(1); if !self.players.iter().any(|p| p.id == self.last) { break } }
         let id = self.last;
         let (x, y, z) = self.start;
         let mut at = kept.at.unwrap_or([x as f32 + 0.5, y as f32, z as f32 + 0.5]);
         // somebody may have built there in the meantime
         while at[1] < HIGH as f32 && (0..2).any(|h| solid(self.get(at[0].floor() as i32, at[1].floor() as i32 + h, at[2].floor() as i32))) { at[1] = at[1].floor() + 1.0 }
-        let who: Vec<_> = self.players.iter().map(|p| json!([p.id, p.kept.name])).collect();
-        line.text(&json!({ "hello": { "id": id, "world": self.about.name, "seed": self.about.seed, "at": at, "turn": kept.turn, "bag": kept.bag, "clock": self.about.clock, "day": DAY, "players": who } }).to_string());
-        self.tell(json!({ "came": [id, kept.name] }));
-        let mut new = Player { id, turn: kept.turn, kept, file, line, at, does: 0, moved: true, dirty: true };
-        // at once: from now on this name needs its code
+        let who: Vec<_> = self.players.iter().map(|p| json!([p.id, p.kept.name, p.kept.worn])).collect();
+        line.text(&json!({ "hello": { "id": id, "ticket": ticket, "world": self.about.name, "seed": self.about.seed, "at": at, "turn": kept.turn, "bag": kept.bag, "worn": kept.worn, "clock": self.about.clock, "day": DAY, "players": who } }).to_string());
+        self.tell(json!({ "came": [id, kept.name, kept.worn] }));
+        let mut new = Player { id, turn: kept.turn, kept, ticket, file, line, at, does: 0, moved: true, dirty: true, peak: at[1], air: 100.0, told: [255; 3] };
+        // at once, so that the name is there after a power cut too
         if let Err(e) = keep(&mut new) { eprintln!("{e:#}") }
         self.players.push(new);
         id
@@ -132,6 +131,72 @@ impl World {
         p.line.close();
         if let Err(e) = keep(&mut p) { eprintln!("{e:#}") }
         self.tell(json!({ "left": id }));
+    }
+
+    /// What somebody asks for in words: talk, eat, wear, take off, make, or touch an animal.
+    pub fn wish(&mut self, id: u16, w: &serde_json::Value) {
+        let Some(i) = self.players.iter().position(|p| p.id == id) else { return };
+        if let Some(text) = w["say"].as_str() { return self.chat(id, text) }
+        let number = |k: &str| w[k].as_u64().and_then(|n| u8::try_from(n).ok());
+        let k = &mut self.players[i].kept;
+        let mut dressed = false;
+        if let Some(what) = number("eat") && let Some(fills) = things::food(what) && k.food < 99.5 && take(&mut k.bag, what, 1) { k.food = (k.food + fills).min(100.0) }
+        else if let Some(what) = number("wear") && let Some(on) = things::worn_on(what) && take(&mut k.bag, what, 1) {
+            let old = std::mem::replace(&mut k.worn[on], what);
+            if old != 0 { *k.bag.entry(old).or_default() += 1 }
+            dressed = true;
+        } else if let Some(on) = number("off") && let Some(place) = k.worn.get_mut(on as usize) && *place != 0 { *k.bag.entry(std::mem::take(place)).or_default() += 1; dressed = true }
+        else if let Some(n) = number("make") && let Some((what, many, needs)) = things::RECIPES.get(n as usize) && needs.iter().all(|(b, n)| k.bag.get(b).is_some_and(|h| h >= n)) {
+            for (b, n) in *needs { take(&mut k.bag, *b, *n); }
+            *k.bag.entry(*what).or_default() += many;
+        } else if let Some(beast) = w["touch"].as_u64() {
+            let (at, now) = (self.players[i].at, self.ticks);
+            let Some(a) = self.animals.iter_mut().find(|a| a.id as u64 == beast && (a.kind == 1 || a.kind == 2) && a.bare <= now && far(&a.at, &at) < 5.0) else { return };
+            // it grows again in five minutes
+            (a.bare, a.moved) = (now + 300 * PACE, true);
+            *self.players[i].kept.bag.entry(29).or_default() += 2;
+        } else { return }
+        self.players[i].dirty = true;
+        if dressed { let worn = self.players[i].kept.worn; self.tell(json!({ "wears": [id, worn] })) }
+        self.show_bag(i);
+    }
+
+    /// Hunger, falls, water, lava, and getting well again.
+    fn bodies(&mut self) {
+        let dt = 1.0 / PACE as f32;
+        for i in 0..self.players.len() {
+            let ([x, y, z], moved) = (self.players[i].at, self.players[i].moved);
+            let (fx, fz) = (x.floor() as i32, z.floor() as i32);
+            let feet = self.get(fx, (y + 0.3).floor() as i32, fz);
+            let head = self.get(fx, (y + 1.6).floor() as i32, fz);
+            // the feet are wider than one column
+            let stands = [(-0.28, -0.28), (0.28, -0.28), (-0.28, 0.28), (0.28, 0.28)].iter().any(|(a, b)| solid(self.get((x + a).floor() as i32, (y - 0.1).floor() as i32, (z + b).floor() as i32)));
+            let p = &mut self.players[i];
+            let (mut hurt, mut why) = (0.0, "");
+            p.peak = p.peak.max(y);
+            if feet == block::WATER { p.peak = y } else if stands {
+                let fell = p.peak - y - 3.5;
+                if fell > 0.0 { hurt = fell * 7.0 * if p.kept.worn[3] != 0 { 0.7 } else { 1.0 }; why = "You fell too far" }
+                p.peak = y;
+            }
+            if feet == block::LAVA { hurt += 25.0 * dt; why = "The lava was too hot" }
+            hurt *= 1.0 - things::guard(&p.kept.worn);
+            p.air = if head == block::WATER { p.air - 6.5 * dt } else { (p.air + 40.0 * dt).min(100.0) };
+            if p.air < 0.0 { p.air = 0.0; hurt += 10.0 * dt; why = "You had no air left" }
+            let k = &mut p.kept;
+            k.food = (k.food - if moved { 0.07 } else { 0.025 } * dt).max(0.0);
+            if k.food <= 0.0 && k.health > 5.0 { hurt += 0.4 * dt } else if k.food > 50.0 && hurt == 0.0 { k.health = (k.health + 0.6 * dt).min(100.0) }
+            k.health -= hurt;
+            if k.health <= 0.0 {
+                let s = self.start;
+                (k.health, k.food, p.air) = (100.0, k.food.max(50.0), 100.0);
+                p.at = [s.0 as f32 + 0.5, s.1 as f32, s.2 as f32 + 0.5];
+                (p.peak, p.moved, p.dirty) = (p.at[1], true, true);
+                p.line.text(&json!({ "woke": why, "back": p.at }).to_string());
+            }
+            let now = [p.kept.health, p.kept.food, p.air].map(|v| v.ceil() as u8);
+            if now != p.told { p.told = now; p.dirty = true; p.line.text(&json!({ "body": now }).to_string()) }
+        }
     }
 
     pub fn chat(&mut self, id: u16, text: &str) {
@@ -188,6 +253,7 @@ impl World {
             if !loose(old) { return false }
             self.set(x, y, z, block::AIR);
             if solid(old) { *self.players[i].kept.bag.entry(old).or_default() += 1 }
+            if old == block::POM_LEAF && self.roll(100) < 45 { *self.players[i].kept.bag.entry(things::POMEGRANATE).or_default() += 1 }
             // a plant can't stand on nothing
             let above = self.get(x, y + 1, z);
             if (block::TUFT..block::WATER).contains(&above) { self.set(x, y + 1, z, block::AIR) }
@@ -197,7 +263,7 @@ impl World {
             if solid(old) || !solid(b) || !beside.iter().any(|(a, c, e)| { let n = self.get(x + a, y + c, z + e); solid(n) }) { return false }
             let inside = |p: &[f32; 3]| (p[0] - x as f32 - 0.5).abs() < 0.78 && (p[2] - z as f32 - 0.5).abs() < 0.78 && p[1] < y as f32 + 0.95 && p[1] + 1.75 > y as f32;
             if self.players.iter().any(|p| inside(&p.at)) { return false }
-            match self.players[i].kept.bag.get_mut(&b) { Some(n) if *n > 1 => *n -= 1, Some(_) => { self.players[i].kept.bag.remove(&b); } None => return false }
+            if !take(&mut self.players[i].kept.bag, b, 1) { return false }
             self.set(x, y, z, b);
         }
         self.players[i].dirty = true;
@@ -232,7 +298,7 @@ impl World {
                 self.last = self.last.wrapping_add(1).max(1);
                 let kind = self.roll(KINDS as u32) as u8;
                 let way = self.roll(256) as u8;
-                self.animals.push(Animal { id: self.last, kind, at: [x as f32 + 0.5, y as f32, z as f32 + 0.5], way, walks: 0, moved: true });
+                self.animals.push(Animal { id: self.last, kind, at: [x as f32 + 0.5, y as f32, z as f32 + 0.5], way, walks: 0, moved: true, bare: 0 });
             }
         }
         for i in 0..self.animals.len() {
@@ -257,6 +323,7 @@ impl World {
         self.ticks += 1;
         self.about.clock = (self.about.clock + 1.0 / PACE as f64) % (DAY * 100_000.0);
         self.flow();
+        self.bodies();
         let creatures = self.ticks.is_multiple_of(2);
         if creatures { self.animals() }
         // Now and then all that is near, so that a browser finds out who went too far away
@@ -267,7 +334,7 @@ impl World {
             if news.len() > 1 { p.line.bytes(&news) } else { p.line.flush() }
             if creatures {
                 let mut news = vec![4];
-                for a in &self.animals { if (a.moved || all) && far(&p.at, &a.at) < 100.0 { news.extend(a.id.to_be_bytes()); news.push(a.kind); for v in a.at { news.extend(small(v)) } news.push(a.way) } }
+                for a in &self.animals { if (a.moved || all) && far(&p.at, &a.at) < 100.0 { news.extend(a.id.to_be_bytes()); news.push(a.kind | if a.bare > self.ticks { 128 } else { 0 }); for v in a.at { news.extend(small(v)) } news.push(a.way) } }
                 if news.len() > 1 { p.line.bytes(&news) }
             }
         }
@@ -291,9 +358,89 @@ fn keep(p: &mut Player) -> Result<()> {
     p.dirty = false;
     Ok(())
 }
+fn take(bag: &mut BTreeMap<u8, u32>, what: u8, many: u32) -> bool {
+    match bag.get_mut(&what) { Some(n) if *n > many => *n -= many, Some(n) if *n == many => { bag.remove(&what); } _ => return false }
+    true
+}
 fn entry(x: i32, y: i32, z: i32, b: u8) -> [u8; 6] { let (x, z) = ((x as i16).to_be_bytes(), (z as i16).to_be_bytes()); [x[0], x[1], y as u8, z[0], z[1], b] }
 fn note(changes: &mut HashMap<(i16, i16), Vec<(u16, u8)>>, x: i32, y: i32, z: i32, b: u8) {
     let list = changes.entry(((x >> 4) as i16, (z >> 4) as i16)).or_default();
     let at = place(x, y, z) as u16;
     match list.binary_search_by_key(&at, |c| c.0) { Ok(i) => list[i].1 = b, Err(i) => list.insert(i, (at, b)) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::{TcpListener, TcpStream};
+
+    /// A world in a folder of its own, with one player. The other end of the line has to stay open.
+    fn world(name: &str) -> (World, TcpStream, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("picraft-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("players")).unwrap();
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let end = TcpStream::connect(l.local_addr().unwrap()).unwrap();
+        let mut w = World::open(&dir, About { name: name.into(), seed: 7, clock: 0.0 }).unwrap();
+        let kept = Kept { name: "Anna".into(), at: None, turn: [0; 2], bag: BTreeMap::new(), health: 100.0, food: 100.0, worn: [0; 4] };
+        w.join(kept, dir.join("players/a.json"), String::new(), Arc::new(Line::new(l.accept().unwrap().0)));
+        (w, end, dir)
+    }
+    fn walk(w: &mut World, steps: u32) { for _ in 0..steps { w.step(); } }
+
+    #[test]
+    fn a_long_fall_hurts_and_boots_help() {
+        let mut lost = Vec::new();
+        for boots in [0, things::BOOTS] {
+            let (mut w, _end, dir) = world(&format!("fall{boots}"));
+            w.players[0].kept.worn[3] = boots;
+            walk(&mut w, 1);
+            let ground = w.players[0].at[1];
+            w.players[0].at[1] = ground + 9.0; walk(&mut w, 1);
+            assert_eq!(w.players[0].kept.health, 100.0, "nothing hurts in the air");
+            w.players[0].at[1] = ground; walk(&mut w, 1);
+            lost.push(100.0 - w.players[0].kept.health);
+            w.players[0].at[1] = ground + 3.0; walk(&mut w, 1); w.players[0].at[1] = ground;
+            let before = w.players[0].kept.health; walk(&mut w, 1);
+            assert!(w.players[0].kept.health >= before, "a jump from three blocks is fine");
+            fs::remove_dir_all(dir).unwrap();
+        }
+        assert!(lost[0] > 30.0 && lost[1] < lost[0] * 0.75, "{lost:?}");
+    }
+
+    #[test]
+    fn makes_wears_eats_and_keeps_it() {
+        let (mut w, _end, dir) = world("wear");
+        let id = w.players[0].id;
+        w.wish(id, &json!({ "make": 1 }));
+        assert!(w.players[0].kept.bag.is_empty(), "no wool, no cloak");
+        w.players[0].kept.bag = BTreeMap::from([(29, 6), (things::POMEGRANATE, 1)]);
+        w.wish(id, &json!({ "make": 1 })); w.wish(id, &json!({ "wear": things::CLOAK }));
+        assert_eq!((w.players[0].kept.worn, w.players[0].kept.bag.get(&29)), ([0, things::CLOAK, 0, 0], Some(&1)));
+        w.wish(id, &json!({ "eat": things::POMEGRANATE }));
+        assert_eq!(w.players[0].kept.bag.get(&things::POMEGRANATE), Some(&1), "nobody eats when full");
+        w.players[0].kept.food = 40.0; w.wish(id, &json!({ "eat": things::POMEGRANATE }));
+        assert_eq!((w.players[0].kept.food, w.players[0].kept.bag.get(&things::POMEGRANATE)), (58.0, None));
+        for odd in [json!({ "off": 9 }), json!({ "wear": 3 }), json!({ "make": 200 }), json!({ "eat": -1 }), json!([])] { w.wish(id, &odd) }
+        w.leave(id);
+        let kept: Kept = serde_json::from_slice(&fs::read(dir.join("players/a.json")).unwrap()).unwrap();
+        assert_eq!((kept.worn[1], kept.food), (things::CLOAK, 58.0));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn somebody_from_an_older_version_is_well_and_fed() {
+        let k: Kept = serde_json::from_str(r#"{"name":"A","salt":"","code":"","at":null,"bag":{"2":3}}"#).unwrap();
+        assert_eq!((k.health, k.food, k.worn, k.bag[&2]), (100.0, 100.0, [0; 4], 3));
+    }
+
+    #[test]
+    fn whoever_has_no_health_left_wakes_at_the_start() {
+        let (mut w, _end, dir) = world("wake");
+        w.players[0].kept.health = 1.0;
+        walk(&mut w, 1);
+        w.players[0].at[1] += 20.0; walk(&mut w, 1); w.players[0].at[1] -= 20.0; walk(&mut w, 1);
+        assert_eq!((w.players[0].kept.health, w.players[0].at[1]), (100.0, w.start.1 as f32));
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

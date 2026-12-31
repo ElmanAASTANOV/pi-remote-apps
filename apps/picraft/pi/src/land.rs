@@ -116,7 +116,7 @@ fn tree(seed: u32, x: i32, z: i32) -> Option<(u8, i32, i32)> {
     let wood = flat(x, z, 5, seed ^ 32);
     if r > if wood > 38_000 { 1_500 } else { 190 } { return None }
     let y = ground(seed, x, z);
-    if y < SEA + 3 || y > 74 { return None }
+    if !(SEA + 3..=74).contains(&y) { return None }
     let pick = hash(z, 1, x, seed ^ 33);
     let kind = if y > 54 { JUNIPER_LEAF } else if wood > 44_000 { POPLAR_LEAF } else if pick < 32_768 { POM_LEAF } else { JUNIPER_LEAF };
     let r = hash(x, 2, z, seed ^ 34);
@@ -128,7 +128,7 @@ fn leaf(kind: u8, a: i32, i: i32, b: i32, tall: i32, r: i32) -> bool {
         POPLAR_LEAF => if i < 3 || i > tall + 1 { return false } else if i > tall - 1 { 0 } else if i < 5 || i * 4 > tall * 3 { 4 } else { 6 },
         POM_LEAF => { let c = i - tall; if !(-1..=2).contains(&c) { return false } match c { 0 | 1 => 11, -1 => 9, _ => 6 } }
         _ => if i < 1 || i > tall + 1 { return false } else if i > tall - 1 { 0 } else if i * 5 < tall * 3 { 7 } else { 4 },
-    } + (r * 2 >> 16);
+    } + ((r * 2) >> 16);
     d <= wide * wide
 }
 

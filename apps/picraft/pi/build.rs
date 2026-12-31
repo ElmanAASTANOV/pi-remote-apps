@@ -2,7 +2,7 @@
 //! keep it for good.
 use std::{env, fmt::Write as _, fs, io::Write as _, path::Path, process::Command};
 
-const FILES: [&str; 8] = ["base.css", "blocks.js", "models.js", "draw.js", "worker.js", "world.js", "game.js", "icon.svg"];
+const FILES: [&str; 9] = ["base.css", "blocks.js", "things.js", "models.js", "draw.js", "worker.js", "world.js", "game.js", "icon.svg"];
 
 fn hash(b: &[u8]) -> u64 { b.iter().fold(0xcbf29ce484222325, |h, x| (h ^ *x as u64).wrapping_mul(0x100000001b3)) }
 fn gzip(b: &[u8]) -> Vec<u8> {
