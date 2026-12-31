@@ -2,14 +2,15 @@
 
 [Pi Remote](https://github.com/ElmanAASTANOV/pi-remote) shows a Raspberry Pi as a desktop on a computer, and as a phone on a phone, over SSH. An app from you adds one more thing people can do with their Pi. They get it from the Store with one click.
 
-You write a window in HTML, CSS and JavaScript. The Store installs, updates and deletes it.
+You write a window in HTML, CSS and JavaScript, and a small program for the Pi if you need one. The Store installs, updates and deletes both.
 
 1. [Choose a type](#1-choose-a-type)
 2. [Copy the starter app](#2-start)
 3. [Fill in `app.toml`](#3-describe-it-in-apptoml)
 4. [Build the window](#4-build-the-window)
-5. [Try it](#5-try-it)
-6. [Open a pull request](#6-bring-it-to-the-store)
+5. [Add a program, if you need one](#5-add-a-program)
+6. [Try it](#6-try-it)
+7. [Open a pull request](#7-bring-it-to-the-store)
 
 ## 1. Choose a type
 
@@ -18,12 +19,13 @@ Ask what has to run on the Pi.
 | Type | What runs on the Pi | Example | Can you make one today? |
 |---|---|---|---|
 | `window` | Nothing. The app reads and saves files through Pi Remote | [Tasks](apps/tasks) | **Yes** |
-| `tool` | A program, only while somebody looks at the window | A check of the disk | Not yet |
-| `service` | A program all the time, also when Pi Remote is closed | A bot | Not yet |
+| `tool` | A program, only while it answers the window | [Database Viewer](apps/database-viewer) | **Yes**, since Pi Remote 0.21.0 |
+| `service` | A program that goes on when Pi Remote is closed | [Webhook Catcher](apps/webhook-catcher) | **Yes**, since Pi Remote 0.21.0 |
 | `system` | A program that other apps build on | [Stoker](apps/stoker), [Flue](apps/flue) | No, only these two |
 
 - **`window` is the lightest.** It uses no memory on the Pi. If your idea works with files alone, take it.
-- **`tool` and `service` are planned.** `./check` refuses them for now. If your idea needs one, open an issue and tell us about it.
+- **`tool` comes next.** Take it if you have to look into something that is not plain text, or that is too large to send. Nothing runs between two answers.
+- **`service` costs the most,** since it takes memory as long as it runs. The user starts and stops it.
 - **A program of your own** can already run on a Pi all the time without the Store: add it under Services in Pi Remote.
 - **A website is not an app.** Publish it in Pi Remote, under Web.
 
@@ -46,6 +48,7 @@ apps/shopping-list/
   README.md          what it does, and what it can't do
   CHANGES.md         one part for each version
   window/index.html  the window
+  pi/                the program, if it has one
 ```
 
 The name of the folder is also the `id` of the app. It has 1 to 40 small letters, digits and dashes, and never changes.
@@ -71,6 +74,16 @@ may = ["change:~/shopping.txt"]       # what it may do
 
 [window]
 size = [560, 420]                     # on a computer. A phone gives it the full screen
+```
+
+Two more keys are there if you need them:
+
+```toml
+opens = ["db", "sqlite"]              # Files opens files with these endings in your app
+
+[service]                             # only for the type service, which also needs "stoker"
+port = 8095                           # Pi Remote takes another one if this one is in use
+memory_limit_mb = 24                  # Stoker starts it again if it uses more
 ```
 
 ### Show it at its best
@@ -142,9 +155,11 @@ show()
 | `pi.files.write(path, text, version)` | Saves, and gives `{ version }`. Fails with `changed` if somebody else saved in the meantime |
 | `pi.files.create(path, text)` | Makes a new file. Fails with `exists` if there is one |
 | `pi.files.trash(path)` | Puts it into the Trash |
-| `pi.files.pick({ title, path, ending })` | Lets somebody choose a file, or a name for a new one. Gives `{ path, exists }` or `null` |
+| `pi.files.pick({ title, path, ending })` | Lets somebody choose a file, or a name for a new one. Gives `{ path, exists }` or `null`. With several endings in a list, only a file that is there |
 | `pi.files.use(path)`, `pi.files.used()` | Remembers the picked file, also after somebody moved or renamed it |
 | `pi.files.open(path)` | Shows it in the Text Editor |
+| `pi.opened`, `pi.onFile(run)` | The file that Files opened your app with, and each later one, also one that somebody drops on the window. Needs `opens` |
+| `pi.onHover(run)` | Somebody holds such a file over the window |
 
 **The Pi**
 
@@ -169,6 +184,16 @@ show()
 | `pi.buzz()` | A short tap to feel, on a phone |
 
 Each error has a `message` that you can show as it is, and a `kind`: `missing`, `exists`, `changed`, `denied`, `invalid`, `stopped` or `other`. All calls and their types are in [kit/kit.ts](kit/kit.ts).
+
+**The program**, for the types `tool` and `service`. See [part 5](#5-add-a-program).
+
+| Call | What it does |
+|---|---|
+| `pi.ask(name, data, file)` | Asks it once, and gives its answer |
+| `pi.follow(name, data, onPart, onError)` | Hears each line it says, while somebody looks. Gives a way to stop |
+| `pi.save(title, name, data, file)` | Saves what it writes as a file on the computer or phone |
+| `pi.service.state()`, `start()`, `stop()` | How the service is: `{ running, problem, addresses }` |
+| `pi.service.address()` | Opens the form that gives it a web address |
 
 ### Go easy on the Pi
 
@@ -203,18 +228,58 @@ People open the same Pi from a computer and a phone, and also change files by ha
 - **Colours:** use those of the kit, such as `--text`, `--dim`, `--window`, `--card`, `--accent`, `--good` and `--bad`. They follow light and dark by themselves. For colours of your own, write a block `@media (prefers-color-scheme: dark) { … }`. The build puts it into `dark.css`, and the kit uses that file also when the user chose dark only in Pi Remote.
 - **Sizes on a computer:** write `calc(13 * var(--px))` instead of `13px`, since people can choose larger text.
 - **Phone:** `<html>` has the class `phone` there, and `desk` on a computer. It must work at 360 pixels wide, and all you tap is at least 48 pixels high.
-- **The top left corner on a phone** belongs to the button that leads home. A header with the class `bar` keeps clear of it.
+- **The top left corner on a phone** belongs to the button that leads home. A header with the class `bar` keeps clear of it. Once you use `pi.onBack`, that button makes room, so put your own way back there.
 - **Keyboard:** everything works without a mouse, and you can see where you are.
 - **Colour is never the only sign.** Add a word or a shape.
 - **Three states:** show something while it loads, when there is nothing yet, and when it fails.
 - **Words:** short and plain. "The disk is not plugged in", not "Error: ENODEV".
 
-## 5. Try it
+## 5. Add a program
+
+The program is written in Rust and lies in `apps/<id>/pi`. Its name is the id of the app. GitHub builds it for every Pi, down to the first Zero, and the Store sends it along. `./new` makes an app of the type `window`, so take `pi/` from [Database Viewer](apps/database-viewer/pi) or [Webhook Catcher](apps/webhook-catcher/pi) and change `type` in `app.toml`.
+
+### How the window and the program talk
+
+Pi Remote starts the program and passes on one line of JSON. It answers with one line and ends:
+
+```
+in    {"do":"rows","table":"orders","page":2}
+out   {"ok":{"rows":[…]}}
+or    {"error":{"kind":"missing","message":"The file is gone"}}
+```
+
+`do` is the name in `pi.ask(name, data)`, and `data` is beside it. The kinds are those of the kit, and people see the message as it is.
+
+- **A `tool`** gets the file as its only argument, if there is one: `program /home/pi/shop.db`. It has to be a file that somebody chose, dropped or opened with your app.
+- **A `service`** is started twice. Stoker runs `program` without arguments, with `PORT`, `DATA` and `OWNER` in its environment. The window asks `program window`, with `DATA` only. How these two meet is up to you. Webhook Catcher uses a socket in `DATA`.
+- **`program version`** prints the version and ends. Pi Remote runs it once to see if the program works on this Pi.
+- **`pi.follow`** keeps the input open. When it ends, nobody looks any more, and your program has to end too.
+- **`pi.save`** takes all that the program writes as the file. If something goes wrong, write the error to stderr and end with 1. Then nothing is saved.
+
+An answer has up to 2 MB. Send only what shows.
+
+### Who it runs as
+
+- A `tool` runs as whoever uses the window, so it can do all that they can. It has no other limit, and we read it with care for that reason.
+- A `service` runs as a user of its own, `app-<id>`. `DATA` is its only folder. It never runs as root, and does not start with the Pi unless somebody turns that on. `OWNER` is the number of the user who got the app. Answer only them and root.
+- When somebody removes the app, the program, its user and `DATA` go.
+
+### Keep it small
+
+The first Zero has one slow core and 512 MB for everything.
+
+- Aim for a few MB of memory, also for large files. Read piece by piece.
+- Give each question a limit in time.
+- Write tests that run the finished program, in `pi/tests/live.rs`. `scripts/test-pi` runs them on Linux, a few of them on the chip of the Zero.
+
+## 6. Try it
 
 ```sh
 ./try shopping-list      # with a pretend Pi. It builds again each time you load the page
 ./check shopping-list    # the same checks as on GitHub
 ```
+
+An app with a program needs Rust. `./try` builds the program for your computer and runs the real one. A `sample.mjs` in the folder of the app can make files to try it with.
 
 The page of `./try` has links for the size of a phone, for a Pi without your files, and for a file that may only be read. "Somebody else saves" changes the file behind your back.
 
@@ -226,7 +291,7 @@ Before you send it, go through this list:
 - [ ] Somebody else saves while the window is open
 - [ ] An update from the last version, with old data
 
-## 6. Bring it to the Store
+## 7. Bring it to the Store
 
 1. Open a pull request with one app in it.
 2. GitHub runs the checks.

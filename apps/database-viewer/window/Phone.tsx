@@ -18,17 +18,17 @@ export function Phone() {
       <div className="scroll welcome"><div className="banner"><Stack size={150} /><h2>Look into a database</h2><p>See the tables of an SQLite file on {pi.device.name || 'the device'}. Nothing in it changes.</p></div><button className="strong wide" onClick={pick}><Icon name="folder" size={21} />Open a database</button><Recents open={open} /></div></>
   )
   if (!base) return (
-    <><header className="bar"><div className="bar-title"><h1>{nameOf(path)}</h1></div></header>
+    <><header className="bar"><button className="icon-button corner" aria-label="Close this file" onClick={() => open(null)}><Icon name="back" size={23} /></button><div className="bar-title"><h1>{nameOf(path)}</h1></div></header>
       <div className="nothing"><Stack size={130} />{problem ? <><h2>It does not open</h2><p>{problem.message}.</p><button className="strong" onClick={reload}>Try again</button><button className="text-button" onClick={() => open(null)}>Open another</button></> : <p className="wait"><i className="spinner" />{busy && 'Looking inside…'}</p>}</div></>
   )
   if (query) return <QueryScreen base={base} back={() => setQuery(false)} />
-  return <>{store.table ? <RowsPage key={store.table.name} base={base} table={store.table} back={() => store.choose(null)} reload={reload} /> : <Tables base={base} choose={store.choose} pick={pick} reload={reload} busy={busy} toQuery={() => setQuery(true)} />}</>
+  return <>{store.table ? <RowsPage key={store.table.name} base={base} table={store.table} back={() => store.choose(null)} reload={reload} /> : <Tables base={base} close={() => open(null)} choose={store.choose} pick={pick} reload={reload} busy={busy} toQuery={() => setQuery(true)} />}</>
 }
 
-function Tables({ base, choose, pick, reload, busy, toQuery }: { toQuery: () => void; base: Base; choose: (name: string) => void; pick: () => void; reload: () => void; busy: boolean }) {
+function Tables({ base, close, choose, pick, reload, busy, toQuery }: { toQuery: () => void; close: () => void; base: Base; choose: (name: string) => void; pick: () => void; reload: () => void; busy: boolean }) {
   const most = Math.max(1, ...base.tables.map((t) => t.rows ?? 0))
   return (
-    <div className="page"><header className="bar"><div className="bar-title"><h1>{nameOf(base.path)}</h1><small>{folderOf(base.path)}</small></div><button className="icon-button" aria-label="Read it again" onClick={reload}><i className={busy ? 'turning' : ''}><Icon name="refresh" size={23} /></i></button><button className="icon-button" aria-label="Open another database" onClick={pick}><Icon name="folder" size={23} /></button></header>
+    <div className="page"><header className="bar"><button className="icon-button corner" aria-label="Close this file" onClick={close}><Icon name="back" size={23} /></button><div className="bar-title"><h1>{nameOf(base.path)}</h1><small>{folderOf(base.path)}</small></div><button className="icon-button" aria-label="Read it again" onClick={reload}><i className={busy ? 'turning' : ''}><Icon name="refresh" size={23} /></i></button><button className="icon-button" aria-label="Open another database" onClick={pick}><Icon name="folder" size={23} /></button></header>
       <div className="scroll">
         <div className="banner low"><Stack size={92} /><dl><div><dt>Tables</dt><dd>{base.tables.length}</dd></div><div><dt>Rows</dt><dd>{count(base.tables.reduce((sum, t) => sum + (t.rows ?? 0), 0))}</dd></div><div><dt>Size</dt><dd>{bytes(base.bytes)}</dd></div></dl></div>
         <button className="to-query" onClick={toQuery}><span><Icon name="code" size={22} /></span><b>Query</b><small>Ask in SQL</small></button>
@@ -71,7 +71,7 @@ function RowsPage({ base, table, back, reload }: { base: Base; table: Table; bac
     if (k !== null) setFilter(some[k]!.i)
   }
   return (
-    <div className="page in"><header className="bar"><div className="bar-title"><h1>{table.name}</h1><small>{less && rows ? `${count(rows.before + rows.rows.length)}${rows.next ? ' or more' : ''} found` : table.rows !== null ? `${count(table.rows)} rows` : `${columns.length} columns`}</small></div><button className="icon-button" aria-label="All tables" onClick={back}><Icon name="back" size={23} /></button><button className="icon-button" aria-label="Sort, filter and save" onClick={more}><Icon name="dots" size={24} /></button></header>
+    <div className="page in"><header className="bar"><button className="icon-button corner" aria-label="All tables" onClick={back}><Icon name="back" size={23} /></button><div className="bar-title"><h1>{table.name}</h1><small>{less && rows ? `${count(rows.before + rows.rows.length)}${rows.next ? ' or more' : ''} found` : table.rows !== null ? `${count(table.rows)} rows` : `${columns.length} columns`}</small></div><button className="icon-button" aria-label="Sort, filter and save" onClick={more}><Icon name="dots" size={24} /></button></header>
       <label className={`find${words ? ' on' : ''}`}><Icon name="search" size={20} /><input value={words} placeholder="Search in all columns" enterKeyHint="search" onInput={(e) => setWords(e.currentTarget.value)} />{words && <button className="round" aria-label="Clear the search" onClick={() => setWords('')}><Icon name="close" size={18} /></button>}</label>
       <Chips order={order} setOrder={setOrder} />
       <div className="scroll">
@@ -109,7 +109,7 @@ function Cards({ path, rows }: { path: string; rows: Rows }) {
 
 function QueryScreen({ base, back }: { base: Base; back: () => void }) {
   useEffect(() => pi.onBack(back), [])
-  return <div className="page in query"><header className="bar"><div className="bar-title"><h1>Query</h1><small>SQL that only reads</small></div><button className="icon-button" aria-label="All tables" onClick={back}><Icon name="back" size={23} /></button></header>
+  return <div className="page in query"><header className="bar"><button className="icon-button corner" aria-label="All tables" onClick={back}><Icon name="back" size={23} /></button><div className="bar-title"><h1>Query</h1><small>SQL that only reads</small></div></header>
     <QueryPage base={base} first="" grid={(rows) => <div className="scroll"><Cards path={base.path} rows={rows} /></div>} /></div>
 }
 
