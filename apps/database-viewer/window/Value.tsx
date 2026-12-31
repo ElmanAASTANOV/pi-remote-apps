@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { toPiError } from 'kit'
 import { bytes, CopyButton, Icon, Json, jsonIn } from 'kit/parts'
 import { blobName, blobOf, isCut, textOf, wholeCell, type Cell, type Column, type Kind, type Rows } from './data'
+import { say } from './texts'
 
 /** Texts that come again and again, such as "warning", get a colour each. It belongs to the word. */
 export function tagsOf(kinds: Kind[], rows: Cell[][]): (Map<string, number> | null)[] {
@@ -45,7 +46,7 @@ export function Short({ cell, kind, tags, span }: { cell: Cell; kind: Kind; tags
   if (kind === 'time') return <span className="time">{text.slice(0, 10)}<b>{text.slice(10).replace('T', ' ')}</b></span>
   if (kind === 'json') return <span className="code">{text}</span>
   if (kind === 'number') return <span className="number">{span && typeof cell === 'number' && <i style={{ transform: `scaleX(${0.04 + (0.96 * (cell - span[0])) / (span[1] - span[0])})` }} />}{text}</span>
-  if (isCut(cell) && !cell.text) return <span className="chip">Text, {bytes(cell.bytes)}</span>
+  if (isCut(cell) && !cell.text) return <span className="chip">{say('value.text', { size: bytes(cell.bytes) })}</span>
   return <>{text.replace(/\s+/g, ' ')}{isCut(cell) && '…'}</>
 }
 
@@ -68,12 +69,12 @@ export function Whole({ path, rows, at, nth, cell }: { path: string; rows: Rows;
     <div className="field-row">
       <div className="field-name"><span>{column.key && <Icon name="key" size={13} />}{column.name}</span>{column.type && <small>{column.type}</small>}{blob === null && cell !== null && <CopyButton text={text} name="tiny" />}</div>
       {now === null ? <i className="null">null</i>
-        : blob !== null ? <div className="blob-box"><Icon name="file" size={22} /><div><b>{what ?? 'Raw data'}</b><small>{bytes(blob)}</small></div></div>
+        : blob !== null ? <div className="blob-box"><Icon name="file" size={22} /><div><b>{what ?? say('value.raw')}</b><small>{bytes(blob)}</small></div></div>
         : json ? <div className="json-box"><Json value={json} /></div>
         : <p className={typeof now === 'number' || text.length < 24 ? 'large' : ''}>{text}{cut && '…'}</p>}
       {more?.hex && <pre className="hex">{more.hex.slice(0, 512).toLowerCase().replace(/(..)/g, '$1 ')}</pre>}
-      {(isCut(cell) || blob !== null) && !more && <button className="link" disabled={busy} onClick={load}>{busy && <i className="spinner" />}{blob !== null ? 'Look at its first bytes' : `Show all of it, ${bytes((cell as { bytes: number }).bytes)}`}</button>}
-      {more && cut && <small>This is the beginning. All of it has {bytes((now as { bytes: number }).bytes)}.</small>}
+      {(isCut(cell) || blob !== null) && !more && <button className="link" disabled={busy} onClick={load}>{busy && <i className="spinner" />}{blob !== null ? say('value.bytes') : say('value.all', { size: bytes((cell as { bytes: number }).bytes) })}</button>}
+      {more && cut && <small>{say('value.beginning', { size: bytes((now as { bytes: number }).bytes) })}</small>}
       {problem && <small className="bad">{problem}</small>}
     </div>
   )

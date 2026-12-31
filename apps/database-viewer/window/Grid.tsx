@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { pi } from 'kit'
 import { copy, count, Icon } from 'kit/parts'
 import { inWords, kindOf, plainOf, putFilter, textOf, type Cell, type Kind, type Order, type Rows } from './data'
+import { say } from './texts'
 import { Short, spans, tagsOf } from './Value'
 
 const scale = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')) || 1
@@ -86,9 +87,9 @@ export function Grid({ name, path, rows, busy, at, setAt, turnPage, order, setOr
   const menu = async (e: MouseEvent, cell: Cell, i: number) => {
     e.preventDefault()
     const [value, column] = [plainOf(cell), columns[i]!.name]
-    const words = value === null ? 'null' : `“${textOf(cell).slice(0, 30)}${textOf(cell).length > 30 ? '…' : ''}”`
+    const words = value === null ? 'null' : say('value.quoted', { value: `${textOf(cell).slice(0, 30)}${textOf(cell).length > 30 ? '…' : ''}` })
     const filters = order && value !== undefined
-    const n = await pi.menu([...(filters ? [{ label: `Only rows where ${column} is ${words}` }, { label: `Without rows where ${column} is ${words}` }, null] : []), { label: 'Copy the value', disabled: cell === null || value === undefined }], { x: e.clientX, y: e.clientY })
+    const n = await pi.menu([...(filters ? [{ label: say('value.only', { column, value: words }) }, { label: say('value.without', { column, value: words }) }, null] : []), { label: say('value.copy'), disabled: cell === null || value === undefined }], { x: e.clientX, y: e.clientY })
     if (n === null) return
     if (!filters || n === 3) return void copy(textOf(cell))
     setOrder!(putFilter(order, column, [{ column, how: n === 0 ? 'any' : 'none', values: [value] }]))
@@ -102,11 +103,11 @@ export function Grid({ name, path, rows, busy, at, setAt, turnPage, order, setOr
         const filters = order?.filters.filter((f) => f.column === c.name) ?? []
         return (
           <div key={keyOf(i)} role="columnheader" aria-sort={order?.sort === c.name ? (order.down ? 'descending' : 'ascending') : 'none'} className={`k-${look.kinds[i]}${filtering === i ? ' open' : ''}`}>
-            <button className="name" disabled={!order} title={`${c.name}${c.type ? `, ${c.type}` : ''}${c.key ? ', key' : ''}`} onClick={() => turn(c.name)}>
+            <button className="name" disabled={!order} title={c.key ? say('column.key', { name: c.type ? `${c.name}, ${c.type}` : c.name }) : c.type ? `${c.name}, ${c.type}` : c.name} onClick={() => turn(c.name)}>
               <i className="kind">{c.key ? <Icon name="key" size={13} /> : KIND[look.kinds[i]!]}</i><span>{c.name}</span>{order?.sort === c.name && <Icon name={order.down ? 'down' : 'up'} size={13} />}
             </button>
-            {openFilter && look.kinds[i] !== 'blob' && <button className={`funnel${filters.length ? ' on' : ''}`} aria-label={`Filter ${c.name}`} aria-expanded={filtering === i} title={filters.length ? `${c.name} ${filters.map(inWords).join(', ')}` : `Filter ${c.name}`} onClick={(e) => openFilter(i, e.currentTarget.parentElement!.getBoundingClientRect().left)}><Icon name="filter" size={14} /></button>}
-            <i className="grab" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={`Width of ${c.name}`} aria-valuenow={now[i]} title="Drag to change the width. Double-click to fit" onPointerDown={(e) => drag(e, i)} onDblClick={() => widths.set(keyOf(i), look.fit(i), true)} onKeyDown={(e) => nudge(e, i)} />
+            {openFilter && look.kinds[i] !== 'blob' && <button className={`funnel${filters.length ? ' on' : ''}`} aria-label={say('filter.column', { name: c.name })} aria-expanded={filtering === i} title={filters.length ? `${c.name} ${filters.map(inWords).join(', ')}` : say('filter.column', { name: c.name })} onClick={(e) => openFilter(i, e.currentTarget.parentElement!.getBoundingClientRect().left)}><Icon name="filter" size={14} /></button>}
+            <i className="grab" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={say('column.width', { name: c.name })} aria-valuenow={now[i]} title={say('column.drag')} onPointerDown={(e) => drag(e, i)} onDblClick={() => widths.set(keyOf(i), look.fit(i), true)} onKeyDown={(e) => nudge(e, i)} />
           </div>
         )
       })}</div>

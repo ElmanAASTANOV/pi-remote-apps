@@ -1,6 +1,8 @@
 /** What the program on the Pi says, and what the window makes of it. */
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { pi, toPiError, type PiError } from 'kit'
+import { dates, either } from 'kit/language'
+import { say } from './texts'
 
 export type Cell = null | number | string | { number: string } | { text: string; bytes: number } | { blob: number }
 export interface Column { name: string; type: string; key: boolean; needed: boolean }
@@ -55,12 +57,13 @@ export function titleColumn(columns: Column[], kinds: Kind[]): number {
 export interface Recent { path: string; tables: number; bytes: number; /** When it was opened last. */ at?: number }
 export const recents = (): Recent[] => pi.kept<Recent[]>('recents') ?? []
 const remember = (r: Recent) => pi.keep('recents', [r, ...recents().filter((o) => o.path !== r.path)].slice(0, 12))
+const clock = dates({ hour: '2-digit', minute: '2-digit' }), date = dates({ day: 'numeric', month: 'short' }), fullDate = dates({ day: 'numeric', month: 'short', year: 'numeric' })
 /** Such as "Today, 14:05". */
 export function dayOf(at?: number): string {
   if (!at) return ''
   const [day, now] = [new Date(at), new Date()]
   const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(day).setHours(0, 0, 0, 0)) / 86_400_000)
-  return days === 0 ? `Today, ${day.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : days === 1 ? 'Yesterday' : day.toLocaleDateString([], { day: 'numeric', month: 'short', ...(day.getFullYear() !== now.getFullYear() && { year: 'numeric' }) })
+  return days === 0 ? say('today', { time: clock.format(day) }) : days === 1 ? say('yesterday') : (day.getFullYear() !== now.getFullYear() ? fullDate : date).format(day)
 }
 export const forget = (path: string) => pi.keep('recents', recents().filter((o) => o.path !== path))
 
@@ -109,7 +112,7 @@ export function useBase() {
   now.current = path
   useEffect(() => pi.onFile((to) => { if (to === now.current) void load(to); else open(to) }), [])
   const pick = async () => {
-    const picked = await pi.files.pick({ title: 'Open a database', path: path ?? '~', ending: ENDINGS })
+    const picked = await pi.files.pick({ title: say('open.button'), path: path ?? '~', ending: ENDINGS })
     if (picked?.exists && picked.path !== path) open(picked.path)
   }
   return { path, base, problem, busy, chosen, choose: setChosen, open, pick, reload: () => path && void load(path), table: base?.tables.find((t) => t.name === chosen) ?? null }
@@ -168,7 +171,7 @@ export function useRows(path: string, ask: Ask | null, columns: Column[] | null,
 
 /** Saves all rows of a question on this computer, not only those that show. */
 export async function saveCsv(path: string, ask: Ask) {
-  const name = `${isQuery(ask) ? 'query' : ask.table.replace(/[^\w.-]+/g, '-')}.csv`
+  const name = `${isQuery(ask) ? say('query.file') : ask.table.replace(/[^\w.-]+/g, '-')}.csv`
   try {
     await pi.save(name, 'export', dataOf(ask) as Record<string, unknown>, path) // Pi Remote says where it is
   } catch (e) { pi.tell(toPiError(e).message, { bad: true }) }
@@ -177,13 +180,13 @@ export async function saveCsv(path: string, ask: Ask) {
 // ---- filters, in words and in SQL
 
 export const plainOf = (c: Cell): Plain | undefined => (c === null || typeof c !== 'object' ? c : 'number' in c ? c : undefined)
-const said = (v: Plain) => (v === null ? 'null' : typeof v === 'object' ? v.number : v === '' ? 'empty' : String(v))
+const said = (v: Plain) => (v === null ? 'null' : typeof v === 'object' ? v.number : v === '' ? say('filter.empty') : String(v))
 export function inWords(f: Filter): string {
   if ('values' in f) {
     const all = f.values.map(said)
-    return `${f.how === 'any' ? 'is' : 'is not'} ${all.slice(0, 2).join(' or ')}${all.length > 2 ? ` or ${all.length - 2} more` : ''}`
+    return say(`filter.${f.how}`, { values: either(all.length > 2 ? [...all.slice(0, 2), say('filter.more', { n: all.length - 2 })] : all) })
   }
-  return `${{ has: 'has', lacks: 'has no', from: 'from', to: 'up to' }[f.how]} ${f.value}`
+  return say(`filter.${f.how}`, { value: f.value })
 }
 export const putFilter = (order: Order, column: string, some: Filter[]): Order => ({ ...order, filters: [...order.filters.filter((f) => f.column !== column), ...some] })
 
@@ -219,6 +222,6 @@ export async function wholeCell(path: string, rows: Rows, at: number, column: nu
 
 /** What a blob is, from its first bytes. */
 export function blobName(hex: string | null): string | null {
-  const known: [string, string][] = [['89504e47', 'PNG picture'], ['ffd8ff', 'JPEG picture'], ['47494638', 'GIF picture'], ['52494646', 'WebP or sound'], ['25504446', 'PDF'], ['1f8b', 'Packed with gzip'], ['504b0304', 'ZIP archive'], ['53514c69', 'SQLite database']]
+  const known: [string, string][] = [['89504e47', say('blob.png')], ['ffd8ff', say('blob.jpeg')], ['47494638', say('blob.gif')], ['52494646', say('blob.riff')], ['25504446', say('blob.pdf')], ['1f8b', say('blob.gzip')], ['504b0304', say('blob.zip')], ['53514c69', say('blob.sqlite')]]
   return known.find(([start]) => hex?.toLowerCase().startsWith(start))?.[1] ?? null
 }
