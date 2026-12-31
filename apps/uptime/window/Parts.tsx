@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { pi, toPiError } from 'kit'
+import { dates } from 'kit/language'
 import { CopyButton, Icon } from 'kit/parts'
 import { save, tellTo, testMessage, tryOut, usePast, type Now, type Uptime } from './data'
-import { certOf, EVERY, everyOf, kindOf, KINDS, long, nameOf, PARTS, percent, placeOf, placesOf, pointsOf, speed, targetOf, toneOf, topOf, wordOf, type Cert, type Check, type Kind, type Point, type Range, type Tone, type Watched } from './facts'
+import { certOf, EVERY, everyOf, kindOf, KINDS, long, nameOf, PARTS, partsOf, percent, placeOf, placesOf, pointsOf, since, speed, targetOf, toneOf, topOf, wordOf, type Cert, type Check, type Kind, type Point, type Range, type Tone, type Watched } from './facts'
+import { rich, say } from './texts'
 
 /** A heart that beats while it watches. */
 export const Heart = ({ size, live = false }: { size: number; live?: boolean }) => (
@@ -27,27 +29,28 @@ const FIX = 'sudo timedatectl set-ntp true'
 /** Says once for all of them that the clock is wrong, and what to do. */
 export function Clock({ u }: { u: Uptime }) {
   if (!u.now?.clock && !u.apart) return null
-  const how = u.apart ? `${long(Math.abs(u.apart))} ${u.apart < 0 ? 'behind' : 'ahead of'} this ${pi.device.phone ? 'phone' : 'computer'}` : 'behind'
+  const how = u.apart ? say(`clock.${u.apart < 0 ? 'behind' : 'ahead'}${pi.device.phone ? 'Phone' : 'Computer'}`, { long: long(Math.abs(u.apart)) }) : say('clock.behind')
   return (
     <section className="clock" role="status">
       <Icon name="clock" size={20} />
-      <div><b>The clock of your Pi is {how}</b><p>Until it is right, some certificates can’t be checked. To set it from the internet, run this in the Terminal:</p></div>
+      <div><b>{how}</b><p>{say('clock.fix')}</p></div>
       <div className="page-at"><code>{FIX}</code><CopyButton text={FIX} /></div>
     </section>
   )
 }
 
+const second = dates({ hour: '2-digit', minute: '2-digit', second: '2-digit' })
 /** The last answers, one bar each. Those without an answer are red and reach the top. */
 export function Beats({ w, most }: { w: Watched; most: number }) {
   const some = w.beats.slice(-most)
   const top = Math.max(1, ...some.map((b) => b[1]))
   return <span className={`beats${w.paused ? ' off' : ''}`} aria-hidden="true">{Array.from({ length: most }, (_, i) => {
     const b = some[i - most + some.length]
-    return <i key={i} className={!b ? 'none' : b[1] < 0 ? 'fail' : ''} style={{ height: !b ? '22%' : b[1] < 0 ? '100%' : `${Math.round(34 + 46 * Math.sqrt(b[1] / top))}%` }} title={b && `${new Date(b[0]).toLocaleTimeString()}: ${b[1] < 0 ? 'no answer' : speed(b[1])}`} />
+    return <i key={i} className={!b ? 'none' : b[1] < 0 ? 'fail' : ''} style={{ height: !b ? '22%' : b[1] < 0 ? '100%' : `${Math.round(34 + 46 * Math.sqrt(b[1] / top))}%` }} title={b && say('beat', { time: second.format(b[0]), what: b[1] < 0 ? say('noAnswer') : speed(b[1]) })} />
   })}</span>
 }
 
-const RANGES: [Range, string][] = [['last', 'Latest'], ['day', 'Day'], ['week', 'Week'], ['quarter', '3 months']]
+const RANGES = (['last', 'day', 'week', 'quarter'] as const).map((range): [Range, string] => [range, say(`range.${range}`)])
 function Chart({ points, label }: { points: Point[]; label: string }) {
   const [at, setAt] = useState<number | null>(null)
   const top = topOf(points)
@@ -71,12 +74,12 @@ function Chart({ points, label }: { points: Point[]; label: string }) {
     e.preventDefault()
     setAt((n) => Math.max(0, Math.min(points.length - 1, (n ?? points.length) + by)))
   }
-  if (!points.some((p) => p.part !== null)) return <p className="chart-none">There is nothing from this time yet</p>
-  const says = (p: Point) => (p.part === null ? 'nobody asked' : p.ms === null ? 'no answer' : `${speed(p.ms)}${p.part < 1 ? `, up ${percent(p.part)}` : ''}`)
+  if (!points.some((p) => p.part !== null)) return <p className="chart-none">{say('chart.none')}</p>
+  const says = (p: Point) => (p.part === null ? say('chart.nobody') : p.ms === null ? say('noAnswer') : p.part < 1 ? say('chart.partly', { speed: speed(p.ms), percent: percent(p.part) }) : speed(p.ms))
   return (
     <div className="chart">
       <div className="scale" aria-hidden="true"><span>{speed(top)}</span><span>{speed(top / 2)}</span><span>0</span></div>
-      <div className="plot" tabIndex={0} role="img" aria-label={point ? `${point.label}: ${says(point)}` : label} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setAt(null)} onKeyDown={step} onBlur={() => setAt(null)}>
+      <div className="plot" tabIndex={0} role="img" aria-label={point ? say('beat', { time: point.label, what: says(point) }) : label} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setAt(null)} onKeyDown={step} onBlur={() => setAt(null)}>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <path className="grid" d="M0 0h100M0 50h100M0 100h100" />
           {lines.map((d, i) => <path key={i} className="line" d={d} />)}
@@ -89,8 +92,9 @@ function Chart({ points, label }: { points: Point[]; label: string }) {
   )
 }
 
-const when = (at: number) => new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })
+const when = dates({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format
+const date = dates({ day: 'numeric', month: 'short', year: 'numeric' })
+const day = (seconds: number) => date.format(seconds * 1000)
 /** Only for those that have one. */
 function Certificate({ w, cert, now }: { w: Watched; cert: Cert | null; now: number }) {
   const says = certOf(w, cert, now)
@@ -98,13 +102,13 @@ function Certificate({ w, cert, now }: { w: Watched; cert: Cert | null; now: num
   const { tone, text, why, gone } = says
   return (
     <section className="block cert">
-      <header><h3>Certificate</h3><span className="space" /><span className={`chip ${tone}`}><Sign tone={tone} size={15} />{text}</span></header>
-      {why && <p>{why}{w.loose && '. You chose to take any certificate, so it counts as up'}</p>}
+      <header><h3>{say('cert')}</h3><span className="space" /><span className={`chip ${tone}`}><Sign tone={tone} size={15} />{text}</span></header>
+      {why && <p>{w.loose ? say('cert.loose', { why }) : why}</p>}
       {gone !== null && <div className={`life ${tone}`} aria-hidden="true"><i style={{ width: `${gone * 100}%` }} /></div>}
       <dl>
-        <div><dt>Valid</dt><dd>{cert ? `${day(cert.begin)} to ${day(cert.end)}` : `Until ${day(w.cert!)}`}</dd></div>
-        {cert && <div><dt>Issued by</dt><dd>{cert.by || 'Itself, so nobody else vouches for it'}</dd></div>}
-        {cert && cert.names.length > 0 && <div><dt>{cert.count === 1 ? 'For the name' : 'For the names'}</dt><dd>{cert.names.join(', ')}{cert.count > cert.names.length && ` and ${cert.count - cert.names.length} more`}</dd></div>}
+        <div><dt>{say('cert.validity')}</dt><dd>{cert ? say('cert.fromTo', { from: day(cert.begin), to: day(cert.end) }) : say('cert.until', { to: day(w.cert!) })}</dd></div>
+        {cert && <div><dt>{say('cert.by')}</dt><dd>{cert.by || say('cert.itself')}</dd></div>}
+        {cert && cert.names.length > 0 && <div><dt>{say('cert.names', { n: cert.count })}</dt><dd>{cert.count > cert.names.length ? say('cert.andMore', { names: cert.names.join(', '), n: cert.count - cert.names.length }) : cert.names.join(', ')}</dd></div>}
       </dl>
     </section>
   )
@@ -117,23 +121,23 @@ export function Whole({ w, now }: { w: Watched; now: number }) {
   const last = w.beats.at(-1)
   return (
     <>
-      {!w.paused && w.clock && <p className="why warn"><Icon name="clock" size={17} /><span><b>Its certificate can’t be checked until the clock is right</b><small>It does not count as down for this. Uptime asks again every minute</small></span></p>}
-      {!w.paused && !w.clock && w.why && <p className={`why ${toneOf(w)}`}><Icon name="warning" size={17} /><span><b>{w.why}</b><small>{w.state === 'down' ? `Down for ${long(now - w.since)}, since ${when(w.since)}` : 'It counts as down if the next answers are missing too'}</small></span></p>}
+      {!w.paused && w.clock && <p className="why warn"><Icon name="clock" size={17} /><span><b>{say('clock.hides')}</b><small>{say('clock.hidesText')}</small></span></p>}
+      {!w.paused && !w.clock && w.why && <p className={`why ${toneOf(w)}`}><Icon name="warning" size={17} /><span><b>{w.why}</b><small>{w.state === 'down' ? say('downFor', { long: since(now - w.since), when: when(w.since) }) : say('countsSoon')}</small></span></p>}
       <dl className="tiles">
-        <div><dt>Answers in</dt><dd>{last && last[1] >= 0 && !w.clock && w.state === 'up' ? speed(last[1]) : '–'}</dd></div>
-        {([['24 hours', w.day], ['7 days', w.week], ['30 days', w.month]] as const).map(([name, part]) => <div key={name}><dt>Up in {name}</dt><dd>{percent(part)}</dd></div>)}
+        <div><dt>{say('answersIn')}</dt><dd>{last && last[1] >= 0 && !w.clock && w.state === 'up' ? speed(last[1]) : '–'}</dd></div>
+        {([['up.day', w.day], ['up.week', w.week], ['up.month', w.month]] as const).map(([name, part]) => <div key={name}><dt>{say(name)}</dt><dd>{percent(part)}</dd></div>)}
       </dl>
       <section className="block">
-        <header><h3>Time to answer</h3><span className="space" /><div className="pick" role="radiogroup" aria-label="From when">{RANGES.map(([r, name]) => <button key={r} role="radio" aria-checked={r === range} onClick={() => { setRange(r); pi.keep('range', r) }}>{name}</button>)}</div></header>
-        <Chart key={`${w.id}${range}`} points={pointsOf(range, w, past, now)} label={`How long ${w.name} takes to answer`} />
+        <header><h3>{say('time')}</h3><span className="space" /><div className="pick" role="radiogroup" aria-label={say('range.from')}>{RANGES.map(([r, name]) => <button key={r} role="radio" aria-checked={r === range} onClick={() => { setRange(r); pi.keep('range', r) }}>{name}</button>)}</div></header>
+        <Chart key={`${w.id}${range}`} points={pointsOf(range, w, past, now)} label={say('chart.label', { name: w.name })} />
       </section>
       <Certificate w={w} cert={past?.cert ?? null} now={now} />
       <section className="block">
-        <header><h3>Outages</h3>{past && past.quarter !== null && <><span className="space" /><small>Up {percent(past.quarter)} in 90 days</small></>}</header>
-        {!past ? <p className="wait"><i className="spinner" /></p> : past.falls.length ? <ul className="falls">{past.falls.toReversed().map(([from, to, why]) => <li key={from}><Sign tone={to ? 'plain' : 'bad'} size={20} /><span><b>{why}</b><small>{when(from)}</small></span><em>{to ? long(to - from) : 'still down'}</em></li>)}</ul>
-          : <p className="fine"><Sign tone="good" size={20} />{w.beats.length ? 'It was never down since you added it' : 'Nothing is known yet'}</p>}
+        <header><h3>{say('outages')}</h3>{past && past.quarter !== null && <><span className="space" /><small>{say('up.quarter', { percent: percent(past.quarter) })}</small></>}</header>
+        {!past ? <p className="wait"><i className="spinner" /></p> : past.falls.length ? <ul className="falls">{past.falls.toReversed().map(([from, to, why]) => <li key={from}><Sign tone={to ? 'plain' : 'bad'} size={20} /><span><b>{why}</b><small>{when(from)}</small></span><em>{to ? long(to - from) : say('outages.still')}</em></li>)}</ul>
+          : <p className="fine"><Sign tone="good" size={20} />{say(w.beats.length ? 'outages.never' : 'outages.unknown')}</p>}
       </section>
-      <p className="facts"><span>Asked every {everyOf(w.every)}</span>{w.word && <span>Has to contain “{w.word}”</span>}{w.status > 0 && <span>Has to answer with {w.status}</span>}{w.loose && <span>Takes any certificate</span>}{w.kind === 'mail' && <span>{PARTS.filter(([p]) => w.mail.includes(p)).map(([, name], i) => (i ? name.toLowerCase() : name)).join(', ')}</span>}{w.tell !== null && <span><Extra name="bell" size={14} />{w.tell ? `Messages go to ${placeOf(w.tell)}` : 'Sends no messages'}</span>}</p>
+      <p className="facts"><span>{say('facts.every', { every: everyOf(w.every) })}</span>{w.word && <span>{say('facts.word', { word: w.word })}</span>}{w.status > 0 && <span>{say('facts.status', { status: w.status })}</span>}{w.loose && <span>{say('facts.any')}</span>}{w.kind === 'mail' && <span>{partsOf(w.mail)}</span>}{w.tell !== null && <span><Extra name="bell" size={14} />{w.tell ? say('facts.tells', { place: placeOf(w.tell) }) : say('facts.silent')}</span>}</p>
     </>
   )
 }
@@ -142,7 +146,6 @@ export const Chip = ({ w }: { w: Watched }) => <span className={`chip ${toneOf(w
 // ---- forms, the same on a computer and a phone
 
 const EXAMPLES: Record<Kind, string> = { web: 'https://example.org', port: 'nas.local:445', ping: '192.168.1.1', mail: 'mail.example.org' }
-const ASKS: Record<Kind, string> = { web: 'Does the page come?', port: 'Does it take a connection?', ping: 'Is the device there?', mail: 'Does it take and show mail?' }
 const EMPTY: Check = { id: 0, name: '', kind: 'web', target: '', every: 60, tries: 2, status: 0, word: '', loose: false, mail: ['receive', 'send', 'read'], paused: false, tell: null }
 type Place = 'all' | 'none' | 'else' | `at ${string}`
 export function CheckForm({ old, now, done, close }: { old: Watched | null; now: Now; done: (id: number) => void; close: () => void }) {
@@ -165,39 +168,39 @@ export function CheckForm({ old, now, done, close }: { old: Watched | null; now:
     setBusy(what); setSeen(null)
     try { await job() } catch (e) { setSeen({ good: false, text: toPiError(e).message }) } finally { setBusy(null) }
   }
-  const attempt = () => run('try', async () => { const s = await tryOut(ready); if (!s.clock && s.why?.includes('certificate')) setMore(true); setSeen(s.why ? { good: false, text: s.why, fix: s.clock } : { good: true, text: `It answered after ${speed(s.ms)}` }) })
+  const attempt = () => run('try', async () => { const s = await tryOut(ready); if (!s.clock && s.paper) setMore(true); setSeen(s.why ? { good: false, text: s.why, fix: s.clock } : { good: true, text: say('form.answered', { speed: speed(s.ms) }) }) })
   const keep = (e: Event) => { e.preventDefault(); void run('save', async () => { const { id } = await save(ready); pi.buzz(); done(id) }) }
   return (
     <form className="form" onSubmit={keep}>
-      <h2>{old ? `Change ${old.name}` : 'What do you want to watch?'}</h2>
-      <label className="line"><span>Address</span><input autoFocus={!pi.device.phone || !old} value={c.target} placeholder={EXAMPLES[c.kind]} inputMode="url" spellcheck={false} autocomplete="off" autocapitalize="off" onInput={(e) => { const t = e.currentTarget.value; set({ target: t, ...(!chosen && { kind: kindOf(t || 'a.b') }) }) }} /></label>
-      <div className="kinds" role="radiogroup" aria-label="How to ask">{KINDS.map(([k, name]) => <button type="button" key={k} role="radio" aria-checked={shown && k === c.kind} onClick={() => { setChosen(true); set({ kind: k }) }}>{k === 'mail' ? <Extra name="mail" /> : <Icon name={k === 'web' ? 'globe' : k === 'port' ? 'link' : 'send'} size={16} />}<b>{name}</b><small>{ASKS[k]}</small></button>)}</div>
-      {shown && c.kind === 'mail' && <div className="kinds parts" role="group" aria-label="What the mail server does">{PARTS.map(([p, name, about]) => { const on = c.mail.includes(p); return <button type="button" key={p} role="checkbox" aria-checked={on} onClick={() => { pi.buzz(); set({ mail: PARTS.map(([x]) => x).filter((x) => (x === p ? !on : c.mail.includes(x))) }) }}><i className="tick">{on && <Icon name="check" size={12} />}</i><b>{name}</b><small>{about}</small></button> })}</div>}
-      <label className="line"><span>Name</span><input value={c.name} maxLength={60} placeholder={nameOf(target) || 'My website'} autocomplete="off" onInput={(e) => set({ name: e.currentTarget.value })} /></label>
-      <label className="line"><span>Ask every</span><select value={c.every} onChange={(e) => set({ every: Number(e.currentTarget.value) })}>{(EVERY.some(([s]) => s === c.every) ? EVERY : [...EVERY, [c.every, everyOf(c.every)] as const]).map(([s, name]) => <option key={s} value={s}>{name}</option>)}</select></label>
-      <label className="line"><span>Messages</span><select value={place} onChange={(e) => { setSeen(null); setPlace(e.currentTarget.value as Place) }}>
-        <option value="all">{now.tell ? `As for all: ${placeOf(now.tell)}` : 'As for all: none set up yet'}</option>
-        {placesOf([...now.all, ...(old ? [old] : [])]).map(([to, name]) => <option key={to} value={`at ${to}`}>{placeOf(to)}{name === old?.name ? '' : `, as for ${name}`}</option>)}
-        <option value="else">Another address…</option><option value="none">None</option>
+      <h2>{old ? say('form.change', { name: old.name }) : say('form.new')}</h2>
+      <label className="line"><span>{say('form.address')}</span><input autoFocus={!pi.device.phone || !old} value={c.target} placeholder={EXAMPLES[c.kind]} inputMode="url" spellcheck={false} autocomplete="off" autocapitalize="off" onInput={(e) => { const t = e.currentTarget.value; set({ target: t, ...(!chosen && { kind: kindOf(t || 'a.b') }) }) }} /></label>
+      <div className="kinds" role="radiogroup" aria-label={say('form.how')}>{KINDS.map(([k, name, asks]) => <button type="button" key={k} role="radio" aria-checked={shown && k === c.kind} onClick={() => { setChosen(true); set({ kind: k }) }}>{k === 'mail' ? <Extra name="mail" /> : <Icon name={k === 'web' ? 'globe' : k === 'port' ? 'link' : 'send'} size={16} />}<b>{name}</b><small>{asks}</small></button>)}</div>
+      {shown && c.kind === 'mail' && <div className="kinds parts" role="group" aria-label={say('form.mail')}>{PARTS.map(([p, name, about]) => { const on = c.mail.includes(p); return <button type="button" key={p} role="checkbox" aria-checked={on} onClick={() => { pi.buzz(); set({ mail: PARTS.map(([x]) => x).filter((x) => (x === p ? !on : c.mail.includes(x))) }) }}><i className="tick">{on && <Icon name="check" size={12} />}</i><b>{name}</b><small>{about}</small></button> })}</div>}
+      <label className="line"><span>{say('form.name')}</span><input value={c.name} maxLength={60} placeholder={nameOf(target) || say('form.nameHint')} autocomplete="off" onInput={(e) => set({ name: e.currentTarget.value })} /></label>
+      <label className="line"><span>{say('form.every')}</span><select value={c.every} onChange={(e) => set({ every: Number(e.currentTarget.value) })}>{(EVERY.some(([s]) => s === c.every) ? EVERY : [...EVERY, [c.every, everyOf(c.every)] as const]).map(([s, name]) => <option key={s} value={s}>{name}</option>)}</select></label>
+      <label className="line"><span>{say('form.messages')}</span><select value={place} onChange={(e) => { setSeen(null); setPlace(e.currentTarget.value as Place) }}>
+        <option value="all">{now.tell ? say('place.all', { place: placeOf(now.tell) }) : say('place.allNone')}</option>
+        {placesOf([...now.all, ...(old ? [old] : [])]).map(([to, name]) => <option key={to} value={`at ${to}`}>{name === old?.name ? placeOf(to) : say('place.asFor', { place: placeOf(to), name })}</option>)}
+        <option value="else">{say('place.else')}</option><option value="none">{say('place.none')}</option>
       </select></label>
-      {place === 'else' && <div className="more"><label className="line"><span>Send to</span><input value={own} placeholder="https://ntfy.sh/a-name-nobody-guesses" inputMode="url" spellcheck={false} autocomplete="off" autocapitalize="off" onInput={(e) => { setSeen(null); setOwn(e.currentTarget.value) }} /></label><Ways /></div>}
-      {tell && <button type="button" className="quiet test" disabled={!!busy} onClick={() => run('test', async () => { await testMessage(tell); setSeen({ good: true, text: 'It is on its way. Did it arrive?' }) })}>{busy === 'test' ? <i className="spinner" /> : <Icon name="send" size={14} />}Send a test message</button>}
-      <button type="button" className="unfold" aria-expanded={more} onClick={() => setMore(!more)}><i><Icon name="chevron" size={13} /></i>More</button>
+      {place === 'else' && <div className="more"><label className="line"><span>{say('sendTo')}</span><input value={own} placeholder={say('sendTo.example')} inputMode="url" spellcheck={false} autocomplete="off" autocapitalize="off" onInput={(e) => { setSeen(null); setOwn(e.currentTarget.value) }} /></label><Ways /></div>}
+      {tell && <button type="button" className="quiet test" disabled={!!busy} onClick={() => run('test', async () => { await testMessage(tell); setSeen({ good: true, text: say('test.sent') }) })}>{busy === 'test' ? <i className="spinner" /> : <Icon name="send" size={14} />}{say('test.message')}</button>}
+      <button type="button" className="unfold" aria-expanded={more} onClick={() => setMore(!more)}><i><Icon name="chevron" size={13} /></i>{say('more')}</button>
       {more && <div className="more">
-        <label className="line"><span>Counts as down after</span><select value={c.tries} onChange={(e) => set({ tries: Number(e.currentTarget.value) })}>{[1, 2, 3, 5, 10].map((n) => <option key={n} value={n}>{n === 1 ? '1 missing answer' : `${n} missing answers`}</option>)}</select></label>
+        <label className="line"><span>{say('form.tries')}</span><select value={c.tries} onChange={(e) => set({ tries: Number(e.currentTarget.value) })}>{[1, 2, 3, 5, 10].map((n) => <option key={n} value={n}>{say('form.missing', { n })}</option>)}</select></label>
         {c.kind === 'web' && <>
-          <label className="line"><span>Page has to contain</span><input value={c.word} maxLength={200} placeholder="Anything" autocomplete="off" onInput={(e) => set({ word: e.currentTarget.value })} /></label>
-          <label className="line"><span>Right status</span><input value={c.status || ''} inputMode="numeric" maxLength={3} placeholder="200 to 299" autocomplete="off" onInput={(e) => set({ status: Number(e.currentTarget.value.replace(/\D/g, '')) })} /></label>
+          <label className="line"><span>{say('form.word')}</span><input value={c.word} maxLength={200} placeholder={say('form.wordHint')} autocomplete="off" onInput={(e) => set({ word: e.currentTarget.value })} /></label>
+          <label className="line"><span>{say('form.status')}</span><input value={c.status || ''} inputMode="numeric" maxLength={3} placeholder={say('form.statusHint')} autocomplete="off" onInput={(e) => set({ status: Number(e.currentTarget.value.replace(/\D/g, '')) })} /></label>
         </>}
-        {(c.kind === 'web' || c.kind === 'mail') && <div className="line"><span>Take any certificate<small>For a device at home that made its own</small></span><Switch on={c.loose} label="Take any certificate" onChange={(loose) => set({ loose })} /></div>}
+        {(c.kind === 'web' || c.kind === 'mail') && <div className="line"><span>{say('form.any')}<small>{say('form.anyText')}</small></span><Switch on={c.loose} label={say('form.any')} onChange={(loose) => set({ loose })} /></div>}
       </div>}
-      {seen && <p className={`seen ${seen.good ? 'good' : 'bad'}`} role="status"><Sign tone={seen.good ? 'good' : 'bad'} size={20} /><span>{seen.text}{seen.fix && <>. To set it right, run <code>{FIX}</code> in the Terminal</>}</span></p>}
-      <footer><button type="button" className="second" disabled={!complete || !!busy} onClick={attempt}>{busy === 'try' ? <i className="spinner" /> : <Icon name="play" size={15} />}Try it</button><span className="space" /><button type="button" className="second" onClick={close}>Cancel</button><button className="main" disabled={!complete || (place === 'else' && !tell) || !!busy}>{busy === 'save' && <i className="spinner" />}{old ? 'Save' : 'Watch it'}</button></footer>
+      {seen && <p className={`seen ${seen.good ? 'good' : 'bad'}`} role="status"><Sign tone={seen.good ? 'good' : 'bad'} size={20} /><span>{seen.fix ? rich('clock.run', { why: seen.text, command: <code>{FIX}</code> }) : seen.text}</span></p>}
+      <footer><button type="button" className="second" disabled={!complete || !!busy} onClick={attempt}>{busy === 'try' ? <i className="spinner" /> : <Icon name="play" size={15} />}{say('form.try')}</button><span className="space" /><button type="button" className="second" onClick={close}>{say('cancel')}</button><button className="main" disabled={!complete || (place === 'else' && !tell) || !!busy}>{busy === 'save' && <i className="spinner" />}{say(old ? 'save' : 'form.watch')}</button></footer>
     </form>
   )
 }
 
-const Ways = () => <ul className="ways"><li><b>ntfy</b>Get its free app, follow a name that nobody guesses, and put it after https://ntfy.sh/</li><li><b>Discord, Slack</b>Paste the address of a webhook of your channel</li><li><b>Others</b>Get the message as plain text with a POST</li></ul>
+const Ways = () => <ul className="ways">{(['ntfy', 'chat', 'others'] as const).map((way) => <li key={way}>{rich(`ways.${way}`)}</li>)}</ul>
 
 /** Where messages go, and the page for others. */
 export function Reach({ u, now, close }: { u: Uptime; now: Now; close: () => void }) {
@@ -214,20 +217,20 @@ export function Reach({ u, now, close }: { u: Uptime; now: Now; close: () => voi
   const others = now.all.filter((w) => w.tell !== null).length
   return (
     <div className="form">
-      <h2>Messages</h2>
-      <p>Get a message when a service goes down, when it is back, and 14 days before a certificate ends. {others ? `This is for all but the ${others === 1 ? 'one service that has a choice of its own' : `${others} services that have a choice of their own`}.` : 'This is for all services. Each one can also have an address of its own, where you change it.'}</p>
-      <form onSubmit={(e) => { e.preventDefault(); void run('save', () => tellTo(to), to.trim() ? 'Messages go there from now on' : others ? 'Only services with an address of their own send messages now' : 'You get no messages now') }}>
-        <label className="line"><span>Send to</span><input autoFocus={!pi.device.phone} value={to} placeholder="https://ntfy.sh/a-name-nobody-guesses" inputMode="url" spellcheck={false} autocomplete="off" autocapitalize="off" onInput={(e) => { setSeen(null); setTo(e.currentTarget.value) }} /></label>
+      <h2>{say('form.messages')}</h2>
+      <p>{say('reach.what')} {others ? say('reach.butSome', { n: others }) : say('reach.forAll')}</p>
+      <form onSubmit={(e) => { e.preventDefault(); void run('save', () => tellTo(to), say(to.trim() ? 'reach.there' : others ? 'reach.onlyOwn' : 'reach.none')) }}>
+        <label className="line"><span>{say('sendTo')}</span><input autoFocus={!pi.device.phone} value={to} placeholder={say('sendTo.example')} inputMode="url" spellcheck={false} autocomplete="off" autocapitalize="off" onInput={(e) => { setSeen(null); setTo(e.currentTarget.value) }} /></label>
         <Ways />
         {seen && <p className={`seen ${seen.good ? 'good' : 'bad'}`} role="status"><Sign tone={seen.good ? 'good' : 'bad'} size={20} />{seen.text}</p>}
-        <footer><button type="button" className="second" disabled={!to.trim() || !!busy} onClick={() => run('test', () => testMessage(to.trim()), 'It is on its way. Did it arrive?')}>{busy === 'test' ? <i className="spinner" /> : <Icon name="send" size={15} />}Send a test</button><span className="space" /><button className="main" disabled={!changed || !!busy}>{busy === 'save' && <i className="spinner" />}Save</button></footer>
+        <footer><button type="button" className="second" disabled={!to.trim() || !!busy} onClick={() => run('test', () => testMessage(to.trim()), say('test.sent'))}>{busy === 'test' ? <i className="spinner" /> : <Icon name="send" size={15} />}{say('test.short')}</button><span className="space" /><button className="main" disabled={!changed || !!busy}>{busy === 'save' && <i className="spinner" />}{say('save')}</button></footer>
       </form>
-      <h2>Status page</h2>
-      <div className="line"><span>Show a page to others<small>Everybody in your network can see the names, and which ones are up. No addresses</small></span><Switch on={now.page} label="Show a page to others" onChange={(on) => void u.showPage(on)} /></div>
-      {now.page && page && <div className="page-at"><Icon name="globe" size={15} /><code>{page}</code><CopyButton text={page} /><button className="quiet" onClick={() => void pi.service.address()}>Web address…</button></div>}
-      <h2>After a restart</h2>
-      <p>It watches again by itself if “Start with the device” is on for Uptime in the Service Manager.</p>
-      <footer><span className="space" /><button className="second" onClick={close}>Close</button></footer>
+      <h2>{say('page')}</h2>
+      <div className="line"><span>{say('page.show')}<small>{say('page.text')}</small></span><Switch on={now.page} label={say('page.show')} onChange={(on) => void u.showPage(on)} /></div>
+      {now.page && page && <div className="page-at"><Icon name="globe" size={15} /><code>{page}</code><CopyButton text={page} /><button className="quiet" onClick={() => void pi.service.address()}>{say('page.web')}</button></div>}
+      <h2>{say('restart')}</h2>
+      <p>{say('restart.text')}</p>
+      <footer><span className="space" /><button className="second" onClick={close}>{say('close')}</button></footer>
     </div>
   )
 }
