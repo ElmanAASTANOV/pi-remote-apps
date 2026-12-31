@@ -117,7 +117,7 @@ impl World {
         // somebody may have built there in the meantime
         while at[1] < HIGH as f32 && (0..2).any(|h| solid(self.get(at[0].floor() as i32, at[1].floor() as i32 + h, at[2].floor() as i32))) { at[1] = at[1].floor() + 1.0 }
         let who: Vec<_> = self.players.iter().map(|p| json!([p.id, p.kept.name, p.kept.worn])).collect();
-        line.text(&json!({ "hello": { "id": id, "ticket": ticket, "world": self.about.name, "seed": self.about.seed, "at": at, "turn": kept.turn, "book": things::for_page(), "bag": kept.bag, "worn": kept.worn, "clock": self.about.clock, "day": DAY, "players": who } }).to_string());
+        line.text(&json!({ "hello": { "version": crate::server::VERSION, "id": id, "ticket": ticket, "world": self.about.name, "seed": self.about.seed, "at": at, "turn": kept.turn, "book": things::for_page(), "bag": kept.bag, "worn": kept.worn, "clock": self.about.clock, "day": DAY, "players": who } }).to_string());
         self.tell(json!({ "came": [id, kept.name, kept.worn] }));
         let mut new = Player { id, turn: kept.turn, kept, ticket, file, line, at, does: 0, held: 0, moved: true, dirty: true, peak: at[1], air: 100.0, told: [255; 3] };
         // at once, so that the name is there after a power cut too

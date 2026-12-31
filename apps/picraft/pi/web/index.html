@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Picraft</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="{{icon.svg}}"><link rel="stylesheet" href="{{base.css}}"></head>
-<body data-worker="{{worker.js}}" data-blocks="{{blocks.js}}" data-land="{{land.wasm}}">
+<body data-version="{{version}}" data-worker="{{worker.js}}" data-blocks="{{blocks.js}}" data-land="{{land.wasm}}">
 <canvas id="c"></canvas><div id="tags"></div>
 <main id="home">
   <h1 aria-label="Picraft"></h1>
@@ -30,7 +30,20 @@
   </div>
 </div>
 <p id="info" hidden></p>
-<div id="pause" hidden><div><h2 id="paused">Paused</h2><p id="keys"><b>W A S D</b> walk, <b>Space</b> jump or swim up, <b>Shift</b> run<br><b>Hold left</b> dig, <b>right</b> build, <b>1 to 8</b> or wheel choose<br><b>B</b> bag and clothes, <b>T</b> talk, <b>F</b> full screen, <b>Esc</b> this page</p><button id="on">Play on</button><button id="out">Leave the world</button></div></div>
+<div id="pause" hidden role="dialog" aria-labelledby="paused"><div>
+  <header><h2 id="paused">Paused</h2><p id="spot"></p></header>
+  <nav><button id="on">Play on</button><button id="wide">Full screen</button><button id="quit">Leave the world</button></nav>
+  <dl id="keys">
+    <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk</dd>
+    <dt><kbd>Space</kbd></dt><dd>Jump, swim up</dd>
+    <dt><kbd>Shift</kbd></dt><dd>Run</dd>
+    <dt><kbd>Left click</kbd></dt><dd>Hold to dig</dd>
+    <dt><kbd>Right click</kbd></dt><dd>Build</dd>
+    <dt><kbd>1</kbd><i>to</i><kbd>8</kbd></dt><dd>Choose from the belt</dd>
+    <dt><kbd>B</kbd></dt><dd>Bag and making</dd>
+    <dt><kbd>T</kbd></dt><dd>Talk</dd>
+  </dl>
+</div></div>
 <div id="load" hidden><p>Making the land…</p><progress max="1" value="0"></progress></div>
 <script src="{{blocks.js}}"></script><script src="{{things.js}}"></script><script src="{{world.js}}"></script><script src="{{models.js}}"></script><script src="{{draw.js}}"></script><script src="{{game.js}}"></script>
 </body></html>

@@ -35,7 +35,10 @@ fn main() {
     table.push_str("];\n");
     let mut page = fs::read_to_string("web/index.html").unwrap();
     for (name, url) in &names { page = page.replace(name, url) }
+    let version = format!("{:x}", hash(page.as_bytes()));
+    page = page.replace("{{version}}", &version);
     fs::write(out.join("page.gz"), gzip(page.as_bytes())).unwrap();
     writeln!(table, "pub static PAGE: &[u8] = include_bytes!({:?});\npub static PAGE_TAG: &str = \"\\\"{:x}\\\"\";", out.join("page.gz").display().to_string(), hash(page.as_bytes())).unwrap();
+    writeln!(table, "/// Changes with the page, so that an old one knows it is old.\npub static VERSION: &str = {version:?};").unwrap();
     fs::write(out.join("assets.rs"), table).unwrap();
 }

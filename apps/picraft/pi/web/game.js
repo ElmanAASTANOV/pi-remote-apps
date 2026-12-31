@@ -43,6 +43,8 @@ $('#new').onsubmit = async e => { e.preventDefault(); const r = await fetch('/ap
 showWorlds(); setInterval(() => { if (!document.hidden) showWorlds() }, 5000)
 
 // ---- the line to the Pi
+/** The Pi has a newer page than this one, so it loaded anew and goes back in by itself. */
+const renewed = sessionStorage.renewed; delete sessionStorage.renewed
 function join(name) { if (!name || !place) return; say(''); keep('name', name); $('#name').value = ''; if (set.fill) document.documentElement.requestFullscreen?.().catch(() => {}); wanted = { world: place, name }; connect() }
 function connect() {
   const s = socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/play`); s.binaryType = 'arraybuffer'
@@ -53,7 +55,7 @@ function connect() {
 function heard(m) {
   if (m.no) { const why = m.no; return leave(why) }
   if (m.hello) {
-    const h = m.hello; again = 0; wanted.ticket = h.ticket; me = { id: h.id, at: h.at, speed: [0, 0, 0], yaw: h.turn[0] / 128 * Math.PI, pitch: h.turn[1] / 128 * 1.55, ground: false }; clock = h.clock; day = h.day; world = h.world; names = new Map(h.players); dress = new Map(h.players.map(p => [p[0], p[2]])); worn = h.worn; RECIPES = h.book.recipes; NEEDS = h.book.hard; showWorn(); shelf = `belt.${wanted.world}.${wanted.name.toLowerCase()}`; { let old = []; try { old = JSON.parse(keep(shelf)) } catch {} belt = Array.from({ length: 8 }, (_, i) => +old[0]?.[i] || 0); away = new Set(old[1] || []) } others.clear(); beasts.clear(); tags.replaceChildren()
+    const h = m.hello; if (h.version !== document.body.dataset.version && !renewed) { sessionStorage.renewed = JSON.stringify({ ...wanted, ticket: h.ticket }); wanted = null; return location.reload() } again = 0; $('#spot').textContent = h.world; wanted.ticket = h.ticket; me = { id: h.id, at: h.at, speed: [0, 0, 0], yaw: h.turn[0] / 128 * Math.PI, pitch: h.turn[1] / 128 * 1.55, ground: false }; clock = h.clock; day = h.day; world = h.world; names = new Map(h.players); dress = new Map(h.players.map(p => [p[0], p[2]])); worn = h.worn; RECIPES = h.book.recipes; NEEDS = h.book.hard; showWorn(); shelf = `belt.${wanted.world}.${wanted.name.toLowerCase()}`; { let old = []; try { old = JSON.parse(keep(shelf)) } catch {} belt = Array.from({ length: 8 }, (_, i) => +old[0]?.[i] || 0); away = new Set(old[1] || []) } others.clear(); beasts.clear(); tags.replaceChildren()
     home.hidden = true; $('#play').hidden = false; $('#load').hidden = false; $('#load p').textContent = 'Making the land…'; $('#load progress').value = 0; showBag(h.bag); startLand(h.seed, () => { playing = false; begin() })
   }
   if (m.came) { names.set(m.came[0], m.came[1]); dress.set(m.came[0], m.came[2]); line(`${m.came[1]} came`) }
@@ -152,7 +154,7 @@ function drawBag() {
   const out = make('button', can ? 'ready' : ''); out.id = 'out'; out.dataset.k = 'out'; out.setAttribute('aria-disabled', !can); if (now) { out.append(pictureOf(now[0])); if (now[1] > 1) out.append(make('b', '', now[1])) } about(out, now ? called(now) : on.length ? 'Nothing comes of this' : '', now ? can ? `Takes ${needs(now)}` : missing(now, laid) : '')
   out.onclick = () => { if (!now || !enough(now, laid)) return; idea = now[0]; for (const [k, n] of Object.entries(now[2])) use(+k, n); wish({ make: RECIPES.indexOf(now) }) }
   $('#mat').style.backgroundImage ||= `url(${carpet()})`
-  $('#mat').replaceChildren(...mat.map((m, i) => { const e = m ? pouch(m.id, m.n, 'c' + i, nameOf(m.id), 'Click takes all back, right-click one', () => unlay(i, 'all'), () => unlay(i, 'half'), () => unlay(i, 'one'), 'mat', i) : none(); e.style.gridArea = `${(i >> 1) + 1}/${(i & 1) + 1}`; return takes(e, 'mat', i) }), make('i', can ? 'ready' : ''), out)
+  $('#mat').replaceChildren(...mat.map((m, i) => { const e = m ? pouch(m.id, m.n, 'c' + i, nameOf(m.id), '', () => unlay(i, 'all'), () => unlay(i, 'half'), () => unlay(i, 'one'), 'mat', i) : none(); e.style.gridArea = `${(i >> 1) + 1}/${(i & 1) + 1}`; return takes(e, 'mat', i) }), make('i', can ? 'ready' : ''), out)
   $('#from').textContent = fits.length ? 'You can make of this' : near[2] ? 'Ideas at the furnace' : near[1] ? 'Ideas at the workbench' : 'Ideas'
   $('#makes').replaceChildren(...(fits.length ? fits : ideas(RECIPES)).map(w => { const ok = enough(w), e = make('button', 'idea' + (ok ? ' ready' : '') + (w === now ? ' held' : ''), pictureOf(w[0])); e.dataset.k = 'm' + w[0]; about(e, called(w), ok ? `Takes ${needs(w)}` : missing(w, own)); e.onclick = () => { if (!fits.length) { mat = [0, 0, 0, 0]; const list = Object.entries(w[2]).filter(([k]) => bag[k]); if (list.length === 1) for (let i = 0; i < Math.min(list[0][1], bag[list[0][0]]); i++) { const m = mat[i % 4]; if (m) m.n++; else mat[i % 4] = { id: +list[0][0], n: 1 } } else list.forEach(([k, n], i) => { mat[i] = { id: +k, n: Math.min(n, bag[k]) } }) } idea = w[0]; drawBag() }; return e }))
   if (at) document.querySelector(`[data-k="${at}"]:not(:disabled)`)?.focus({ focusVisible: false })
@@ -164,7 +166,7 @@ function beastAhead() { const e = eyes(), d = gaze(); let best = 0, near = aim ?
 const lock = () => { const p = canvas.requestPointerLock(); p?.catch?.(() => {}) }, free = () => document.pointerLockElement !== canvas
 function begin() { looked = 0; $('#pause').hidden = true }
 document.addEventListener('pointerlockchange', () => { if (free()) { keys.clear(); left = false; if (playing && $('#write').hidden && $('#bag').hidden) $('#pause').hidden = false } else { $('#pause').hidden = $('#bag').hidden = true; document.body.classList.remove('bagged'); inform() } })
-canvas.addEventListener('click', () => { if (playing && free()) lock() }); $('#on').onclick = lock; $('#out').onclick = () => leave()
+canvas.addEventListener('click', () => { if (playing && free()) lock() }); $('#on').onclick = lock; $('#quit').onclick = () => leave(); $('#wide').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}) }; document.addEventListener('fullscreenchange', () => { $('#wide').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen' })
 addEventListener('mousemove', e => { if (free() || !me) return; me.yaw = (me.yaw - e.movementX * .0023 * set.mouse) % (Math.PI * 2); me.pitch = clamp(me.pitch - e.movementY * .0023 * set.mouse, -1.54, 1.54) })
 addEventListener('mousedown', e => { if (free()) return; if (e.button === 0) { left = true; const b = beastAhead(); if (b) { swing = .1; wish({ touch: b }) } } if (e.button === 2) build() }); addEventListener('mouseup', e => { if (e.button === 0) left = false }); addEventListener('contextmenu', e => { if (playing) e.preventDefault() })
 addEventListener('wheel', e => { if (!free()) { chosen = (chosen + (e.deltaY > 0 ? 1 : 7)) % 8; drawBelt() } }, { passive: true })
@@ -236,3 +238,4 @@ function frame(now) {
 // In the background nothing gets drawn, but the Pi still hears that you are there. After 5 minutes you leave
 let gone = 0; setInterval(() => { if (!world || !document.hidden) { gone = 0; return } gone ||= Date.now(); if (Date.now() - gone > 300000) return leave('You were gone for 5 minutes, so you left the world. Your things are safe'); told = ''; const at = me.at.map(v => Math.round(v * 16)); pack(10, v => { v.setUint8(0, 1); at.forEach((p, i) => v.setInt16(1 + i * 2, p)); v.setUint8(9, 0) }) }, 20000)
 requestAnimationFrame(frame)
+if (renewed) { wanted = JSON.parse(renewed); place = wanted.world; connect() }
