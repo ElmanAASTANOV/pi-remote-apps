@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Picraft</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="{{icon.svg}}"><link rel="stylesheet" href="{{base.css}}"></head>
+<body data-worker="{{worker.js}}" data-blocks="{{blocks.js}}" data-land="{{land.wasm}}">
+<canvas id="c"></canvas><div id="tags"></div>
+<main id="home">
+  <h1>Picraft</h1>
+  <form id="me"><label>Your name<input id="name" maxlength="20" autocomplete="nickname" required></label><label>Your code<input id="code" type="password" minlength="4" maxlength="40" autocomplete="current-password" required></label><p>The code keeps your place and your things. Choose one the first time.</p></form>
+  <section aria-labelledby="which"><h2 id="which">Worlds</h2><ul id="worlds"></ul></section>
+  <form id="new"><label>New world<input id="title" maxlength="40" placeholder="Name of the world" required></label><label>Number of the land<input id="seed" maxlength="40" placeholder="By chance"></label><button>Make it</button></form>
+  <p id="say" role="status"></p>
+</main>
+<div id="play" hidden>
+  <i id="aim"></i><svg id="dig" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="19" pathLength="100" transform="rotate(-90 24 24)"/></svg>
+  <div id="belt" role="listbox" aria-label="Belt"></div><div id="talk" role="log"></div><input id="write" maxlength="200" aria-label="Say something" hidden>
+  <p id="where"></p>
+</div>
+<div id="pause" hidden><div><h2 id="paused">Paused</h2><p id="keys"><b>W A S D</b> walk, <b>Space</b> jump or swim up, <b>Shift</b> run<br><b>Hold left</b> dig, <b>right</b> build, <b>1 to 8</b> or wheel choose<br><b>T</b> talk, <b>F</b> full screen, <b>Esc</b> this page</p><button id="on">Play on</button><button id="out">Leave the world</button></div></div>
+<div id="load" hidden><p>Making the land…</p><progress max="1" value="0"></progress></div>
+<script src="{{blocks.js}}"></script><script src="{{world.js}}"></script><script src="{{models.js}}"></script><script src="{{draw.js}}"></script><script src="{{game.js}}"></script>
+</body></html>
