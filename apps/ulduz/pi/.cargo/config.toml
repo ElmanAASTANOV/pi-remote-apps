@@ -1,0 +1,15 @@
+# Rust links here, and zig only compiles SQLite and WebP. cargo-zigbuild would let zig link too, and the memory manager that
+# zig 0.17 adds then keeps 5 KB of every thread that ends. Ulduz has one for each visitor. See tools/cc-zig.sh
+[target.arm-unknown-linux-musleabihf]
+linker = "rust-lld"
+rustflags = ["-Clinker-flavor=ld.lld"]
+
+[target.aarch64-unknown-linux-musl]
+linker = "rust-lld"
+rustflags = ["-Clinker-flavor=ld.lld"]
+
+[env]
+CC_arm_unknown_linux_musleabihf = { value = "tools/cc-zig.sh", relative = true }
+AR_arm_unknown_linux_musleabihf = { value = "tools/ar-zig.sh", relative = true }
+CC_aarch64_unknown_linux_musl = { value = "tools/cc-zig.sh", relative = true }
+AR_aarch64_unknown_linux_musl = { value = "tools/ar-zig.sh", relative = true }

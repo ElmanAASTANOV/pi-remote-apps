@@ -463,6 +463,20 @@ fn makes_small_pictures_of_a_cover() {
     assert!(head.contains("image/webp") && small.starts_with(b"RIFF") && small.len() < 5000, "{head}");
 }
 
+/// Each visitor gets a thread. zig links in a memory manager that keeps 5 KB of every thread that ends, see .cargo/config.toml.
+#[test]
+fn forgets_its_visitors() {
+    let k = Ulduz::start("visitors");
+    let now = || fs::read_to_string(format!("/proc/{}/status", k.child.id())).unwrap().lines().find_map(|l| l.strip_prefix("VmRSS:")?.trim().strip_suffix(" kB")?.parse::<u32>().ok()).unwrap();
+    let visit = |n: u32| for _ in 0..n { assert!(k.get("/api/movies", "").0.starts_with("HTTP/1.1 200 ")) };
+    visit(200);
+    let before = now();
+    visit(3000);
+    let after = now();
+    println!("  {before} kB after 200 visitors, {after} kB after 3200");
+    assert!(after < before + 1500, "it keeps something of each visitor");
+}
+
 #[test]
 fn needs_little_memory() {
     let k = Ulduz::start("memory");
