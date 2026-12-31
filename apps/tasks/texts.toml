@@ -4,7 +4,7 @@ version = "0.2.0"
 [de]
 about = "Eine Tafel für alles, was zu tun ist, in einer Textdatei"
 points = [
-  "Zieh Karten von „Zu tun“ nach „Erledigt“, am Computer und am Handy",
+  "Zieh Karten von „Zu tun“ nach „Erledigt“, am Computer und am Telefon",
   "Gib eine Aufgabe jemandem, der das Gerät mitbenutzt",
   "Alles steht in einer Textdatei, die du auch ohne die App lesen kannst",
 ]

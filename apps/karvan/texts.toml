@@ -5,7 +5,7 @@ version = "0.2.0"
 about = "Schickt Anfragen von deinem Pi und zeigt die Antwort"
 points = [
   "Wähl eine laufende App oder tipp eine Adresse. Die Anfrage startet auf dem Pi",
-  "Bewahr deine Anfragen in Sammlungen auf, am Computer und am Handy",
+  "Bewahr deine Anfragen in Sammlungen auf, am Computer und am Telefon",
   "Zeigt die Antwort in Farbe und wo die Zeit geblieben ist",
 ]
 changes = [
@@ -16,7 +16,7 @@ changes = [
 about = "Pi-nizdən sorğu göndərir və cavabı göstərir"
 points = [
   "İşləyən proqramı seçin və ya ünvan yazın. Sorğu Pi-dən başlayır",
-  "Sorğularınızı kolleksiyalarda saxlayın, kompüterdə və telefonda",
+  "Sorğularınızı toplularda saxlayın, kompüterdə və telefonda",
   "Cavabı rəngli göstərir, vaxtın hara getdiyini də",
 ]
 changes = [

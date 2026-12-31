@@ -14,11 +14,11 @@ export const de: Same<typeof en> = {
   // Passwords
   password: 'Passwort',
   'password.new': 'Neues Passwort',
-  'password.least': 'Mindestens 8 Buchstaben oder Ziffern',
+  'password.least': 'Mindestens 8 Zeichen',
   'password.hide': 'Passwort verbergen',
   'password.show': 'Passwort zeigen',
   'password.make': 'Eins für mich erstellen',
-  'password.short': 'Nimm mindestens 8 Buchstaben oder Ziffern.',
+  'password.short': 'Nimm mindestens 8 Zeichen.',
   'password.long': 'Dieses Passwort ist zu lang.',
   'password.text': 'Zum Hinzufügen, Ändern und Löschen von Filmen. Vergessen? Wähl ein neues',
   'password.again': 'Alle müssen es neu eingeben, bevor sie Filme hinzufügen können.',

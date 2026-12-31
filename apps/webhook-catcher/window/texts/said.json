@@ -1,7 +1,7 @@
 {
   "Can't make an address: {e}": {"de": "Es lässt sich keine Adresse erstellen: {e}", "az": "Ünvan yaratmaq olmur: {e}"},
   "Can't keep the address: {e}": {"de": "Die Adresse lässt sich nicht sichern: {e}", "az": "Ünvanı saxlamaq olmur: {e}"},
-  "Somebody else added this app, so only they see what it catches": {"de": "Jemand anders hat diese App hinzugefügt, also sieht nur diese Person, was sie fängt", "az": "Bu proqramı başqa biri əlavə edib, ona görə tutduqlarını yalnız o görür"},
+  "Somebody else added this app, so only they see what it catches": {"de": "Jemand anders hat diese App hinzugefügt, also sieht nur diese Person, was sie auffängt", "az": "Bu proqramı başqa biri əlavə edib, ona görə tutduqlarını yalnız o görür"},
   "The question can't be read: {e}": {"de": "Die Frage lässt sich nicht lesen: {e}", "az": "Sorğunu oxumaq olmur: {e}"},
   "This request is gone. Newer ones took its place": {"de": "Diese Anfrage ist weg. Neuere haben ihren Platz eingenommen", "az": "Bu sorğu artıq yoxdur. Yerini yeniləri tutub"},
   "{status} is no answer to choose": {"de": "{status} ist keine Antwort zur Auswahl", "az": "{status} seçilə bilən cavab deyil"},
