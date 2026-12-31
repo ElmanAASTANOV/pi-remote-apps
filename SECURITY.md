@@ -30,6 +30,7 @@ We can take an app out of the Store at once. Those who have it then see a warnin
 - **The address holds a secret** that nobody can guess. Whoever sends to another one gets the answer 404, and nothing of it is kept.
 - **Everybody who knows the address can send to it.** Make a new one when you are done with a service you no longer trust.
 - **What it caught** is only in memory and is gone when it stops. Only the one who got the app and root can read it.
+- **It sends a request on** only when you press Send, and only to the address you typed. All headers go along, also those with keys. The window says so before you send. With https it trusts the certificates that the device trusts.
 - **It stops by itself** after 8 hours.
 - **Without https,** others in the network can read what comes in. Give it a web address through Flue for that.
 

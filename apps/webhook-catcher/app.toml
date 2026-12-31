@@ -4,10 +4,10 @@ about = "Shows what other services send to you, as it arrives"
 color = "#a92d62"
 points = [
   "Gives you an address, and shows each request that comes there",
-  "Sends a caught request to your own app, as often as you like",
+  "Sends a caught request again, to your own app or any other server",
   "Runs only while it catches, and stops by itself after 8 hours",
 ]
-version = "0.1.1"
+version = "0.2.0"
 type = "service"
 pi-remote = "0.21.0"
 needs = ["stoker"]

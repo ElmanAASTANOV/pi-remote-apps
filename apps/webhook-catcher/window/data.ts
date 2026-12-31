@@ -20,6 +20,9 @@ export const eventOf = (headers: [string, string][]) => headers.find(([n]) => /^
 /** Headers that can hold a key. */
 export const isSecret = (name: string) => /authorization|cookie|token|secret|signature|api-?key|password/i.test(name)
 
+/** Where requests went before, the last one first. Up to 0.1.1 it was only a port. */
+export const sentTo = (): string[] => pi.kept<string[]>('sentTo') ?? (pi.kept<number>('port') ? [`http://localhost:${pi.kept<number>('port')}/`] : [])
+
 const WORDS: Record<number, string> = { 200: 'OK', 201: 'Created', 202: 'Accepted', 204: 'No content', 400: 'Bad request', 401: 'Not signed in', 403: 'Forbidden', 404: 'Not found', 410: 'Gone', 429: 'Too many', 500: 'Server error', 503: 'Not available' }
 export const ANSWERS = Object.keys(WORDS).map(Number)
 export const wordOf = (status: number) => WORDS[status] ?? (status < 300 ? 'Fine' : status < 400 ? 'Moved' : 'Error')
