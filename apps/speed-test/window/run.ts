@@ -1,4 +1,4 @@
-/** Runs a test, one part after the other. Nothing here starts by itself: only a click on Start does. */
+/** Runs a test step by step, one after the other. Nothing here starts by itself: only a click on Start does. */
 import { useSyncExternalStore } from 'preact/compat'
 import { pi, toPiError } from 'kit'
 import { middle, rounded, type DiskResult, type Home, type Internet, type Kind, type Test } from './facts'
@@ -11,19 +11,25 @@ export interface About { disks: Disk[]; link: Link | null; server: string; most:
 
 /** internet, home, or the place of a disk. */
 export type Part = string
-export type Step = { part: Part; is: 'about' | 'delay' | 'down' | 'up' | 'home' | 'disk' }
+type Measure = 'down' | 'up' | 'home' | 'write' | 'read' | 'smallWrite' | 'smallRead'
+export type Step = { part: Part; is: 'about' | 'delay' | Measure }
+export const keyOf = (part: Part, is: Step['is']) => `${part} ${is}`
 interface State {
   about: About | null
   trouble: string | null
   /** What to leave out. New disks are in, until somebody says no. */
   off: Part[]
   step: Step | null
+  /** Where the needle stands: in Mbit/s, MB/s, or small files in a second. */
+  speed: number | null
+  /** What the needle showed at the end of each step that is done. */
+  reached: Record<string, number>
   /** What came of the test that runs, or of the last one. */
   now: Partial<Test> & { internet?: Partial<Internet> & Internet }
   problems: Record<Part, string>
   stopping: boolean
 }
-let state: State = { about: null, trouble: null, off: pi.kept<Part[]>('off') ?? [], step: null, now: {}, problems: {}, stopping: false }
+let state: State = { about: null, trouble: null, off: pi.kept<Part[]>('off') ?? [], step: null, speed: null, reached: {}, now: {}, problems: {}, stopping: false }
 const watchers = new Set<() => void>()
 const put = (more: Partial<State>) => { state = { ...state, ...more }; watchers.forEach((run) => run()) }
 export const getRun = () => state
@@ -45,7 +51,28 @@ export async function look() {
 class Stopped extends Error {}
 /** The Pi itself does not answer any more. */
 class Gone extends Error {}
-export const stop = () => put({ stopping: true })
+let cut: (() => void) | null = null
+export const stop = () => { put({ stopping: true }); cut?.() }
+
+/** How long the needle rests on a result before the next step, in ms. */
+export const pace = { rest: 700 }
+/** The Pi says at least twice a second that it is still there. Pi Remote tries again by itself after 4 seconds without a connection. */
+const SILENCE = 3500
+interface Line<T> { id?: number; step?: Measure; speed?: number; done?: T }
+/** Asks for something that takes a while, and hears how it goes. It never starts twice: only a click may start a test. */
+const listen = <T,>(name: string, data: Record<string, unknown>, hear: (step: Measure, speed: number | null) => void) => new Promise<T>((done, fail) => {
+  let id: number | null = null
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const end = (run: () => void) => { clearTimeout(timer); cut = null; leave(); run() }
+  const broke = () => end(() => fail(new Error(say('brokeOff'))))
+  const leave = pi.follow<Line<T>>(name, { ...data, live: true }, (line) => {
+    if (line.id !== undefined) { if (id !== null) return broke(); id = line.id }
+    clearTimeout(timer)
+    timer = setTimeout(broke, SILENCE)
+    if (line.done) { const is = line.done; end(() => done(is)) } else if (line.step) hear(line.step, line.speed ?? null)
+  }, (e) => end(() => fail(e)))
+  cut = () => end(() => fail(new Stopped()))
+})
 
 function save(): Test | null {
   const { internet, home, disks } = state.now
@@ -56,8 +83,11 @@ function save(): Test | null {
 }
 export async function start(): Promise<Test | null> {
   if (state.step) return null
-  put({ step: { part: '', is: 'about' }, now: {}, problems: {}, stopping: false })
-  const step = (part: Part, is: Step['is']) => { if (state.stopping) throw new Stopped(); put({ step: { part, is } }) }
+  put({ step: { part: '', is: 'about' }, speed: null, reached: {}, now: {}, problems: {}, stopping: false })
+  const step = (part: Part, is: Step['is']) => { if (state.stopping) throw new Stopped(); put({ step: { part, is }, speed: null }) }
+  const reach = (part: Part, is: Measure, speed: number) => put({ reached: { ...state.reached, [keyOf(part, is)]: speed } })
+  /** The step is done. Its result stays for a moment, so that people can read it. */
+  const rest = async (part: Part, is: Measure, speed: number) => { put({ speed }); reach(part, is, speed); await new Promise((done) => setTimeout(done, pace.rest)) }
   /** One part that fails does not keep the others from their turn. */
   const attempt = async (part: Part, run: () => Promise<void>) => {
     if (state.off.includes(part)) return
@@ -76,31 +106,44 @@ export async function start(): Promise<Test | null> {
     await attempt('internet', async () => {
       step('internet', 'delay')
       const { ms } = await pi.ask<{ ms: number }>('delay')
-      step('internet', 'down')
-      const down = await pi.ask<{ bits: number }>('down')
-      step('internet', 'up')
-      const up = await pi.ask<{ bits: number }>('up')
-      put({ now: { ...state.now, internet: { download: rounded(down.bits / 1e6), upload: rounded(up.bits / 1e6), delay: rounded(ms) } } })
+      const speeds: number[] = []
+      for (const way of ['down', 'up'] as const) {
+        step('internet', way)
+        const { bits } = await listen<{ bits: number }>(way, {}, (_, speed) => { if (speed !== null) put({ speed: speed / 1e6 }) })
+        speeds.push(rounded(bits / 1e6))
+        await rest('internet', way, speeds.at(-1)!)
+      }
+      put({ now: { ...state.now, internet: { download: speeds[0]!, upload: speeds[1]!, delay: rounded(ms) } } })
     })
     await attempt('home', async () => {
       const speeds: number[] = [], works: number[] = [], delays: number[] = []
       let way: string | null = null
+      step('home', 'home')
       for (let n = 0; n < 3; n++) {
-        step('home', 'home')
+        if (state.stopping) throw new Stopped()
         const [got, took] = await timed<{ written: number; bits: number | null; delay: number | null; busy: number | null; link: Link | null }>('home')
         // Some systems don't say what arrived. Then the clock here has to do, without the time that each answer needs.
         speeds.push((got.bits ?? (got.written * 8000) / Math.max(took - empty, 5)) / 1e6)
+        put({ speed: middle(speeds) })
         if (got.busy !== null) works.push(got.busy)
         if (got.delay !== null) delays.push(got.delay)
         way = got.link?.kind ?? way
       }
       const home: Home = { speed: rounded(middle(speeds)), delay: delays.length ? rounded(Math.min(...delays)) : null, way, busy: middle(works) >= 0.9 }
+      await rest('home', 'home', home.speed)
       put({ now: { ...state.now, home } })
     })
     for (const { at, kind, name } of about.disks.filter(canTest)) await attempt(at, async () => {
-      step(at, 'disk')
-      const got = await pi.ask<Omit<DiskResult, 'at' | 'kind' | 'name'>>('disk', { at })
-      put({ now: { ...state.now, disks: [...(state.now.disks ?? []), { at, kind, name, write: rounded(got.write / 1e6), read: rounded(got.read / 1e6), smallWrite: Math.round(got.smallWrite), smallRead: Math.round(got.smallRead) }] } })
+      step(at, 'write')
+      const got = await listen<Omit<DiskResult, 'at' | 'kind' | 'name'>>('disk', { at }, (is, speed) => {
+        const before = state.step!
+        if (before.is !== is) { if (state.speed !== null) reach(at, before.is as Measure, state.speed); put({ step: { part: at, is }, speed: null }) }
+        if (speed !== null) put({ speed: is === 'write' || is === 'read' ? speed / 1e6 : speed })
+      })
+      const disk = { at, kind, name, write: rounded(got.write / 1e6), read: rounded(got.read / 1e6), smallWrite: Math.round(got.smallWrite), smallRead: Math.round(got.smallRead) }
+      for (const is of ['write', 'read', 'smallWrite'] as const) reach(at, is, disk[is])
+      await rest(at, 'smallRead', disk.smallRead)
+      put({ now: { ...state.now, disks: [...(state.now.disks ?? []), disk] } })
     })
     // The word may come while the last part still runs.
     if (state.stopping) throw new Stopped()
@@ -110,5 +153,5 @@ export async function start(): Promise<Test | null> {
     put({ trouble: toPiError(e).message })
     // What it measured until then is still true.
     return e instanceof Gone ? save() : null
-  } finally { put({ step: null, stopping: false }) }
+  } finally { put({ step: null, speed: null, stopping: false }) }
 }

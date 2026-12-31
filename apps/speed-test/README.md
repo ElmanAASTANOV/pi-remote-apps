@@ -1,6 +1,6 @@
 # Speed Test
 
-Shows how fast the connections and disks of your Pi are, and which one is slow. Click "Start", and about half a minute later you know if it is the Wi-Fi, the internet or the memory card.
+Shows how fast the connections and disks of your Pi are, and which one is slow. Click "Start". It tests one thing after the other, with a gauge that moves while it measures, and about half a minute later you know if it is the Wi-Fi, the internet or the memory card.
 
 It never starts by itself, and nothing runs while the window is closed.
 
@@ -12,7 +12,7 @@ It never starts by itself, and nothing runs while the window is closed.
 | Home network | The Pi sends 2 MB to your computer or phone, three times | About 6 MB, which count as mobile data if you are not at home |
 | Memory card and disks | Writes a file, reads it, and does the same with small pieces | Writes at most 42 MB, needs 100 MB of room |
 
-Leave out what you don't want to test. Click it before you start.
+Leave out what you don't want to test. Click it before you start. If you hide the window or the connection breaks, the step that runs ends, and it does not start again by itself.
 
 The file of the disk test has no name, so it is gone when the test ends, even if the Pi loses its power.
 
@@ -40,9 +40,9 @@ A memory card is good for a Pi if it writes at least 10 MB in a second, and 500 
 
 ## Earlier tests
 
-The lanes don't rise evenly: each mark to the right is several times as fast as the one before, or slow ones would all look the same.
+The gauges don't rise evenly: each mark is several times as fast as the one before, or slow ones would all look the same.
 
-Earlier tests are in `Speed Tests.json` in your home folder on the Pi. Give each one a note, such as "Next to the router", and compare. The small line in a lane is the test before. If you delete the app, the file stays.
+Earlier tests are in `Speed Tests.json` in your home folder on the Pi. Give each one a note, such as "Next to the router", and compare. The small line on a gauge is the test before. If you delete the app, the file stays.
 
 ## What it needs
 

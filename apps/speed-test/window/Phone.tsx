@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { pi } from 'kit'
 import { Icon } from 'kit/parts'
-import { Choices, device, diskOf, FEW, headlineOf, Lanes, mbits, mbs, moreOf, Note, Privacy, StartButton, Trouble, useSpeed, whenOf } from './Parts'
+import { Choices, hintOf, device, diskOf, FEW, headlineOf, Results, mbits, mbs, moreOf, Note, Privacy, StartButton, Trouble, useSpeed, whenOf } from './Parts'
 import { say } from './texts'
 
 export function Phone() {
@@ -14,9 +14,9 @@ export function Phone() {
       <header className="bar"><div className="bar-title"><h1>Speed Test</h1><small>{device}</small></div></header>
       <div className="scroll">
         <h1 className="headline" aria-live="polite">{headlineOf(s)}</h1>
-        {s.shown ? <><p className="when">{whenOf(s.shown)}</p><Note key={s.shown.at} test={s.shown} /></> : <p className="when">{say(s.running ? 'running' : 'first.text')}</p>}
+        {s.shown ? <><p className="when">{whenOf(s.shown)}</p><Note key={s.shown.at} test={s.shown} /></> : <p className="when">{hintOf(s)}</p>}
         <Trouble s={s} />
-        <Lanes s={s} />
+        <Results s={s} />
         <Choices s={s} />
         <Privacy s={s} />
         {!s.ready ? !s.trouble && <p className="none">{say('reading')}</p> : !s.tests.length ? <p className="none">{say('none')}</p> : (
