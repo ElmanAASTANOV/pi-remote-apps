@@ -1,4 +1,4 @@
-/** Runs the program of an app on this computer, for ./try. `sample.mjs` of the app may make files for it, or send it something. */
+/** Runs the program of an app on this computer, for ./try. `sample.mjs` of the app may make files for it, say what is in its environment, or send it something. */
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -20,7 +20,7 @@ export class Program {
     this.file = path.join(this.from, 'pi/target/debug', id)
     const sample = path.join(this.from, 'sample.mjs')
     this.sample = fs.existsSync(sample) ? import(sample) : Promise.resolve({})
-    this.ready = this.sample.then((s) => s.files?.(this.home))
+    this.ready = this.sample.then(async (s) => { await s.files?.(this.home); Object.assign(this.env, s.env) })
     this.env = { PATH: process.env.PATH, DATA: this.data, PORT: String(this.app.service?.port ?? ''), OWNER: String(process.getuid?.() ?? '') }
     process.on('exit', () => this.child?.kill())
     for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(0))
@@ -51,6 +51,10 @@ export class Program {
     for await (const part of request) text += part
     const wish = text ? JSON.parse(text) : {}
     const send = (value) => { response.writeHead(200, { 'Content-Type': 'application/json' }); response.end(JSON.stringify(value)) }
+    if (what.startsWith('text?')) {
+      const file = path.join(this.home, path.basename(new URLSearchParams(what.slice(5)).get('name') ?? ''))
+      return send(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null)
+    }
     if (what === 'files') return send(fs.readdirSync(this.home).filter((f) => !/-(wal|shm|journal)$/.test(f)).sort().map((f) => `${HOME}/${f}`))
     if (what === 'ask') {
       const child = this.start(wish)

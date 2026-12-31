@@ -5,12 +5,20 @@ interface App { id: string; name: string; type: string; may: string[]; window: {
 const app: App = await (await fetch('/app.json')).json()
 const query = new URLSearchParams(location.search)
 const phone = query.has('phone')
+/** Null follows the computer. */
+const look = query.has('dark') ? 'dark' : query.has('light') ? 'light' : null
+if (look) document.documentElement.style.colorScheme = look
 const HOME = '/home/pi'
 const SAMPLE = `# Tasks\n\n## To do\n\n- [ ] Put a fan on the Pi @lena\n  It gets hot when it is busy.\n- [ ] Back up the photos\n\n## In progress\n\n- [ ] Move the website @pi\n\n## Done\n\n- [x] Turn on the firewall @pi\n`
 const program = app.type === 'tool' || app.type === 'service'
 /** Files of the sample that lie on this computer, for the program. */
 const real: string[] = program ? await (await fetch('/program/files')).json() : []
 const files = new Map<string, { text: string; version: number }>(query.has('empty') || program ? [] : [[`${HOME}/Tasks.md`, { text: SAMPLE, version: 1 }]])
+// What the app keeps by itself begins as in the sample. From then on it lives in this page alone.
+if (program && !query.has('empty')) for (const m of app.may.filter((m) => m.startsWith('change:~/'))) {
+  const text: string | null = await (await fetch(`/program/text?name=${encodeURIComponent(m.slice(9))}`)).json()
+  if (text !== null) files.set(HOME + m.slice(8), { text, version: 1 })
+}
 let versions = 1
 const kept: Record<string, unknown> = JSON.parse(localStorage.getItem(`kept-${app.id}`) ?? '{}')
 const granted = new Set<string>()
@@ -197,7 +205,7 @@ document.title = `Try ${app.name}`
 $('title').textContent = app.name
 Object.assign(frame.style, { width: `${w}px`, height: `${h}px` })
 document.body.classList.toggle('phone', phone)
-frame.name = JSON.stringify({ kit: 1, device: { name: 'zero', model: 'Raspberry Pi Zero W Rev 1.1', chip: 'armv6l', memory: 448e6, user: 'pi', home: HOME, phone }, vars: { ...(phone && { '--top': '0px' }), ...(query.has('dark') && { 'color-scheme': 'dark' }) }, kept, ...(query.has('file') && { opened: open(query.get('file')!) }) })
+frame.name = JSON.stringify({ kit: 1, device: { name: 'zero', model: 'Raspberry Pi Zero W Rev 1.1', chip: 'armv6l', memory: 448e6, user: 'pi', home: HOME, phone }, vars: { ...(phone && { '--top': '0px' }), ...(look && { 'color-scheme': look }) }, kept, ...(query.has('file') && { opened: open(query.get('file')!) }) })
 frame.src = '/window/index.html'
 $('title').after(frame)
 show()
