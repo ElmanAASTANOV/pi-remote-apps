@@ -85,6 +85,7 @@ The category says what your app is for, not how it runs:
 | `services` | Services | run services on the Pi, reach them or watch them, such as Stoker, Flue and Uptime |
 | `productivity` | Productivity | help people to get things done, such as Tasks |
 | `developer` | Developer tools | help to build and test software, such as Database Viewer, Karvan and Webhook Catcher |
+| `games` | Games | are for fun, such as Picraft. A Pi Remote that does not know this category yet shows them under all apps |
 
 If you change only the category, the version stays as it is.
 

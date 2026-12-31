@@ -17,7 +17,7 @@ export const isOlder = (a, b) => { const [x, y] = [numbers(a), numbers(b)]; cons
 const SYSTEM = ['stoker', 'flue']
 const TYPES = ['window', 'tool', 'service', 'system']
 /** What an app is for. Pi Remote has their names, see src/shop.ts there. One that it does not know shows only under all apps. */
-const CATEGORIES = ['services', 'productivity', 'developer']
+const CATEGORIES = ['services', 'productivity', 'developer', 'games']
 /** Those with a window, and those with a program of their own for each kind of Pi. */
 export const hasWindow = (app) => app.type !== 'system'
 export const hasProgram = (app) => app.type !== 'window'

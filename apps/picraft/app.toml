@@ -1,0 +1,23 @@
+id = "picraft"
+name = "Picraft"
+about = "A block world to build and explore together"
+category = "games"
+color = "#7a3f34"
+points = [
+  "Everybody at home plays in a browser on their computer, without an account",
+  "Dig, build, make tools, farm, fish and sail in wild land that never looks the same",
+  "Monsters come at night. Light, walls and a bed help",
+  "Your worlds stay on your Pi. Ten players need about 3 MB of memory",
+]
+version = "0.1.0"
+type = "service"
+pi-remote = "0.21.0"
+needs = ["stoker"]
+may = []
+
+[service]
+port = 8098
+memory_limit_mb = 64
+
+[window]
+size = [860, 560]

@@ -1,0 +1,21 @@
+version = "0.1.0"
+
+[de]
+about = "Eine Welt aus Blöcken, gemeinsam bauen und entdecken"
+points = [
+  "Alle zu Hause spielen im Browser an ihrem Computer, ohne Konto",
+  "Graben, bauen, Werkzeug machen, säen, fischen und segeln in wildem Land",
+  "Nachts kommen Monster. Licht, Wände und ein Bett helfen",
+  "Deine Welten bleiben auf deinem Pi. Zehn Spieler brauchen etwa 3 MB Speicher",
+]
+changes = ["Die erste Version: gemeinsame Welten zum Graben, Bauen und Herstellen, mit Tieren, Monstern, Booten und Feldern"]
+
+[az]
+about = "Birlikdə qurmaq və kəşf etmək üçün bloklardan dünya"
+points = [
+  "Evdə hamı öz kompüterində, brauzerdə, hesabsız oynayır",
+  "Vəhşi torpaqda qazın, qurun, alət düzəldin, əkin, balıq tutun, üzün",
+  "Gecə canavarlar gəlir. İşıq, divar və çarpayı kömək edir",
+  "Dünyalarınız Pi-də qalır. On oyunçu təxminən 3 MB yaddaş istəyir",
+]
+changes = ["İlk versiya: qazmaq, qurmaq və düzəltmək üçün ortaq dünyalar, heyvanlar, canavarlar, qayıqlar və tarlalar"]

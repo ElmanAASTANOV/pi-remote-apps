@@ -20,6 +20,7 @@ jobs:
       uptime: ${{ steps.parts.outputs.uptime }}
       karvan: ${{ steps.parts.outputs.karvan }}
       ulduz: ${{ steps.parts.outputs.ulduz }}
+      picraft: ${{ steps.parts.outputs.picraft }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,7 +37,7 @@ jobs:
         name: Which programs changed
         run: |
           files=$(git diff --name-only --no-renames HEAD^1 HEAD)
-          for id in stoker flue database-viewer webhook-catcher uptime karvan ulduz; do
+          for id in stoker flue database-viewer webhook-catcher uptime karvan ulduz picraft; do
             if printf '%s\n' "$files" | grep -qE "^(apps/$id/pi/|scripts/(build|test)-pi$|\.github/)"; then echo "$id=true"; else echo "$id=false"; fi
           done | tee -a "$GITHUB_OUTPUT"
   audit:
@@ -115,3 +116,10 @@ jobs:
     with:
       id: ulduz
       wanted: ${{ needs.apps.outputs.ulduz == 'true' }}
+  picraft:
+    name: Picraft
+    needs: [apps, audit]
+    uses: ./.github/workflows/program.yml
+    with:
+      id: picraft
+      wanted: ${{ needs.apps.outputs.picraft == 'true' }}

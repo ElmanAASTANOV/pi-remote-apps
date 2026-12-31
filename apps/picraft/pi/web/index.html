@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Picraft</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="{{icon.svg}}"><link rel="stylesheet" href="{{base.css}}"></head>
+<body data-version="{{version}}" data-worker="{{worker.js}}" data-blocks="{{blocks.js}}" data-land="{{land.wasm}}">
+<canvas id="c"></canvas><div id="tags"></div>
+<main id="home">
+  <h1 aria-label="Picraft"></h1>
+  <nav aria-label="Start"><button data-page="worlds">Worlds</button><button data-page="new">New world</button><button data-page="settings">Settings</button></nav>
+  <section id="page">
+    <div data-is="worlds"><h2>Worlds</h2><ul id="worlds"></ul></div>
+    <form id="new" data-is="new" hidden><h2>New world</h2><label>Name of the world<input id="title" maxlength="40" required></label><p>Each world is new, wild land that nobody has seen yet.</p><button>Make it and go in</button></form>
+    <div data-is="who" hidden><h2 id="whose">Who plays?</h2><ul id="people"></ul><form id="me"><label>Somebody new<input id="name" maxlength="20" autocomplete="nickname" placeholder="Name" required></label><button>Go in</button></form></div>
+    <form id="settings" data-is="settings" hidden><h2>Settings</h2><label>How far you see<select id="far"><option value="5">Near, for slow computers</option><option value="8">Middle</option><option value="11">Far</option></select></label><label>Speed of the mouse<input id="mouse" type="range" min="0.3" max="2.5" step="0.1"></label><label class="row"><input id="fill" type="checkbox"> Full screen when I join</label></form>
+    <p id="say" role="status"></p>
+  </section>
+</main>
+<div id="play" hidden>
+  <i id="aim"></i><svg id="dig" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="19" pathLength="100" transform="rotate(-90 24 24)"/></svg>
+  <div id="body"><div><canvas id="wt" role="img"></canvas><canvas id="hp" role="img"></canvas></div><div><canvas id="ap" role="img" hidden></canvas><canvas id="fp" role="img"></canvas></div></div>
+  <div id="belt" role="listbox" aria-label="Belt"></div><div id="talk" role="log"></div><input id="write" maxlength="200" aria-label="Say something" hidden>
+  <p id="where"></p>
+</div>
+<div id="bag" hidden role="dialog" aria-label="Your bag">
+  <div id="body2"><div id="worn"></div></div>
+  <div id="sack">
+    <header><h2 id="head">Your bag</h2><button id="shut" aria-label="Close">Close <kbd>B</kbd></button></header>
+    <div id="work"><div id="mat"></div><div><h3 id="from">Ideas</h3><div id="makes"></div></div></div>
+    <div id="box" hidden></div>
+    <h3 id="mine">Your bag</h3><div id="things"></div>
+    <h3>On your belt</h3><div id="belt2"></div>
+  </div>
+</div>
+<p id="info" hidden></p>
+<div id="pause" hidden role="dialog" aria-labelledby="paused"><div>
+  <header><h2 id="paused">Paused</h2><p id="spot"></p></header>
+  <nav><button id="on">Play on</button><button id="wide">Full screen</button><button id="quit">Leave the world</button></nav>
+  <dl id="keys">
+    <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk</dd>
+    <dt><kbd>Space</kbd></dt><dd>Jump, swim up</dd>
+    <dt><kbd>Shift</kbd></dt><dd>Run</dd>
+    <dt><kbd>Left click</kbd></dt><dd>Hold to dig, click to strike</dd>
+    <dt><kbd>Right click</kbd></dt><dd>Build, open, use, shear</dd>
+    <dt><kbd>1</kbd><i>to</i><kbd>8</kbd></dt><dd>Choose from the belt</dd>
+    <dt><kbd>B</kbd></dt><dd>Bag and making</dd>
+    <dt><kbd>T</kbd></dt><dd>Talk</dd>
+  </dl>
+</div></div>
+<div id="load" hidden><p>Making the land…</p><progress max="1" value="0"></progress></div>
+<script src="{{blocks.js}}"></script><script src="{{things.js}}"></script><script src="{{world.js}}"></script><script src="{{models.js}}"></script><script src="{{draw.js}}"></script><script src="{{game.js}}"></script>
+</body></html>

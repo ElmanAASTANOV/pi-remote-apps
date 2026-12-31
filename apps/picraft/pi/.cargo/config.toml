@@ -1,0 +1,9 @@
+# Rust links here. cargo-zigbuild would let zig link, and the memory manager that zig 0.17 adds keeps some KB of every thread
+# that ends. This program has one for each visitor, and no parts in C.
+[target.arm-unknown-linux-musleabihf]
+linker = "rust-lld"
+rustflags = ["-Clinker-flavor=ld.lld"]
+
+[target.aarch64-unknown-linux-musl]
+linker = "rust-lld"
+rustflags = ["-Clinker-flavor=ld.lld"]
