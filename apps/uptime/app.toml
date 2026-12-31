@@ -4,12 +4,12 @@ about = "Watches your services, and tells you when one stops"
 category = "services"
 color = "#17805a"
 points = [
-  "Watches websites, ports and devices, at home and on the internet",
-  "Sends you a message through ntfy, Discord or Slack when one goes down or comes back",
+  "Watches websites, mail servers, ports and devices, at home and on the internet",
+  "Sends you a message through ntfy, Discord or Slack, for all or to an address for each one",
   "Shows how fast each one answers, and every time it was down",
   "Has a status page for others, if you turn it on",
 ]
-version = "0.1.0"
+version = "0.2.0"
 type = "service"
 pi-remote = "0.21.0"
 needs = ["stoker"]

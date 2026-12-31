@@ -2,7 +2,7 @@
 
 use crate::checks::{Check, History, News, Seen, State};
 use crate::probe;
-use crate::tell::{self, Message};
+use crate::tell::{self, Message, Post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -33,7 +33,7 @@ pub const STACK: usize = 512 * 1024;
 #[serde(default)]
 struct Wishes {
     next: u32,
-    /// Where messages go. Empty for nowhere.
+    /// Where messages go, if a service has no address of its own. Empty for nowhere.
     tell: String,
     /// Shows a page with the state of all of them to everybody in the network.
     page: bool,
@@ -69,7 +69,7 @@ pub struct Watch {
     work: Condvar,
     data: PathBuf,
     begun: Instant,
-    messages: Mutex<Sender<Message>>,
+    messages: Mutex<Sender<Post>>,
 }
 
 pub fn now_ms() -> u64 {
@@ -221,7 +221,7 @@ impl Watch {
         let lost = self.is_cut_off(now.had_way, has_way);
         now.running -= 1;
         now.turn += 1;
-        let (turn, to) = (now.turn, now.wishes.tell.clone());
+        let (turn, to) = (now.turn, check.tell.as_ref().unwrap_or(&now.wishes.tell).clone());
         let mut news = None;
         let mut warn = None;
         if let Some(one) = now.all.get_mut(&check.id) {
@@ -253,7 +253,7 @@ impl Watch {
     }
     fn tell(&self, to: &str, text: String, good: bool) {
         if !to.is_empty() {
-            let _ = self.messages.lock().unwrap().send(Message { to: to.into(), text, good });
+            let _ = self.messages.lock().unwrap().send(Post::Message(Message { to: to.into(), text, good }));
         }
     }
 
@@ -277,6 +277,8 @@ impl Watch {
         let mut wishes = now.wishes.clone();
         let done = how(&mut wishes)?;
         put(&self.data.join("checks.json"), &wishes).map_err(|e| ("other", e))?;
+        let places = wishes.checks.iter().filter_map(|c| c.tell.clone()).chain([wishes.tell.clone()]).collect();
+        let _ = self.messages.lock().unwrap().send(Post::Places(places));
         now.wishes = wishes;
         now.turn += 1;
         self.news.notify_all();

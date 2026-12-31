@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { pi } from 'kit'
 import { Icon } from 'kit/parts'
 import { useClock, useUptime, type Uptime } from './data'
-import { headline, inOrder, long, percent, toneOf, type Watched } from './facts'
+import { headline, inOrder, isHeard, long, percent, toneOf, type Watched } from './facts'
 import { Beats, CheckForm, Chip, Dialog, Extra, Heart, Reach, Sign, Whole } from './Parts'
 
 export function Desk() {
@@ -55,7 +55,7 @@ function Live({ u }: { u: Uptime }) {
         <span className="top-sign"><Heart size={46} live={!!all.length && tone === 'good'} /></span>
         <div><h1>{all.length ? text : 'Ready to watch'}</h1><small>{now.offline ? 'Others are asked again once it is back' : last ? `Asked ${time - last < 10_000 ? 'just now' : `${long(time - last)} ago`}` : 'Add the first one'}</small></div>
         <span className="space" />
-        <button className="glass" onClick={() => setForm('reach')}><Extra name="bell" />{now.tell ? 'Messages on' : 'Get messages'}</button>
+        <button className="glass" onClick={() => setForm('reach')}><Extra name="bell" />{isHeard(now.all, now.tell) ? 'Messages on' : 'Get messages'}</button>
         <button className="glass white" onClick={() => setForm('new')}><Icon name="plus" size={16} />Add</button>
         <button className="glass" aria-label="More" disabled={!!u.busy} onClick={more}>{u.busy ? <i className="spinner" /> : <Icon name="dots" size={16} />}</button>
       </header>
@@ -72,7 +72,7 @@ function Live({ u }: { u: Uptime }) {
           </article>
         </div>
       )}
-      {form && <Dialog close={() => setForm(null)}>{form === 'reach' ? <Reach u={u} now={now} close={() => setForm(null)} /> : <CheckForm old={form === 'new' ? null : form} close={() => setForm(null)} done={(id) => { setChosen(id); setForm(null) }} />}</Dialog>}
+      {form && <Dialog close={() => setForm(null)}>{form === 'reach' ? <Reach u={u} now={now} close={() => setForm(null)} /> : <CheckForm now={now} old={form === 'new' ? null : form} close={() => setForm(null)} done={(id) => { setChosen(id); setForm(null) }} />}</Dialog>}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 //! What is watched, and what was seen of it. Never more than a little for each.
 
+use crate::tls::Cert;
 use crate::web::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -20,6 +21,19 @@ pub enum Kind {
     Web,
     Port,
     Ping,
+    Mail,
+}
+
+/// What a mail server does.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Part {
+    /// Takes mail from other servers.
+    Receive,
+    /// Takes mail from the apps of its people.
+    Send,
+    /// Shows them what came.
+    Read,
 }
 
 fn two() -> u8 {
@@ -48,8 +62,14 @@ pub struct Check {
     /// Takes every certificate, such as one that somebody made at home.
     #[serde(default)]
     pub loose: bool,
+    /// What a mail server has to do.
+    #[serde(default)]
+    pub mail: Vec<Part>,
     #[serde(default)]
     pub paused: bool,
+    /// Where its messages go. None for where all others go, and empty for nowhere.
+    #[serde(default)]
+    pub tell: Option<String>,
 }
 
 /// `name:port`, also with an address such as `[::1]:80`.
@@ -82,11 +102,19 @@ impl Check {
                 }
             }
             Kind::Ping if !is_host(&self.target) => return Err("Write only the name or the address of the device, such as 192.168.1.1".into()),
-            Kind::Ping => {}
+            Kind::Mail if !is_host(&self.target) => return Err("Write only the name of the mail server, such as mail.example.org".into()),
+            Kind::Mail if self.mail.is_empty() => return Err("Choose at least one thing that the mail server does".into()),
+            Kind::Mail | Kind::Ping => {}
         }
         if self.kind != Kind::Web {
-            (self.status, self.word, self.loose) = (0, String::new(), false);
+            (self.status, self.word) = (0, String::new());
+            self.loose &= self.kind == Kind::Mail;
         }
+        if self.kind != Kind::Mail {
+            self.mail.clear();
+        }
+        self.mail.sort_unstable();
+        self.mail.dedup();
         if self.status != 0 && !(100..=599).contains(&self.status) {
             return Err("A status is a number from 100 to 599".into());
         }
@@ -95,6 +123,15 @@ impl Check {
         }
         if !(20..=86_400).contains(&self.every) {
             return Err("It can look every 20 seconds, once a day, or anything in between".into());
+        }
+        if let Some(to) = &mut self.tell {
+            *to = to.trim().into();
+            if to.len() > 1000 {
+                return Err("The address for its messages is too long".into());
+            }
+            if !to.is_empty() {
+                Url::parse(to).map_err(|e| format!("The address for its messages is not right. {e}"))?;
+            }
         }
         self.tries = self.tries.clamp(1, 10);
         Ok(self)
@@ -121,8 +158,7 @@ pub enum State {
 pub struct Seen {
     pub ms: u32,
     pub why: Option<String>,
-    /// When its certificate ends, in seconds since 1970.
-    pub cert: Option<u64>,
+    pub cert: Option<Cert>,
 }
 
 /// An hour or a day: its number since 1970, how many answers were right, how many there were, and their time together.
@@ -143,7 +179,10 @@ pub struct History {
     /// Milliseconds since 1970, and how long the answer took. -1 if there was none.
     beats: VecDeque<(u64, i32)>,
     why: Option<String>,
+    /// When the certificate ends, in seconds since 1970.
     pub cert: Option<u64>,
+    /// All that is known of it. The first version kept only its end.
+    paper: Option<Cert>,
     /// The end of the certificate that somebody was warned of.
     pub warned: u64,
     hours: VecDeque<Span>,
@@ -183,8 +222,9 @@ impl History {
         push(&mut self.beats, (at, if seen.why.is_none() { seen.ms.min(i32::MAX as u32) as i32 } else { -1 }), BEATS);
         count(&mut self.hours, (at / 3_600_000) as u32, &seen, HOURS);
         count(&mut self.days, day, &seen, DAYS);
-        if seen.cert.is_some() {
-            self.cert = seen.cert;
+        if let Some(cert) = seen.cert {
+            self.cert = Some(cert.end);
+            self.paper = Some(cert);
         }
         self.why = seen.why;
         let before = self.state;
@@ -240,7 +280,7 @@ impl History {
         json!({ "state": self.state, "since": self.since, "why": self.why, "cert": self.cert, "beats": self.beats, "day": self.part(24, now), "week": self.part(168, now), "month": self.part_of_days(30, today) })
     }
     pub fn whole(&self, today: u32) -> Value {
-        json!({ "hours": self.hours, "days": self.days, "falls": self.falls, "today": today, "quarter": self.part_of_days(90, today) })
+        json!({ "hours": self.hours, "days": self.days, "falls": self.falls, "cert": self.paper, "today": today, "quarter": self.part_of_days(90, today) })
     }
 }
 
@@ -291,10 +331,11 @@ mod tests {
 
     #[test]
     fn says_what_is_wrong() {
-        let check = |kind, target: &str| Check { id: 0, name: " My  shop ".into(), kind, target: target.into(), every: 60, tries: 0, status: 0, word: String::new(), loose: false, paused: false }.tidy();
+        let check = |kind, target: &str| Check { id: 0, name: " My  shop ".into(), kind, target: target.into(), every: 60, tries: 0, status: 0, word: String::new(), loose: false, mail: vec![Part::Read, Part::Send, Part::Read], paused: false, tell: None }.tidy();
         assert!(check(Kind::Web, "https://example.org/a?b=c").is_ok_and(|c| c.name == "My shop" && c.tries == 1));
         assert!(check(Kind::Port, "[::1]:22").is_ok() && check(Kind::Port, "nas.local:445").is_ok() && check(Kind::Ping, "192.168.1.1").is_ok());
-        for (kind, bad) in [(Kind::Web, "example.org"), (Kind::Web, "ftp://x"), (Kind::Port, "nas"), (Kind::Port, "nas:0"), (Kind::Port, "a b:1"), (Kind::Ping, "http://x"), (Kind::Ping, "-f"), (Kind::Ping, "")] {
+        assert!(check(Kind::Mail, "mail.example.org").is_ok_and(|c| c.mail == [Part::Send, Part::Read]) && check(Kind::Ping, "x").is_ok_and(|c| c.mail.is_empty()));
+        for (kind, bad) in [(Kind::Mail, "me@example.org"), (Kind::Mail, "mail.example.org:25"), (Kind::Web, "example.org"), (Kind::Web, "ftp://x"), (Kind::Port, "nas"), (Kind::Port, "nas:0"), (Kind::Port, "a b:1"), (Kind::Ping, "http://x"), (Kind::Ping, "-f"), (Kind::Ping, "")] {
             assert!(check(kind, bad).is_err(), "{bad}");
         }
     }
