@@ -43,9 +43,11 @@ export function slowPart({ internet, home, wifi, disks = [] }: Test): Slow {
   return disk ? { is: 'disk', kind: disk.kind, at: disk.at } : { is: 'nothing' }
 }
 
-/** Where a speed stands between 0 and 1. Each step to the right is ten times as fast, or the slow ones would all look the same. */
+/** Where the needle stands for a speed, between 0 and 1. Each step to the right is ten times as fast, or the slow ones would all look the same. */
 const [LEAST, MOST] = [0.5, 2000]
 export const placeOf = (speed: number) => Math.min(1, Math.max(0.012, Math.log(Math.max(speed, LEAST) / LEAST) / Math.log(MOST / LEAST)))
+/** The same for small files in a second. */
+export const placeOfSmall = (n: number) => Math.min(1, Math.max(0.012, Math.log(Math.max(n, 10) / 10) / Math.log(20_000 / 10)))
 export const mbit = (megabytes: number) => megabytes * 8
 
 /** The one in the middle, which a single odd one does not move. */

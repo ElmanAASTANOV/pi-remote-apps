@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { diskLevel, levelOf, middle, placeOf, rounded, slowPart, type DiskResult, type Home, type Test } from './facts'
+import { diskLevel, levelOf, middle, placeOf, placeOfSmall, rounded, slowPart, type DiskResult, type Home, type Test } from './facts'
 
 const card: DiskResult = { at: '/', kind: 'card', name: null, write: 18, read: 22, smallWrite: 600, smallRead: 1800 }
 const home: Home = { speed: 40, delay: 3, way: 'wifi', busy: false }
@@ -35,6 +35,7 @@ test('blames no network for a slow processor or a VPN', () => {
 test('places speeds on one scale', () => {
   expect(placeOf(0)).toBeGreaterThan(0)
   expect(placeOf(1e9)).toBe(1)
+  expect([placeOfSmall(0) > 0, placeOfSmall(1e9), placeOfSmall(500) < placeOfSmall(1500)]).toEqual([true, 1, true])
   expect(placeOf(80) - placeOf(8)).toBeCloseTo(placeOf(800) - placeOf(80))
 })
 test('rounds and takes the middle', () => {

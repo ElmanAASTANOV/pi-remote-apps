@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { Icon } from 'kit/parts'
-import { Choices, diskOf, FEW, headlineOf, Lanes, mbits, mbs, moreOf, Note, Privacy, StartButton, Trouble, useSpeed, whenOf, type Speed } from './Parts'
+import { Choices, hintOf, diskOf, FEW, headlineOf, Results, mbits, mbs, moreOf, Note, Privacy, StartButton, Trouble, useSpeed, whenOf, type Speed } from './Parts'
 import { say } from './texts'
 
 export function Desk() {
@@ -8,14 +8,14 @@ export function Desk() {
   return (
     <div className="page">
       <header className="top">
-        <div className="head"><h1 aria-live="polite">{headlineOf(s)}</h1>{s.shown ? <p className="when"><span>{whenOf(s.shown)}</span><Note key={s.shown.at} test={s.shown} /></p> : <p>{say(s.running ? 'running' : 'first.text')}</p>}</div>
+        <div className="head"><h1 aria-live="polite">{headlineOf(s)}</h1>{s.shown ? <p className="when"><span>{whenOf(s.shown)}</span><Note key={s.shown.at} test={s.shown} /></p> : <p>{hintOf(s)}</p>}</div>
         <StartButton s={s} />
       </header>
       <Trouble s={s} />
       <div className="body">
         <Choices s={s} />
         <Privacy s={s} />
-        <Lanes s={s} />
+        <Results s={s} />
         <Earlier s={s} />
       </div>
     </div>
