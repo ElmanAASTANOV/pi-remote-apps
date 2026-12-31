@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks'
 import { pi, toPiError } from 'kit'
 import { bytes, CopyButton, Icon, Json, jsonIn } from 'kit/parts'
-import { eventOf, isSecret, senderOf, toneOf, wordOf, type Sent, type Whole } from './data'
+import { addressIn, isHere } from './address'
+import { eventOf, isSecret, senderOf, sentTo, toneOf, wordOf, type Sent, type Whole } from './data'
 
 /** Rings that something falls into. They move only where nothing else happens. */
 export const Rings = ({ size, live = false }: { size: number; live?: boolean }) => (
@@ -58,27 +59,41 @@ export function Headers({ whole }: { whole: Whole }) {
   )
 }
 
-/** Sends the request to an app on this device. The port stays for the next time. */
+/** Sends the same request to any address. The last ones stay for the next time. */
 export function Again({ whole }: { whole: Whole }) {
-  const [port, setPort] = useState(String(pi.kept<number>('port') ?? ''))
+  const [text, setText] = useState(sentTo()[0] ?? '')
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState<Sent | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   useEffect(() => { setSent(null); setProblem(null) }, [whole.id])
-  const number = Number(port)
-  const good = Number.isInteger(number) && number > 0 && number < 65536
+  const to = addressIn(text)
+  const device = pi.device.name || 'the device'
+  const secrets = whole.headers.some(([n]) => isSecret(n))
   const go = async (e: Event) => {
     e.preventDefault()
-    if (!good || busy) return
+    if (!to || busy || whole.cut) return
+    setText(to.href)
     setBusy(true); setProblem(null); setSent(null)
-    pi.keep('port', number)
-    try { setSent(await pi.ask<Sent>('again', { id: whole.id, port: number })) } catch (e) { setProblem(toPiError(e).message) } finally { setBusy(false) }
+    pi.keep('sentTo', [to.href, ...sentTo().filter((a) => a !== to.href)].slice(0, 6))
+    try { setSent(await pi.ask<Sent>('again', { id: whole.id, url: to.href })) } catch (e) { setProblem(toPiError(e).message) } finally { setBusy(false) }
+  }
+  const earlier = async (e: MouseEvent) => {
+    const all = sentTo()
+    const n = await pi.menu(all.map((a) => ({ label: a, on: a === to?.href })), { x: e.clientX, y: e.clientY, title: 'Sent to before' })
+    if (n !== null) setText(all[n]!)
   }
   return (
     <section className="again">
-      <form onSubmit={go}><span className="again-sign"><Icon name="send" size={17} /></span><div><b>Send it again</b><small>To an app of yours on {pi.device.name || 'the device'}</small></div>
-        <label className="port"><span>Port</span><input inputMode="numeric" value={port} placeholder="3000" maxLength={5} aria-label="Port of your app" onInput={(e) => setPort(e.currentTarget.value.replace(/\D/g, ''))} /></label>
-        <button className="main" disabled={!good || busy || whole.cut} title={whole.cut ? 'Only its beginning was kept' : undefined}>{busy ? <i className="spinner" /> : 'Send'}</button></form>
+      <header><span className="again-sign"><Icon name="send" size={17} /></span><div><b>Send it again</b><small>The same request once more, to your own app or any other server</small></div></header>
+      <form onSubmit={go}>
+        <div className={`to${text && !to ? ' bad' : ''}`}><Icon name="link" size={16} /><input value={text} placeholder="http://localhost:3000/hook" aria-label="Where to send it" inputMode="url" spellcheck={false} autocomplete="off" autocapitalize="off" onInput={(e) => setText(e.currentTarget.value)} />
+          {sentTo().length > 1 && <button type="button" className="to-more" aria-label="Addresses used before" onClick={earlier}><i className="turn"><Icon name="chevron" size={13} /></i></button>}</div>
+        <button className="main" disabled={!to || busy || whole.cut}>{busy ? <i className="spinner" /> : 'Send'}</button>
+      </form>
+      <p className="to-note">{whole.cut ? <><Icon name="warning" size={14} />Only its beginning was kept, so it can’t be sent again</>
+        : text && !to ? <><Icon name="warning" size={14} />This is no web address yet</>
+        : to && !isHere(to) ? <><Icon name={secrets ? 'key' : 'globe'} size={14} /><span>Goes from {device} to <b>{to.host}</b>{secrets ? ', with the keys in its headers' : ''}</span></>
+        : <><Icon name="check" size={14} /><span><b>localhost</b> is {device} itself</span></>}</p>
       {sent && <div className={`result ${toneOf(sent.status)}`}><p><Status status={sent.status} /><small>after {sent.ms} ms</small></p>{sent.text && <pre className="raw">{sent.text}</pre>}</div>}
       {problem && <div className="result bad"><p><Icon name="warning" size={16} />{problem}.</p></div>}
     </section>

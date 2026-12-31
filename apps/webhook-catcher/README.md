@@ -3,7 +3,7 @@
 A webhook is a message that another service sends by itself when something happens, for example GitHub after a push. This app gives you an address for such messages and shows each one as it arrives.
 
 - **See all of it:** method, path, headers and body, with JSON to unfold. Headers that look like keys stay hidden until you click.
-- **Send it again** to an app of yours on the Pi, as often as you like. So you can repair the app without waiting for the next real message.
+- **Send it again** to any address, such as `http://localhost:3000/hook` for an app of yours on the Pi, or a server elsewhere. So you can repair the app without waiting for the next real message. It goes out from the Pi with the same method, headers and body, and follows no redirect.
 - **Choose the answer:** 200 "OK", or an error, to see what the service does when your app fails.
 
 ## From the internet

@@ -7,6 +7,7 @@
 mod caught;
 mod desk;
 mod http;
+mod send;
 
 use caught::Caught;
 use std::net::{Ipv4Addr, Ipv6Addr, TcpListener};

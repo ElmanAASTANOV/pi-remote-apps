@@ -1,11 +1,11 @@
 //! The questions of the window: the side that asks, and the side that knows.
 
-use crate::caught::{Caught, Request};
+use crate::caught::Caught;
+use crate::send::send;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::fs::{self, Permissions};
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -32,8 +32,8 @@ enum Question {
     Clear,
     /// A new address. The old one stops to work.
     Renew,
-    /// Sends a caught request to an app on this device.
-    Again { id: u64, port: u16 },
+    /// Sends a caught request once more, to an address.
+    Again { id: u64, url: String },
 }
 
 type Failure = (&'static str, String);
@@ -83,7 +83,8 @@ pub fn open(data: &Path, caught: Arc<Caught>) -> Result<(), String> {
             let run = move || {
                 let _ = talk(stream, &caught, owner);
             };
-            let _ = std::thread::Builder::new().stack_size(128 * 1024).spawn(run);
+            // https needs more than the rest.
+            let _ = std::thread::Builder::new().stack_size(512 * 1024).spawn(run);
         }
     });
     Ok(())
@@ -134,44 +135,9 @@ fn answer(caught: &Caught, question: Question) -> Result<Value, Failure> {
         Question::Answer { status } => return Err(("invalid", format!("{status} is no answer to choose"))),
         Question::Clear => caught.clear(),
         Question::Renew => caught.renew().map_err(|e| ("other", e))?,
-        Question::Again { id, port } => return send(&caught.one(id).ok_or_else(gone)?, port),
+        Question::Again { id, url } => return send(&caught.one(id).ok_or_else(gone)?, &url),
     }
     Ok(caught.state(0))
-}
-
-/// These belong to the way the request came, not to what it says.
-const NOT_AGAIN: [&str; 9] = ["host", "content-length", "transfer-encoding", "connection", "expect", "keep-alive", "te", "trailer", "upgrade"];
-
-/// Only to this device, so nobody can reach others through it.
-fn send(request: &Request, port: u16) -> Result<Value, Failure> {
-    if request.bytes > request.body.len() {
-        return Err(("invalid", "Only its beginning was kept, so it can't be sent again".into()));
-    }
-    let start = Instant::now();
-    let failed = |e: std::io::Error| match e.kind() {
-        ErrorKind::ConnectionRefused => ("missing", format!("Nothing listens on port {port}. Start your app first")),
-        ErrorKind::WouldBlock | ErrorKind::TimedOut => ("other", "Your app did not answer within 15 seconds".to_string()),
-        _ => ("other", format!("Your app did not take it: {e}")),
-    };
-    let mut to = TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), Duration::from_secs(5)).map_err(failed)?;
-    to.set_read_timeout(Some(Duration::from_secs(15))).map_err(failed)?;
-    to.set_write_timeout(Some(Duration::from_secs(15))).map_err(failed)?;
-    let mut head = format!("{} {} HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n", request.method, request.path);
-    for (name, value) in request.headers.iter().filter(|(n, _)| !NOT_AGAIN.contains(&n.to_ascii_lowercase().as_str())) {
-        head += &format!("{name}: {value}\r\n");
-    }
-    head += &format!("Content-Length: {}\r\n\r\n", request.body.len());
-    to.write_all(head.as_bytes()).and_then(|()| to.write_all(&request.body)).map_err(failed)?;
-    let mut says = Vec::new();
-    // What came before a fault is worth showing.
-    let read = to.take(16 * 1024).read_to_end(&mut says);
-    if says.is_empty() {
-        read.map_err(failed)?;
-    }
-    let text = String::from_utf8_lossy(&says);
-    let status = text.split(' ').nth(1).and_then(|s| s.parse::<u16>().ok()).ok_or(("other", "Your app gave no answer that a web server would give".to_string()))?;
-    let body = text.split_once("\r\n\r\n").map_or("", |(_, b)| b);
-    Ok(json!({ "status": status, "ms": start.elapsed().as_millis() as u64, "text": body.chars().take(4000).collect::<String>() }))
 }
 
 // ---- the side that asks

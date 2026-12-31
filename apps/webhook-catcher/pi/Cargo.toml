@@ -1,6 +1,6 @@
 [package]
 name = "webhook-catcher"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 description = "Catches web requests on a Raspberry Pi and shows them"
 license = "MIT"
@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 libc = "0.2"
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "aws-lc-rs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

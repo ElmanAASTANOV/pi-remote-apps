@@ -43,9 +43,14 @@ pub fn serve(door: &TcpListener, caught: &Arc<Caught>) -> Result<(), String> {
 }
 
 /// Reads until the time is over, however slowly it drips in.
-struct Slow {
+pub struct Slow {
     stream: TcpStream,
     end: Instant,
+}
+impl Slow {
+    pub fn new(stream: TcpStream, time: Duration) -> Self {
+        Slow { stream, end: Instant::now() + time }
+    }
 }
 impl Read for Slow {
     fn read(&mut self, to: &mut [u8]) -> std::io::Result<usize> {
@@ -55,6 +60,14 @@ impl Read for Slow {
         }
         self.stream.set_read_timeout(Some(left))?;
         self.stream.read(to)
+    }
+}
+impl Write for Slow {
+    fn write(&mut self, from: &[u8]) -> std::io::Result<usize> {
+        self.stream.write(from)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.stream.flush()
     }
 }
 
@@ -152,7 +165,7 @@ fn take(stream: TcpStream, caught: &Caught) -> std::io::Result<()> {
     let peer = stream.peer_addr()?.ip().to_canonical();
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
     let mut out = stream.try_clone()?;
-    let mut from = BufReader::with_capacity(4096, Slow { stream, end: Instant::now() + PATIENCE });
+    let mut from = BufReader::with_capacity(4096, Slow::new(stream, PATIENCE));
     let Some(head) = read_head(&mut from)? else { return answer(&mut out, &mut from, 400, false) };
     let bare = head.method == "HEAD";
     // Nothing is kept of those that only try addresses.
