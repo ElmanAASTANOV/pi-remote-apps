@@ -1,0 +1,86 @@
+/** The line to the program on the Pi. */
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { pi, toPiError, type PiError, type ServiceState } from 'kit'
+import type { Check, Past, Watched } from './facts'
+
+interface Part { now: number; offline: boolean; tell: string; page: boolean; order: number[]; new: Watched[] }
+export interface Now extends Omit<Part, 'new' | 'order'> { all: Watched[]; /** By how much the clock of the device is ahead of ours. */ ahead: number }
+
+/** The time that goes by on the device, while somebody looks. */
+export function useClock(ahead: number) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => { const timer = setInterval(() => { if (!document.hidden) setNow(Date.now()) }, 5000); return () => clearInterval(timer) }, [])
+  return Math.max(now, Date.now() - 5000) + ahead
+}
+
+export function useUptime() {
+  const [service, setService] = useState<ServiceState | null>(null)
+  const [now, setNow] = useState<Now | null>(null)
+  const [problem, setProblem] = useState<PiError | null>(null)
+  const [busy, setBusy] = useState<'start' | 'stop' | null>(null)
+  const stop = useRef<(() => void) | null>(null)
+
+  const hear = ({ new: news, order, ...rest }: Part) => {
+    setProblem(null)
+    setNow((old) => {
+      const known = new Map([...(old?.all ?? []), ...news].map((w) => [w.id, w]))
+      return { ...rest, ahead: rest.now - Date.now(), all: order.flatMap((id) => known.get(id) ?? []) }
+    })
+  }
+  const follow = () => {
+    stop.current?.()
+    stop.current = pi.follow<Part>('follow', {}, hear, (e) => {
+      if (e.kind !== 'stopped') return setProblem(e)
+      stop.current?.()
+      stop.current = null
+      setNow(null)
+      setService((s) => s && { ...s, running: false })
+    })
+  }
+  const look = async () => {
+    try {
+      const state = await pi.service.state()
+      setService(state)
+      setProblem(null)
+      if (state.running && !stop.current) follow()
+    } catch (e) { setProblem(toPiError(e)) }
+  }
+  useEffect(() => { void look(); const end = pi.onFront(() => void look()); return () => { end(); stop.current?.() } }, [])
+  const turn = async (to: 'start' | 'stop') => {
+    setBusy(to)
+    try {
+      if (to === 'stop') { stop.current?.(); stop.current = null; setNow(null) }
+      const state = await pi.service[to]()
+      setService(state)
+      setProblem(null)
+      if (state.running) follow()
+    } catch (e) { setProblem(toPiError(e)) } finally { setBusy(null) }
+  }
+  const ask = (name: string, data = {}) => pi.ask<unknown>(name, data).then(() => true, (e) => { pi.tell(toPiError(e).message, { bad: true }); return false })
+  return {
+    service, now, problem, busy, look, start: () => turn('start'),
+    stop: async () => { if ((await pi.question('Stop watching?', 'Nobody hears of it then if a service goes down. What is set up stays.', ['Cancel', 'Stop'])) === 1) await turn('stop') },
+    hurry: (id?: number) => ask('hurry', { id: id ?? null }),
+    pause: (w: Watched) => ask('pause', { id: w.id, paused: !w.paused }),
+    remove: async (w: Watched) => (await pi.question(`Remove ${w.name}?`, 'What was seen of it goes too.', ['Cancel', 'Remove'])) === 1 && ask('remove', { id: w.id }),
+    showPage: (on: boolean) => ask('page', { on }),
+  }
+}
+export type Uptime = ReturnType<typeof useUptime>
+
+/** The past of one of them. It is read again when there is something new, but not more than once a minute. */
+export function usePast(w: Watched) {
+  const [past, setPast] = useState<Past | null>(null)
+  const turn = `${w.id}/${w.state}/${Math.floor((w.beats.at(-1)?.[0] ?? 0) / 60_000)}`
+  useEffect(() => {
+    let over = false
+    pi.ask<Past>('one', { id: w.id }).then((p) => { if (!over) setPast(p) }, () => {}) // the list says what is wrong
+    return () => { over = true }
+  }, [turn])
+  return past
+}
+
+export const save = (check: Check) => pi.ask<{ id: number }>('save', { check })
+export const tryOut = (check: Check) => pi.ask<{ ms: number; why: string | null; cert: number | null }>('try', { check })
+export const tellTo = (to: string) => pi.ask<null>('tell', { to })
+export const testMessage = (to: string) => pi.ask<null>('test', { to })

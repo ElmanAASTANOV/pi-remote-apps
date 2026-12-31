@@ -9,6 +9,7 @@ All apps in the Store of [Pi Remote](https://github.com/ElmanAASTANOV/pi-remote)
 | [Flue](apps/flue) | Gives your apps web addresses and https | A small program |
 | [Database Viewer](apps/database-viewer) | Looks into SQLite files, without copying them | A small program, only while it answers |
 | [Webhook Catcher](apps/webhook-catcher) | Shows what other services send to you, as it arrives | A small program, only while it catches |
+| [Uptime](apps/uptime) | Watches your services, and tells you when one stops | A small program |
 
 You get them in Pi Remote, with one click in the Store. There is nothing to download here.
 
