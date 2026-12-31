@@ -4,7 +4,8 @@ import { execFile } from 'node:child_process'
 import http from 'node:http'
 import path from 'node:path'
 import { build } from 'esbuild'
-import { readApp, ROOT } from './scripts/app.mjs'
+import { hasProgram, readApp, ROOT } from './scripts/app.mjs'
+import { Program } from './trying/program.mjs'
 import { windowFiles } from './scripts/build.mjs'
 
 const [id, port = '1460'] = process.argv.slice(2)
@@ -13,6 +14,7 @@ const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json:
 // The same policy as the closed box of Pi Remote has, so that nothing works here and fails there.
 const POLICY = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types 'none'; sandbox allow-scripts allow-forms"
 let files = new Map()
+const program = hasProgram(readApp(id)) && readApp(id).type !== 'system' ? new Program(id) : null
 http.createServer(async (request, response) => {
   const name = new URL(request.url, 'http://x').pathname
   const send = (type, body, more = {}) => { response.writeHead(200, { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-store', ...more }); response.end(body) }
@@ -21,6 +23,7 @@ http.createServer(async (request, response) => {
     if (name === '/app.json') return send('application/json', JSON.stringify(readApp(id)))
     if (name === '/host.js') return send('text/javascript', (await build({ entryPoints: [path.join(ROOT, 'trying/host.ts')], bundle: true, write: false, format: 'esm', target: 'es2022' })).outputFiles[0].contents)
     if (name === '/window/index.html') files = await windowFiles(path.join(ROOT, 'apps', id, 'window'))
+    if (program && name.startsWith('/program/')) return await program.answer(name.slice(9), request, response)
     const file = files.get(name.replace(/^\/window\//, ''))
     if (file) return send(TYPES[name.split('.').pop()], file, { 'Content-Security-Policy': POLICY.replaceAll("'self'", `http://127.0.0.1:${port}`), 'Access-Control-Allow-Origin': 'null' })
     response.writeHead(404).end()

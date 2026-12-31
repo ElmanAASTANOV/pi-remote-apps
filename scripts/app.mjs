@@ -15,7 +15,10 @@ export const isOlder = (a, b) => { const [x, y] = [numbers(a), numbers(b)]; cons
 
 /** Ours, and no others may use the type `system`. */
 const SYSTEM = ['stoker', 'flue']
-const TYPES = ['window', 'system']
+const TYPES = ['window', 'tool', 'service', 'system']
+/** Those with a window, and those with a program of their own for each kind of Pi. */
+export const hasWindow = (app) => app.type !== 'system'
+export const hasProgram = (app) => app.type !== 'window'
 const MAY = /^(?:(?:read|change):~?\/[^\n]*|people|status)$/
 export const LIMITS = { window: 3_000_000, files: 60, icon: 20_000, picture: 90_000, program: 8_000_000 }
 
@@ -40,7 +43,7 @@ export function readApp(id, from = path.join(APPS, id)) {
   const text = (name) => { try { return fs.readFileSync(path.join(from, name), 'utf8') } catch { wrong.push(`${name} is missing`); return '' } }
   let app = {}
   try { app = parse(text('app.toml')) } catch (e) { wrong.push(`app.toml can't be read: ${e.message.split('\n')[0]}`) }
-  const known = ['id', 'name', 'about', 'version', 'type', 'pi-remote', 'needs', 'may', 'window', 'color', 'points']
+  const known = ['id', 'name', 'about', 'version', 'type', 'pi-remote', 'needs', 'may', 'window', 'color', 'points', 'opens', 'service']
   for (const key of Object.keys(app)) need(known.includes(key), `app.toml has “${key}”, which nobody knows`)
   need(idOk(id), 'the name of the folder may have 1 to 40 small letters, digits and dashes')
   need(!TAKEN.includes(id) && !/^g\d+$/.test(id), `Pi Remote has something called ${id} already, so the folder needs another name`)
@@ -55,7 +58,17 @@ export function readApp(id, from = path.join(APPS, id)) {
   need(Array.isArray(app.may) && app.may.every((m) => typeof m === 'string' && MAY.test(m) && !m.split('/').includes('..')), 'may has something in it that nobody knows. See GUIDE.md')
   need(/^#[0-9a-f]{6}$/.test(app.color ?? ''), 'color has to be the colour of the app, such as #4d5bd1. The Store shows the app on it')
   need(Array.isArray(app.points) && app.points.length >= 1 && app.points.length <= 4 && app.points.every((p) => typeof p === 'string' && p.length > 0 && p.length <= 90), 'points has to have 1 to 4 lines of up to 90 letters that say what the app is good for')
-  if (app.type === 'window') {
+  if (app.opens !== undefined) need(hasWindow(app) && Array.isArray(app.opens) && app.opens.length >= 1 && app.opens.length <= 10 && app.opens.every((e) => /^[a-z0-9]{1,12}$/.test(e)), 'opens has to list the endings of files that Files opens with the app, such as ["db", "sqlite"]')
+  if (app.type === 'service') {
+    const { port, memory_limit_mb: most, ...more } = app.service ?? {}
+    need(Number.isInteger(port) && port >= 1024 && port <= 65535, 'port of [service] has to be a number from 1024 to 65535')
+    need(Number.isInteger(most) && most >= 4 && most <= 256, 'memory_limit_mb of [service] has to be a number from 4 to 256. Stoker starts the program again above it')
+    need(!Object.keys(more).length, `[service] has “${Object.keys(more)[0]}”, which nobody knows`)
+    need(app.needs?.includes('stoker'), 'a service runs through Stoker, so needs has to list "stoker"')
+    need(id.length <= 28, 'the name of a service may have up to 28 letters, since its user on the Pi is called after it')
+  } else need(app.service === undefined, '[service] is only for the type service')
+  if (hasProgram(app)) need(fs.existsSync(path.join(from, 'pi/Cargo.toml')), 'pi/Cargo.toml is missing. The program for the Pi is written in Rust')
+  if (hasWindow(app)) {
     const size = app.window?.size
     need(Array.isArray(size) && size.length === 2 && size.every((n) => Number.isInteger(n) && n >= 320 && n <= 1400), 'size of [window] has to be two numbers from 320 to 1400')
     need(fs.existsSync(path.join(from, 'window/index.html')), 'window/index.html is missing')

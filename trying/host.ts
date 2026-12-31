@@ -1,13 +1,16 @@
 /** Stands in for Pi Remote and a Pi, so that an app can be tried in a browser. It keeps to the same limits. All files live only in this page. */
 import type { Item, Kind } from '../kit/kit'
 
-interface App { id: string; name: string; may: string[]; window: { size: [number, number] } }
+interface App { id: string; name: string; type: string; may: string[]; window: { size: [number, number] } }
 const app: App = await (await fetch('/app.json')).json()
 const query = new URLSearchParams(location.search)
 const phone = query.has('phone')
 const HOME = '/home/pi'
 const SAMPLE = `# Tasks\n\n## To do\n\n- [ ] Put a fan on the Pi @lena\n  It gets hot when it is busy.\n- [ ] Back up the photos\n\n## In progress\n\n- [ ] Move the website @pi\n\n## Done\n\n- [x] Turn on the firewall @pi\n`
-const files = new Map<string, { text: string; version: number }>(query.has('empty') ? [] : [[`${HOME}/Tasks.md`, { text: SAMPLE, version: 1 }]])
+const program = app.type === 'tool' || app.type === 'service'
+/** Files of the sample that lie on this computer, for the program. */
+const real: string[] = program ? await (await fetch('/program/files')).json() : []
+const files = new Map<string, { text: string; version: number }>(query.has('empty') || program ? [] : [[`${HOME}/Tasks.md`, { text: SAMPLE, version: 1 }]])
 let versions = 1
 const kept: Record<string, unknown> = JSON.parse(localStorage.getItem(`kept-${app.id}`) ?? '{}')
 const granted = new Set<string>()
@@ -42,12 +45,44 @@ const ON_PI: Record<string, (r: Record<string, string>) => unknown> = {
   create: ({ path, text }) => { const p = allowed(path!, 'change'); if (files.has(p)) throw new Refusal('exists', 'There is a file with this name already'); files.set(p, { text: text!, version: ++versions }); show(); return { version: String(versions) } },
   trash: ({ path }) => { if (!files.delete(allowed(path!, 'change'))) throw new Refusal('missing', 'The file is not there'); show() },
   people: () => { list('people'); return ['pi', 'lena'] },
+  ask: async ({ name, data, file }: any) => {
+    if (!program) throw new Refusal('invalid', `${app.name} has no program`)
+    return took(await (await fetch('/program/ask', { method: 'POST', body: JSON.stringify({ name, data, file: file && allowed(file, 'read') }) })).json())
+  },
+}
+const took = (says: { ok?: unknown; error?: { kind: Kind; message: string } }) => { if (says.error) throw new Refusal(says.error.kind, says.error.message); return says.ok }
+let following: AbortController | null = null
+async function follow(name: string | null, data: unknown) {
+  following?.abort()
+  following = null
+  if (name === null) return
+  const mine = (following = new AbortController())
+  const from = await fetch('/program/follow', { method: 'POST', body: JSON.stringify({ name, data }), signal: mine.signal })
+  void (async () => {
+    let rest = ''
+    for await (const bytes of from.body!.pipeThrough(new TextDecoderStream()) as unknown as AsyncIterable<string>) {
+      const lines = (rest + bytes).split('\n')
+      rest = lines.pop()!
+      for (const line of lines) if (line) tellFrame({ is: 'part', ...JSON.parse(line) })
+    }
+    if (following === mine) tellFrame({ is: 'part', error: { kind: 'stopped', message: 'It does not catch at the moment' } })
+  })().catch(() => {})
 }
 const HERE: Record<string, (r: any) => unknown> = {
   use: ({ path }) => { used = path === null ? null : full(path) },
   used: () => used,
   open: ({ path }) => log(`Text Editor opens ${allowed(path, 'read')}`),
+  follow: ({ name, data }) => follow(name, data),
+  service: async ({ to }) => {
+    if (to === 'address') return log('Pi Remote opens the form for a web address')
+    return took(await (await fetch('/program/service', { method: 'POST', body: JSON.stringify({ to }) })).json())
+  },
   pick: async ({ title, path, ending }) => {
+    if (program) {
+      const n = await HERE.menu!({ title, items: real.map((label) => ({ label })), x: 260, y: 120 }) as number | null
+      if (n !== null) granted.add(real[n]!)
+      return n === null ? null : { path: real[n]!, exists: true }
+    }
     const answer = prompt(`${title}\n\nThere now: ${[...files.keys()].filter((f) => f.endsWith(ending)).join(', ') || 'nothing'}`, full(path))
     if (!answer) return null
     const p = full(answer)
@@ -123,15 +158,21 @@ function show() {
   $('files').replaceChildren(...[...files].map(([path, { text }]) => Object.assign(document.createElement('pre'), { textContent: `${path}\n\n${text}` })))
 }
 
+function open(path: string) { granted.add(path); return path }
 const [w, h] = phone ? [360, 740] : app.window.size
 document.title = `Try ${app.name}`
 $('title').textContent = app.name
 Object.assign(frame.style, { width: `${w}px`, height: `${h}px` })
 document.body.classList.toggle('phone', phone)
-frame.name = JSON.stringify({ kit: 1, device: { name: 'zero', model: 'Raspberry Pi Zero W Rev 1.1', chip: 'armv6l', memory: 448e6, user: 'pi', home: HOME, phone }, vars: phone ? { '--top': '0px' } : {}, kept })
+frame.name = JSON.stringify({ kit: 1, device: { name: 'zero', model: 'Raspberry Pi Zero W Rev 1.1', chip: 'armv6l', memory: 448e6, user: 'pi', home: HOME, phone }, vars: { ...(phone && { '--top': '0px' }), ...(query.has('dark') && { 'color-scheme': 'dark' }) }, kept, ...(query.has('file') && { opened: open(query.get('file')!) }) })
 frame.src = '/window/index.html'
 $('title').after(frame)
 show()
+if (program) {
+  $('sample').hidden = app.type !== 'service'
+  $('sample').onclick = () => void fetch('/program/sample', { method: 'POST' })
+  $('open').replaceChildren(...real.map((path) => Object.assign(document.createElement('a'), { href: `/?file=${encodeURIComponent(path)}`, textContent: `Open ${path.split('/').at(-1)}` })))
+}
 $('front').onclick = () => tellFrame({ is: 'front' })
 $('back').onclick = () => tellFrame({ is: 'back' })
 $('other').onclick = () => { for (const [path, f] of files) files.set(path, { text: f.text.replace('## To do\n', '## To do\n\n- [ ] Written by somebody else\n'), version: ++versions }); show() }

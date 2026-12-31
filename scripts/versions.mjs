@@ -10,7 +10,7 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { allApps, isOlder, readApp, ROOT } from './app.mjs'
+import { allApps, hasWindow, isOlder, readApp, ROOT } from './app.mjs'
 
 const [what, ...args] = process.argv.slice(2)
 const out = () => (fs.existsSync(args[0]) ? JSON.parse(JSON.parse(fs.readFileSync(args[0], 'utf8')).list).apps : [])
@@ -47,7 +47,7 @@ if (what === 'raised') {
     const mine = changed.filter((f) => f.startsWith(`apps/${id}/`) && !/\.(md|test\.tsx?)$|\/pi\/tests\//.test(f))
     const before = versionAt(from, id)
     if (!before || before !== versionAt(to, id)) continue
-    if (mine.length || (kit && readApp(id).type === 'window')) { bad = true; console.error(`${id} changed (${mine[0] ?? 'the kit'}), but its version is still ${before}. Raise it in app.toml, and say in CHANGES.md what is new.`) }
+    if (mine.length || (kit && hasWindow(readApp(id)))) { bad = true; console.error(`${id} changed (${mine[0] ?? 'the kit'}), but its version is still ${before}. Raise it in app.toml, and say in CHANGES.md what is new.`) }
   }
   process.exit(bad ? 1 : 0)
 }

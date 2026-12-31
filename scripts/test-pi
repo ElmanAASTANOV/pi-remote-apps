@@ -1,6 +1,6 @@
 #!/bin/sh
-# Runs all tests of a program on Linux in a container, with the finished 64-bit one. For Flue and the Database
-# Viewer, then a few of them with the 32-bit one, on the chip of the Zero W as qemu plays it. Needs Docker, an ARM computer and
+# Runs all tests of a program on Linux in a container, with the finished 64-bit one. Of most programs, then
+# a few of them with the 32-bit one, on the chip of the Zero W as qemu plays it. Needs Docker, an ARM computer and
 # scripts/build-pi:
 #   scripts/test-pi stoker [name of a test]
 id=$1; shift
@@ -29,6 +29,7 @@ on -e "$BIN=/t/$id-arm64" pi-apps-test /t/live-test --nocapture "$@" > "$D/2" 2>
 case $id in # which tests the 32-bit one runs too
   flue) few='speaks serves passes_requests carries keeps' ;;
   database-viewer) few='reads keeps sees leaves says' ;;
+  webhook-catcher) few='catches takes shows tells sends' ;;
   *) few= ;;
 esac
 c=
