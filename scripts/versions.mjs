@@ -27,8 +27,9 @@ if (what === 'plan' || what === 'join') {
     const all = now.map(({ id }) => {
       const app = fresh.includes(id) ? built.get(id) : old.get(id)
       if (!app) throw new Error(`${id} was not built`)
-      // It is told to the Store only here, so an app can move to another one without a new version.
-      return { ...app, category: readApp(id).category }
+      // Both are told only to the Store, so an app can move to another category or learn a language without a new version.
+      const { category, texts } = readApp(id)
+      return { ...app, category, texts }
     })
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.writeFileSync(file, JSON.stringify(all))
@@ -42,13 +43,13 @@ if (what === 'raised') {
   const changed = git('diff', '--name-only', '--no-renames', from, to).split('\n')
   const tomlAt = (commit, id) => { try { return git('show', `${commit}:apps/${id}/app.toml`) } catch { return '' } }
   const versionAt = (commit, id) => /^version = "(.*)"$/m.exec(tomlAt(commit, id))?.[1]
-  // Nor does the category, see above.
+  // Nor do the category and the translations for the Store, see above.
   const besidesCategory = (commit, id) => tomlAt(commit, id).replace(/^category = .*\n/m, '')
   const kit = changed.some((f) => f.startsWith('kit/') || f === 'scripts/build.mjs')
   let bad = false
   for (const id of allApps()) {
     // Texts and tests don't reach the Pi.
-    const mine = changed.filter((f) => f.startsWith(`apps/${id}/`) && !/\.(md|test\.tsx?)$|\/pi\/tests\//.test(f) && !(f === `apps/${id}/app.toml` && besidesCategory(from, id) === besidesCategory(to, id)))
+    const mine = changed.filter((f) => f.startsWith(`apps/${id}/`) && !/\.(md|test\.tsx?)$|\/texts\.toml$|\/pi\/tests\//.test(f) && !(f === `apps/${id}/app.toml` && besidesCategory(from, id) === besidesCategory(to, id)))
     const before = versionAt(from, id)
     if (!before || before !== versionAt(to, id)) continue
     if (mine.length || (kit && hasWindow(readApp(id)))) { bad = true; console.error(`${id} changed (${mine[0] ?? 'the kit'}), but its version is still ${before}. Raise it in app.toml, and say in CHANGES.md what is new.`) }

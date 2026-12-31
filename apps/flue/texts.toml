@@ -1,0 +1,24 @@
+# What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
+version = "0.1.4"
+
+[de]
+about = "Gibt deinen Apps Webadressen und https"
+points = [
+  "Öffnet deine Apps unter Namen wie weather.local",
+  "Verschlüsselt sie mit https und macht die Zertifikate für zu Hause selbst",
+  "Verteilt Besucher auf Kopien und fragt nach einem Schlüssel, wenn du willst",
+]
+changes = [
+  "Kommt jetzt aus dem Store. Sonst ist nichts neu",
+]
+
+[az]
+about = "Proqramlarınıza veb ünvanı və https verir"
+points = [
+  "Proqramlarınızı weather.local kimi adlarla açır",
+  "Onları https ilə şifrələyir və ev üçün sertifikatları özü hazırlayır",
+  "Ziyarətçiləri nüsxələr arasında bölür və istəsəniz açar soruşur",
+]
+changes = [
+  "İndi Mağazadan gəlir. Başqa yenilik yoxdur",
+]

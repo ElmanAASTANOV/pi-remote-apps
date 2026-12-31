@@ -1,0 +1,24 @@
+# What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
+version = "0.2.0"
+
+[de]
+about = "Eine Tafel für alles, was zu tun ist, in einer Textdatei"
+points = [
+  "Zieh Karten von „Zu tun“ nach „Erledigt“, am Computer und am Handy",
+  "Gib eine Aufgabe jemandem, der das Gerät mitbenutzt",
+  "Alles steht in einer Textdatei, die du auch ohne die App lesen kannst",
+]
+changes = [
+  "Neu: Deutsch und Aserbaidschanisch. Tasks spricht die Sprache, die du in Pi Remote gewählt hast. Das braucht Pi Remote 0.26.0",
+]
+
+[az]
+about = "Görüləcək işlər üçün lövhə, bir mətn faylında"
+points = [
+  "Kartları “Görüləcək”dən “Hazır”a sürüşdürün, kompüterdə və telefonda",
+  "Tapşırığı cihazı sizinlə paylaşan birinə verin",
+  "Hamısı proqramsız da oxuya biləcəyiniz bir mətn faylındadır",
+]
+changes = [
+  "Yeni: alman və Azərbaycan dilləri. Tasks Pi Remote-da seçdiyiniz dildə danışır. Bunun üçün Pi Remote 0.26.0 lazımdır",
+]
