@@ -1,0 +1,24 @@
+# What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
+version = "0.1.0"
+
+[de]
+about = "Zeigt, was bremst: Internet, WLAN oder Karte"
+points = [
+  "Testet das Internet, das Heimnetz, die Speicherkarte und Laufwerke",
+  "Sagt in einfachen Worten, wofür das Ergebnis reicht und was bremst",
+  "Behält frühere Tests, damit du vergleichen kannst, nachdem du den Pi umgestellt hast",
+]
+changes = [
+  "Die erste Version. Sie testet Internet, Heimnetz und Laufwerke, sagt, was bremst, und behält frühere Tests",
+]
+
+[az]
+about = "Yavaşı tapır: internet, Wi-Fi, yoxsa kart"
+points = [
+  "İnterneti, ev şəbəkəsini, yaddaş kartını və diskləri yoxlayır",
+  "Nəticənin nəyə yetdiyini və nəyin yavaş olduğunu sadə sözlərlə deyir",
+  "Əvvəlki yoxlamaları saxlayır, Pi-nin yerini dəyişəndən sonra müqayisə edə bilərsiniz",
+]
+changes = [
+  "İlk versiya. İnterneti, ev şəbəkəsini və diskləri yoxlayır, nəyin yavaş olduğunu deyir və əvvəlki yoxlamaları saxlayır",
+]

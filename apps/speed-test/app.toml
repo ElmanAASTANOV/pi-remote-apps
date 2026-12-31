@@ -1,0 +1,18 @@
+id = "speed-test"
+name = "Speed Test"
+about = "Finds what is slow: internet, Wi-Fi or card"
+category = "services"
+color = "#8a5600"
+points = [
+  "Tests the internet, the home network, the memory card and disks",
+  "Says in plain words what the result is good for, and which part is slow",
+  "Keeps earlier tests, so you can compare after you move the Pi",
+]
+version = "0.1.0"
+type = "tool"
+pi-remote = "0.21.0"
+needs = []
+may = ["change:~/Speed Tests.json"]
+
+[window]
+size = [900, 760]
