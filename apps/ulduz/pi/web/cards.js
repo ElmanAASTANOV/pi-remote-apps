@@ -30,7 +30,7 @@ const SIZES = "(min-width:1700px) 16vw, (min-width:1200px) 19vw, (min-width:900p
 
 function card(m, { resume = false, part = 0 } = {}) {
   const p = progress.of(m), named = !m.cover && !m.wide;
-  const label = [part && `Part ${part}`, m.title, m.year, resume && p && `${length(p.d - p.t)} left`].filter(Boolean).join(", ");
+  const label = [part && tr("Part {n}", { n: part }), m.title, m.year, resume && p && tr("{time} left", { time: length(p.d - p.t) })].filter(Boolean).join(", ");
   const el = h("a.card", { href: resume ? `/watch/${m.id}` : `/movie/${m.id}`, "data-id": m.id, "aria-label": label, draggable: "false" },
     art(m, SIZES),
     !named && h("span.name", {}, m.title),
@@ -72,11 +72,11 @@ const peek = {
       h("a", { href: `/movie/${m.id}`, "data-id": m.id, tabindex: -1, "aria-hidden": "true" }, art(m, `${Math.round(w)}px`), (m.cover || m.wide) && h("span.name", {}, m.title), p && h("span.bar", {}, h("i", { style: { width: `${(p.t / p.d) * 100}%` } }))),
       h("div.about", {},
         h("div.acts", {},
-          h("a.round.white", { href: `/watch/${m.id}`, "aria-label": p ? "Resume" : "Play", title: p ? "Resume" : "Play" }, icon("play")),
-          h("a.round", { href: `/movie/${m.id}`, "data-id": m.id, "aria-label": "More info", title: "More info" }, icon("info")),
-          p && h("span.left", {}, `${length(p.d - p.t)} left`)),
+          h("a.round.white", { href: `/watch/${m.id}`, "aria-label": p ? tr("Resume") : tr("Play"), title: p ? tr("Resume") : tr("Play") }, icon("play")),
+          h("a.round", { href: `/movie/${m.id}`, "data-id": m.id, "aria-label": tr("More info"), title: tr("More info") }, icon("info")),
+          p && h("span.left", {}, tr("{time} left", { time: length(p.d - p.t) }))),
         facts(m),
-        m.genres.length > 0 && h("p.genres", {}, m.genres.slice(0, 3).join(" · "))));
+        m.genres.length > 0 && h("p.genres", {}, m.genres.slice(0, 3).map(genre).join(" · "))));
     el.addEventListener("pointerleave", () => this.close());
     document.body.append(el);
     // it grows out of the card, around the middle of the picture

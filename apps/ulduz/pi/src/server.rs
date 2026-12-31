@@ -16,6 +16,7 @@ use std::{
 use std::os::fd::AsRawFd;
 
 pub struct Asset { pub url: &'static str, pub kind: &'static str, pub zipped: bool, pub body: &'static [u8] }
+pub struct Page { language: &'static str, tag: &'static str, body: &'static [u8] }
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 
 const FOREVER: &str = "public, max-age=31536000, immutable";
@@ -52,6 +53,20 @@ impl App {
     }
     /// A film that somebody watches keeps the one it began with.
     pub fn lib(&self) -> Arc<Library> { self.lib.read().unwrap_or_else(|e| e.into_inner()).clone() }
+
+    fn page(&self) -> &'static Page {
+        let language = &lock(&self.settings).language;
+        PAGES.iter().find(|p| p.language == language).unwrap_or(&PAGES[0])
+    }
+    /// The page speaks the language that the person has in Pi Remote. The window tells it with each question.
+    pub fn speak(&self, language: &str) -> Result<()> {
+        let mut settings = lock(&self.settings);
+        if !PAGES.iter().any(|p| p.language == language) || settings.language == language { return Ok(()) }
+        settings.language = language.into();
+        // the file is there only once somebody has chosen, see `NAME`
+        if settings.lock.is_some() { settings.save(&self.data)? }
+        Ok(())
+    }
 
     /// Takes a new password, a new folder, or both. It is saved first, so that a power cut leaves the old or the new.
     pub fn choose(&self, password: Option<&str>, folder: Option<PathBuf>) -> Result<()> {
@@ -258,9 +273,12 @@ fn answer(app: &App, r: &Request) -> Reply {
     let id = || rest.first().and_then(|n| n.parse::<i64>().ok());
     match (first, rest.len()) {
         // the page finds out by itself what to show
-        ("" | "search" | "upload", 0) | ("movie" | "watch" | "edit", 1) => fresh(r, PAGE_TAG, || zipped(r, "text/html; charset=utf-8", ASK, Body::Fixed(PAGE)))
+        ("" | "search" | "upload", 0) | ("movie" | "watch" | "edit", 1) => {
+            let page = app.page();
+            fresh(r, page.tag, || zipped(r, "text/html; charset=utf-8", ASK, Body::Fixed(page.body)))
             .with("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
-            .with("Referrer-Policy", "no-referrer"),
+            .with("Referrer-Policy", "no-referrer")
+        }
         ("a", 2) => match ASSETS.iter().find(|a| a.url == r.path) {
             Some(a) if a.zipped => zipped(r, a.kind, FOREVER, Body::Fixed(a.body)),
             Some(a) => Reply::new("200 OK", a.kind, FOREVER, Body::Fixed(a.body)),

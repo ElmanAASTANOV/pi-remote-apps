@@ -14,22 +14,22 @@ function drawSheet(m) {
   const words = [...new Set(m.subtitles.map(s => language(s.lang)))].join(", ");
   const kind = m.codecs ? m.codecs.split(",").map(c => CODECS[c.split(".")[0]] || (c.startsWith("mp4a") ? "AAC" : c)).join(" + ") : m.kind.split("/")[1].replace("x-", "").toUpperCase();
   return h("div.panel", { role: "dialog", "aria-modal": "true", "aria-label": m.title },
-    iconButton("close", "Close", () => leave("/"), ".shut"),
+    iconButton("close", tr("Close"), () => leave("/"), ".shut"),
     h("div.scene", {}, art(m, "(min-width:960px) 920px, 100vw", "wide", true)),
     h("div.inner", {},
       h("h1", { class: m.title.length > 22 ? "long" : null }, m.title),
-      p && h("div.far", {}, h("span.bar", {}, h("i", { style: { width: `${(p.t / p.d) * 100}%` } })), h("span", {}, `${length(p.d - p.t)} left`)),
+      p && h("div.far", {}, h("span.bar", {}, h("i", { style: { width: `${(p.t / p.d) * 100}%` } })), h("span", {}, tr("{time} left", { time: length(p.d - p.t) }))),
       h("div.acts", {},
-        h("a.button.white", { href: `/watch/${m.id}`, "data-first": true }, icon("play"), p ? "Resume" : "Play"),
-        p && h("button.button.glass", { type: "button", onclick: () => { progress.drop(m); go(`/watch/${m.id}`); } }, icon("again"), "From the start"),
-        p && h("button.button.bare", { type: "button", onclick: () => { progress.drop(m); drawHome(); showSheet(m, null, true); say("Removed from Continue watching"); } }, "Forget my place"),
-        memory.get("in", false) && h("a.button.glass", { href: `/edit/${m.id}` }, icon("pen"), "Edit")),
-      no && h("p.warning", {}, icon("info"), h("span", {}, no + " Another browser may play it. To play it everywhere, convert it to MP4 with H.264 and AAC.")),
+        h("a.button.white", { href: `/watch/${m.id}`, "data-first": true }, icon("play"), p ? tr("Resume") : tr("Play")),
+        p && h("button.button.glass", { type: "button", onclick: () => { progress.drop(m); go(`/watch/${m.id}`); } }, icon("again"), tr("From the start")),
+        p && h("button.button.bare", { type: "button", onclick: () => { progress.drop(m); drawHome(); showSheet(m, null, true); say(tr("Removed from Continue watching")); } }, tr("Forget my place")),
+        memory.get("in", false) && h("a.button.glass", { href: `/edit/${m.id}` }, icon("pen"), tr("Edit"))),
+      no && h("p.warning", {}, icon("info"), h("span", {}, tr("{trouble} Another browser may play it. To play it everywhere, convert it to MP4 with H.264 and AAC.", { trouble: no }))),
       h("div.split", {},
-        h("div", {}, facts(m), h("p.story", {}, m.story || "There is no story for this film yet.")),
-        h("dl", {}, directors.length > 0 && fact(directors.length > 1 ? "Directors" : "Director", directors.flatMap((d, i) => [i > 0 && ", ", h("a", { href: `/search?q=${encodeURIComponent(d)}` }, d)])), line.length === 1 && fact("Series", m.series), fact("Genres", m.genres.join(", ")), fact("Sound", sound), fact("Subtitles", words), fact("File", `${weight(m.size)}, ${kind}`))),
+        h("div", {}, facts(m), h("p.story", {}, m.story || tr("There is no story for this film yet."))),
+        h("dl", {}, directors.length > 0 && fact(directors.length > 1 ? tr("Directors") : tr("Director"), directors.flatMap((d, i) => [i > 0 && ", ", h("a", { href: `/search?q=${encodeURIComponent(d)}` }, d)])), line.length === 1 && fact(tr("Series"), m.series), fact(tr("Genres"), m.genres.map(genre).join(", ")), fact(tr("Sound"), sound), fact(tr("Subtitles"), words), fact(tr("File"), `${weight(m.size)}, ${kind}`))),
       line.length > 1 && h("section.alike.series", {}, h("h2", {}, m.series), h("div.grid", {}, line.map(p => { const c = card(p.m, { part: p.n }); if (p.m.id === m.id) c.setAttribute("aria-current", "true"); return c; }))),
-      more.length > 0 && h("section.alike", {}, h("h2", {}, "Similar films"), h("div.grid", {}, more.map(o => card(o))))));
+      more.length > 0 && h("section.alike", {}, h("h2", {}, tr("Similar films")), h("div.grid", {}, more.map(o => card(o))))));
 }
 
 /// The cover grows into the page where the browser can do that. `from` is the card it comes from.

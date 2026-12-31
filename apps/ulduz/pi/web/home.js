@@ -22,8 +22,8 @@ function hero(m) {
       facts(m),
       m.story && h("p.story", {}, m.story),
       h("div.acts", {},
-        h("a.button.white", { href: `/watch/${m.id}` }, icon("play"), p ? "Resume" : "Play"),
-        h("a.button.glass", { href: `/movie/${m.id}`, "data-id": m.id }, icon("info"), "More info"))));
+        h("a.button.white", { href: `/watch/${m.id}` }, icon("play"), p ? tr("Resume") : tr("Play")),
+        h("a.button.glass", { href: `/movie/${m.id}`, "data-id": m.id }, icon("info"), tr("More info")))));
 }
 
 function genreRows() {
@@ -42,19 +42,19 @@ function drawHome() {
   home.replaceChildren(...[
     hero(star()),
     h("div.rows", {},
-      going.length > 0 && row("Continue watching", going, { resume: true }),
-      row("Recently added", movies.slice(0, NEWEST)),
+      going.length > 0 && row(tr("Continue watching"), going, { resume: true }),
+      row(tr("Recently added"), movies.slice(0, NEWEST)),
       allSeries().map(s => row(s.name, s.list)),
-      genreRows().map(g => row(g.name, g.list)),
+      genreRows().map(g => row(genre(g.name), g.list)),
       // whoever has many movies can find each of them here
-      movies.length > NEWEST && h("section.every", {}, h("h2", {}, "All films"), h("div.grid", {}, [...movies].sort((a, b) => a.title.localeCompare(b.title)).map(m => card(m))))),
+      movies.length > NEWEST && h("section.every", {}, h("h2", {}, tr("All films")), h("div.grid", {}, [...movies].sort((a, b) => a.title.localeCompare(b.title)).map(m => card(m))))),
   ]);
   for (const r of $$(".row", home)) { const x = where.get(r.dataset.row); if (x) $(".track", r).scrollLeft = x; }
 }
 
 function empty() {
-  if (unreachable) return h("section.empty", {}, mark("spin"), h("h1", {}, "Ulduz doesn’t answer"), h("p", {}, "Check that the device with your films is on and that you are on the same Wi-Fi. This page tries again by itself."));
-  if (waiting) return h("section.empty", {}, mark("spin"), h("h1", {}, "Looking for your films"), h("p", {}, "They appear here as Ulduz finds them."));
-  return h("section.empty", {}, mark("wheel"), h("h1", {}, "No films yet"), h("p", {}, "Upload one here, or copy it into the folder that you chose in Pi Remote. MP4 files with H.264 video and AAC sound play in every browser."),
-    h("a.button.white", { href: "/upload" }, icon("up"), "Upload a film"));
+  if (unreachable) return h("section.empty", {}, mark("spin"), h("h1", {}, tr("Ulduz doesn’t answer")), h("p", {}, tr("Check that the device with your films is on and that you are on the same Wi-Fi. This page tries again by itself.")));
+  if (waiting) return h("section.empty", {}, mark("spin"), h("h1", {}, tr("Looking for your films")), h("p", {}, tr("They appear here as Ulduz finds them.")));
+  return h("section.empty", {}, mark("wheel"), h("h1", {}, tr("No films yet")), h("p", {}, tr("Upload one here, or copy it into the folder that you chose in Pi Remote. MP4 files with H.264 video and AAC sound play in every browser.")),
+    h("a.button.white", { href: "/upload" }, icon("up"), tr("Upload a film")));
 }

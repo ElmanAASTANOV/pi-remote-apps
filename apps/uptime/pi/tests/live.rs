@@ -345,6 +345,21 @@ fn tells_when_it_goes_down_and_up() {
     let past = b.ask(json!({ "do": "one", "id": id }));
     assert!(past["falls"].as_array().unwrap().len() == 1 && past["falls"][0][1].is_u64() && past["hours"].as_array().is_some_and(|h| !h.is_empty()), "{past}");
 
+    // It speaks the language of the last window, also when no window is open, and after a restart.
+    b.ask(json!({ "do": "state", "language": "de" }));
+    b.ask(json!({ "do": "state", "language": "xx" }));
+    b.stop();
+    b.start();
+    site.status.store(500, Ordering::Relaxed);
+    until("it answers", || b.ask_as(user("pi"), &json!({ "do": "hurry" }))["error"].is_null());
+    assert_eq!(b.becomes(id, "down")["why"], "It answered with 500", "the window translates this itself");
+    until("a German message", || inbox.asked.lock().unwrap().len() == 4);
+    assert!(inbox.asked.lock().unwrap()[3].ends_with("Shop ist ausgefallen\nEs hat mit 500 geantwortet"), "{}", inbox.asked.lock().unwrap()[3]);
+    site.status.store(200, Ordering::Relaxed);
+    b.ask(json!({ "do": "hurry" }));
+    b.becomes(id, "up");
+    until("another German message", || inbox.asked.lock().unwrap().len() == 5);
+
     // While it is paused nobody asks. What it was is still known afterwards.
     b.ask(json!({ "do": "pause", "id": id, "paused": true }));
     let before = site.asked.lock().unwrap().len();
@@ -464,6 +479,8 @@ fn has_a_page_only_if_wanted() {
     b.ask(json!({ "do": "page", "on": true }));
     let page = b.page();
     assert!(page.starts_with("HTTP/1.1 200") && page.contains("All services answer") && page.contains("&lt;b&gt;Shop") && !page.contains("private"), "{page}");
+    b.ask(json!({ "do": "state", "language": "az" }));
+    assert!(b.page().contains("<html lang=az>") && b.page().contains("Bütün xidmətlər cavab verir"), "{}", b.page());
 }
 
 #[test]

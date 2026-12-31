@@ -25,14 +25,14 @@ function render(from) {
   if (page === "upload" || (page === "edit" && m)) {
     hideSearch();
     if ($("#desk").hidden || deskFor !== (m?.id || 0)) showDesk(m);
-    document.title = m ? `Edit ${m.title} – Ulduz` : "Upload – Ulduz";
+    document.title = `${m ? tr("Edit {title}", { title: m.title }) : tr("Upload")} – Ulduz`;
     return;
   }
   hideDesk();
-  if (page === "search") { const fresh = !document.body.classList.contains("finding"); if (fresh) scrollTo(0, 0); showSearch(new URLSearchParams(location.search).get("q") || ""); document.title = "Search – Ulduz"; return; }
+  if (page === "search") { const fresh = !document.body.classList.contains("finding"); if (fresh) scrollTo(0, 0); showSearch(new URLSearchParams(location.search).get("q") || ""); document.title = `${tr("Search")} – Ulduz`; return; }
   hideSearch();
   document.title = "Ulduz";
-  if (["movie", "watch", "edit"].includes(page) && !unreachable) { history.replaceState(history.state, "", "/"); if (movies.length) say("This film is no longer here"); }
+  if (["movie", "watch", "edit"].includes(page) && !unreachable) { history.replaceState(history.state, "", "/"); if (movies.length) say(tr("This film is no longer here")); }
 }
 function hold(on) { if (!shown) document.documentElement.classList.toggle("held", on); }
 
@@ -96,6 +96,10 @@ addEventListener("pointerdown", () => { keys.used = false; document.documentElem
 
 addEventListener("scroll", () => $("#top").classList.toggle("solid", scrollY > 24), { passive: true });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - loadedAt > 20000) refresh(); });
+
+// what stands in the page itself
+for (const el of $$("#top, #top *")) for (const name of ["aria-label", "placeholder"]) if (el.hasAttribute(name)) el.setAttribute(name, tr(el.getAttribute(name)));
+$("#up span").textContent = tr("Upload");
 
 (async () => {
   startSearch();

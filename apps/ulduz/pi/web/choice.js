@@ -18,9 +18,9 @@ function choice(label, input, known, { many = false, what }) {
     const fresh = typed && word() && !all.some(([n]) => sameName(n, word()));
     const option = (name, text, more, on) => h("li.option", { role: "option", "aria-selected": String(on), "data-name": name, onclick: () => pick(name) }, on ? icon("check") : h("span.i"), h("span.name-of", {}, text), more && h("span.count", {}, more));
     fillWith(list,
-      fits.map(([n, count]) => option(n, n, count && `${count} ${count === 1 ? "film" : "films"}`, have.some(o => sameName(o, n)))),
-      fresh && option(word(), `Add “${word()}”`, `new ${what}`, false),
-      !fits.length && !fresh && h("li.none-yet", {}, `No ${what} yet. Type a name to add one.`));
+      fits.map(([n, count]) => option(n, n, count && tr("{n} film // {n} films", { n: count }), have.some(o => sameName(o, n)))),
+      fresh && option(word(), tr("Add “{name}”", { name: word() }), tr("new"), false),
+      !fits.length && !fresh && h("li.none-yet", {}, tr(what === "director" ? "No director yet. Type a name to add one." : "No series yet. Type a name to add one.")));
     at = -1;
     const closed = list.hidden;
     list.hidden = false;
@@ -73,7 +73,7 @@ function choice(label, input, known, { many = false, what }) {
   });
   // a press on the list must not take the focus out of the field
   list.addEventListener("mousedown", e => e.preventDefault());
-  const arrow = h("button.unfold", { type: "button", tabindex: -1, "aria-label": `Show every ${what}`, onmousedown: e => e.preventDefault(), onclick: () => { if (open()) close(); else { input.focus(); show(); } } }, icon("down"));
+  const arrow = h("button.unfold", { type: "button", tabindex: -1, "aria-label": tr(what === "director" ? "Show every director" : "Show every series"), onmousedown: e => e.preventDefault(), onclick: () => { if (open()) close(); else { input.focus(); show(); } } }, icon("down"));
   return h("div.f", {}, h("label", { for: id }, label), h("div.combo", {}, input, arrow, list));
 }
 

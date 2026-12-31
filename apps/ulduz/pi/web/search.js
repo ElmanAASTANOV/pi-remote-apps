@@ -5,7 +5,7 @@ function search(q) {
   const words = fold(q).split(" ").filter(Boolean);
   if (!words.length) return [];
   const rank = m => {
-    const title = fold(m.title), rest = fold([m.year, ...m.genres, ...(m.directors || []), m.series].filter(Boolean).join(" ")), story = fold(m.story || "");
+    const title = fold(m.title), rest = fold([m.year, ...m.genres, ...m.genres.map(genre), ...(m.directors || []), m.series].filter(Boolean).join(" ")), story = fold(m.story || "");
     let sum = title.startsWith(words.join(" ")) ? 50 : 0;
     for (const w of words) {
       const s = (" " + title).includes(" " + w) ? 20 : (" " + rest).includes(" " + w) ? 12 : w.length > 1 && title.includes(w) ? 8 : w.length > 3 && (" " + story).includes(" " + w) ? 2 : 0;
@@ -24,9 +24,9 @@ function drawResults(q) {
   // the same movies again: leave them alone, so nothing flickers while typing
   if (box.dataset.q && old.length && old.join() === found.map(m => m.id).join()) { box.dataset.q = q; $("h1", box).textContent = headline(q, found); return; }
   box.dataset.q = q;
-  box.replaceChildren(h("h1", {}, headline(q, found)), found.length ? h("div.grid", {}, found.map(m => card(m))) : h("p.none", {}, "Try fewer letters, a director, a genre such as “comedy”, or a year."));
+  box.replaceChildren(h("h1", {}, headline(q, found)), found.length ? h("div.grid", {}, found.map(m => card(m))) : h("p.none", {}, tr("Try fewer letters, a director, a genre such as “comedy”, or a year.")));
 }
-const headline = (q, found) => found.length ? `${found.length} ${found.length === 1 ? "film" : "films"} for “${q}”` : `Nothing found for “${q}”`;
+const headline = (q, found) => found.length ? tr("{n} film for “{q}” // {n} films for “{q}”", { n: found.length, q }) : tr("Nothing found for “{q}”", { q });
 
 function showSearch(q) {
   $("#home").hidden = true;
@@ -34,7 +34,7 @@ function showSearch(q) {
   document.body.classList.add("finding");
   const input = $("#find input");
   if (input.value !== q && document.activeElement !== input) input.value = q;
-  if (q) drawResults(q); else { $("#results").dataset.q = ""; $("#results").replaceChildren(h("h1.dim", {}, "What do you want to watch?"), h("div.grid", {}, movies.slice(0, 12).map(m => card(m)))); }
+  if (q) drawResults(q); else { $("#results").dataset.q = ""; $("#results").replaceChildren(h("h1.dim", {}, tr("What do you want to watch?")), h("div.grid", {}, movies.slice(0, 12).map(m => card(m)))); }
 }
 function hideSearch() {
   if (!document.body.classList.contains("finding")) return;
