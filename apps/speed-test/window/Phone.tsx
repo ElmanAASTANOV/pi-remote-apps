@@ -14,7 +14,7 @@ export function Phone() {
       <header className="bar"><div className="bar-title"><h1>Speed Test</h1><small>{device}</small></div></header>
       <div className="scroll">
         <h1 className="headline" aria-live="polite">{headlineOf(s)}</h1>
-        {s.shown ? <><p className="when">{whenOf(s.shown)}</p><Note key={s.shown.at} test={s.shown} /></> : <p className="when">{hintOf(s)}</p>}
+        {s.shown ? <><p className="when">{whenOf(s.shown)}</p><Note key={s.shown.at} test={s.shown} /></> : <p className="when long">{hintOf(s)}</p>}
         <Trouble s={s} />
         <Results s={s} />
         <Choices s={s} />

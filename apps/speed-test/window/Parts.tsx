@@ -3,6 +3,7 @@ import { pi } from 'kit'
 import { bytes, count, dates, digits } from 'kit/language'
 import { Icon } from 'kit/parts'
 import { diskLevel, ENOUGH, levelOf, mbit, NEEDS, placeOf, placeOfSmall, signalOf, slowPart, type DiskResult, type Kind, type Test } from './facts'
+import { Count, Gauge, type Mark } from './Gauge'
 import { flip, keyOf, look, partsOf, start, stop, useRun, type Part, type Step } from './run'
 import { load, PATH, remove, rename, useBook } from './tests'
 import { say } from './texts'
@@ -79,7 +80,6 @@ const diskName = (at: string, kind: Kind, all: { at: string; kind: Kind }[]) => 
 
 // ---- the gauges
 
-interface Mark { at: number; name: string }
 const NET: Mark[] = [['scale.music', ENOUGH.music], ['scale.video', ENOUGH.video], ['scale.fourK', ENOUGH.fourK], ['scale.files', ENOUGH.files]].map(([name, at]) => ({ at: placeOf(at as number), name: say(name as 'scale.music') }))
 const enough = (at: number): Mark[] => [{ at, name: say('scale.pi') }]
 /** What the needle shows in each step, and the marks around it. */
@@ -92,26 +92,6 @@ const DIALS: Record<string, { name: string; unit: (n: number) => string; place: 
   smallWrite: { name: say('small'), unit: (n) => say('unit.files', { n: count(Math.round(n)) as never }), place: placeOfSmall, marks: enough(placeOfSmall(NEEDS.smallWrite)) },
   smallRead: { name: say('small'), unit: (n) => say('unit.files', { n: count(Math.round(n)) as never }), place: placeOfSmall, marks: enough(placeOfSmall(NEEDS.smallRead)) },
 }
-const SWEEP = 118 // degrees to each side of the top
-const angle = (place: number) => (place * 2 - 1) * SWEEP
-const spot = (place: number, r: number) => { const a = (angle(place) * Math.PI) / 180; return [Math.sin(a) * r, -Math.cos(a) * r].map((n) => Math.round(n * 100) / 100) as [number, number] }
-const ARC = `M${spot(0, 80).join(' ')}A80 80 0 1 1 ${spot(1, 80).join(' ')}`
-/** The numbers stand beside it as text, so a screen reader leaves it out. */
-function Gauge({ place, past, marks, large, busy }: { place: number | null; past?: number | undefined; marks: Mark[]; large?: boolean; busy?: boolean }) {
-  return (
-    <svg className={`gauge${large ? ' large' : ''}${busy ? ' busy' : ''}`} viewBox={large ? '-170 -112 340 166' : '-92 -92 184 134'} aria-hidden="true">
-      <path className="groove" d={ARC} />
-      <path className="fill" d={ARC} pathLength={100} style={{ strokeDasharray: `${(place ?? 0) * 100} 200`, opacity: place === null ? 0 : 1 }} />
-      {marks.map(({ at, name }) => {
-        const [[x, y], [u, v], [tx, ty]] = [spot(at, 73), spot(at, 87), spot(at, 97)]
-        return <g key={name}><line className="mark" x1={x} y1={y} x2={u} y2={v} />{large && <text x={tx} y={ty + 4} textAnchor={tx < -12 ? 'end' : tx > 12 ? 'start' : 'middle'}>{name}</text>}</g>
-      })}
-      {past !== undefined && (([x, y], [u, v]) => <line className="past" x1={x} y1={y} x2={u} y2={v} />)(spot(past, 70), spot(past, 90))}
-      <g className="needle" style={{ transform: `rotate(${angle(place ?? 0)}deg)` }}><path d="M-4.5 0L-1 -60Q0 -62 1 -60L4.5 0Z" /><circle r="7" /></g>
-    </svg>
-  )
-}
-
 /** One large gauge, and beside it what comes and what is done. It is there while a test runs, and before the first one. */
 export function Stage({ s }: { s: Speed }) {
   const now = s.running && s.step!.part ? s.step! : null
@@ -120,14 +100,22 @@ export function Stage({ s }: { s: Speed }) {
   const same = (step: Step) => !!now && now.part === step.part && (now.is === step.is || (now.is === 'delay' && step.is === 'down') || (now.is === 'smallWrite' && step.is === 'smallRead'))
   const at = steps.findIndex(same)
   const dial = DIALS[now && now.is !== 'delay' ? now.is : (steps[0]?.is ?? 'down')]!
+  const [wakes, wake] = useState(false)
+  useEffect(() => {
+    if (!s.running) return
+    wake(true)
+    const timer = setTimeout(() => wake(false), 480)
+    return () => { clearTimeout(timer); wake(false) }
+  }, [s.running])
   if (!steps.length) return null
+  const arrived = !!now && s.speed !== null && s.reached[keyOf(now.part, now.is)] !== undefined
   return (
     <section className="stage">
       <div className="dial">
-        <Gauge large busy={!!now && s.speed === null} place={s.speed === null ? null : dial.place(s.speed)} marks={dial.marks} />
-        <p className="number"><b>{s.speed === null ? '–' : dial.unit(s.speed)}</b><small>{now ? `${nameOfPart(now.part)} · ${dial.name}` : ' '}</small></p>
+        <Gauge large busy={s.running && s.speed === null && !wakes} wakes={wakes && s.speed === null} flows={s.speed !== null && !arrived} arrived={arrived} place={s.speed === null ? null : dial.place(s.speed)} marks={dial.marks} />
+        <p className={`number${arrived ? ' arrived' : ''}`}><b>{s.speed === null ? '–' : <Count key={now ? keyOf(now.part, now.is) : ''} value={s.speed} say={dial.unit} />}</b><small>{now ? `${nameOfPart(now.part)} · ${dial.name}` : ' '}</small></p>
       </div>
-      <ol className="steps" aria-label={say('steps')}>
+      <ol className={`steps${at >= 0 ? ' on' : ''}`} style={{ '--at': Math.max(at, 0) }} aria-label={say('steps')}>
         {steps.map((step, i) => {
           const reached = s.reached[keyOf(step.part, step.is)], failed = step.part in s.problems, done = s.running && (reached !== undefined || i < at)
           const { name, unit } = DIALS[step.is]!
@@ -140,18 +128,20 @@ export function Stage({ s }: { s: Speed }) {
 
 // ---- what came of it
 
+/** The needles start one after the other, in ms. */
+const APART = 110
 interface Way { is: string; value: number | undefined; before: number | undefined }
-function Small({ is, value, before }: Way) {
+function Small({ is, value, before, wait }: Way & { wait: number }) {
   const { name, unit, place, marks } = DIALS[is]!
   const past = value !== undefined && before !== undefined && unit(before) !== unit(value) ? before : undefined
-  return <li><Gauge place={value === undefined ? null : place(value)} past={past === undefined ? undefined : place(past)} marks={marks} /><b>{value === undefined ? '–' : unit(value)}</b><span>{name}</span><small>{past === undefined ? ' ' : say('before', { value: unit(past) })}</small></li>
+  return <li><Gauge place={value === undefined ? null : place(value)} past={past === undefined ? undefined : place(past)} marks={marks} wait={wait} /><b>{value === undefined ? '–' : <Count value={value} say={unit} wait={wait} />}</b><span>{name}</span><small>{past === undefined ? ' ' : say('before', { value: unit(past) })}</small></li>
 }
-function Card({ s, part, title, note, verdict, hints, ways, slow, bad }: { s: Speed; part: Part; title: string; note?: string | null | undefined; verdict: string | null; hints: (string | null | undefined | false)[]; ways: Way[]; slow: boolean; bad?: boolean }) {
+function Card({ s, part, title, note, verdict, hints, ways, slow, bad, nth }: { /** Which gauge of all is its first one. */ nth: number; s: Speed; part: Part; title: string; note?: string | null | undefined; verdict: string | null; hints: (string | null | undefined | false)[]; ways: Way[]; slow: boolean; bad?: boolean }) {
   const problem = s.problems[part]
   return (
-    <section className={`part${slow ? ' slow' : ''}${ways.length > 1 ? ' two' : ''}`} aria-label={title}>
+    <section className={`part${slow ? ' slow' : ''}${ways.length > 1 ? ' two' : ''}`} style={{ '--nth': nth }} aria-label={title}>
       <header><h2>{title}</h2>{slow && <em className="tag"><Icon name="warning" size={12} />{say('slow.tag')}</em>}{note && <small>{note}</small>}</header>
-      <ul>{ways.map((w) => <Small key={w.is} {...w} />)}</ul>
+      <ul>{ways.map((w, n) => <Small key={w.is} {...w} wait={(nth + n) * APART} />)}</ul>
       {problem ? <p className="verdict bad"><Icon name="warning" size={15} />{problem}</p> : verdict && <p className={`verdict${bad ? ' bad' : ''}`}>{verdict}</p>}
       {(hints.filter(Boolean) as string[]).map((h) => <p key={h} className="hint">{h}</p>)}
     </section>
@@ -173,15 +163,15 @@ export function Results({ s }: { s: Speed }) {
   const signal = wifi && wifi.signal !== null ? say(`signal.${signalOf(wifi.signal)}`) : null
   return (
     <div className="parts">
-      {shows('internet', internet) && <Card s={s} part="internet" title={say('internet')} slow={slow.is === 'internet' || (slow.is === 'wifi' && !home)} verdict={internet ? say(`level.${levelOf(internet.download)}`) : null}
+      {shows('internet', internet) && <Card nth={0} s={s} part="internet" title={say('internet')} slow={slow.is === 'internet' || (slow.is === 'wifi' && !home)} verdict={internet ? say(`level.${levelOf(internet.download)}`) : null}
         hints={[internet && say('delay', { ms: short(internet.delay) }), internet && internet.delay > 100 && say('hint.delay'), !shows('home', home) && signal]}
         ways={[{ is: 'down', value: internet?.download, before: past.internet?.download }, { is: 'up', value: internet?.upload, before: past.internet?.upload }]} />}
-      {shows('home', home) && <Card s={s} part="home" title={say('home')} slow={slow.is === 'home' || slow.is === 'wifi'} verdict={home ? say(`level.${levelOf(home.speed)}`) : null}
+      {shows('home', home) && <Card nth={2} s={s} part="home" title={say('home')} slow={slow.is === 'home' || slow.is === 'wifi'} verdict={home ? say(`level.${levelOf(home.speed)}`) : null}
         hints={[home && home.delay !== null && say('delay', { ms: short(home.delay) }), signal, home && (home.way === 'vpn' ? say('hint.vpn') : say(home.busy ? 'hint.busy' : 'hint.ssh'))]}
         ways={[{ is: 'home', value: home?.speed, before: past.home?.speed }]} />}
-      {all.map(({ at, kind, is }) => {
+      {all.map(({ at, kind, is }, n) => {
         const level = is && diskLevel(is), old = past.disk(at)
-        return <Card key={at} s={s} part={at} title={diskName(at, kind, all)} note={is?.name} slow={slow.is === 'disk' && slow.at === at} bad={level === 'slow'} verdict={level ? (level === 'slow' ? say(kind === 'card' ? 'disk.slowCard' : 'disk.slowDisk') : say(`disk.${level}`)) : null}
+        return <Card key={at} nth={3 + n * 2} s={s} part={at} title={diskName(at, kind, all)} note={is?.name} slow={slow.is === 'disk' && slow.at === at} bad={level === 'slow'} verdict={level ? (level === 'slow' ? say(kind === 'card' ? 'disk.slowCard' : 'disk.slowDisk') : say(`disk.${level}`)) : null}
           hints={[is && say('hint.small', { write: count(is.smallWrite), read: count(is.smallRead), needWrite: count(NEEDS.smallWrite), needRead: count(NEEDS.smallRead) })]}
           ways={[{ is: 'write', value: is?.write, before: old?.write }, { is: 'read', value: is?.read, before: old?.read }]} />
       })}
