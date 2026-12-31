@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { build, context } from 'esbuild'
-import { allApps, harmless, LIMITS, readApp, ROOT } from './app.mjs'
+import { allApps, harmless, hasProgram, LIMITS, readApp, ROOT } from './app.mjs'
 
 export const DIST = path.join(ROOT, 'dist')
 const PLAIN = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/
@@ -17,7 +17,7 @@ export function bundle(from, to, watch) {
   if (!main) return null
   const how = {
     entryPoints: { main }, outdir: to, bundle: true, minify: !watch, format: 'iife', target: ['es2022', 'safari16', 'chrome96'], charset: 'utf8', legalComments: 'none', logLevel: 'warning',
-    alias: { kit: path.join(ROOT, 'kit/kit.ts'), 'kit/kit.css': path.join(ROOT, 'kit/kit.css'), react: 'preact/compat', 'react-dom': 'preact/compat' }, nodePaths: [path.join(ROOT, 'node_modules')], jsx: 'automatic', jsxImportSource: 'preact',
+    alias: { kit: path.join(ROOT, 'kit/kit.ts'), 'kit/kit.css': path.join(ROOT, 'kit/kit.css'), 'kit/parts': path.join(ROOT, 'kit/parts.tsx'), 'kit/parts.css': path.join(ROOT, 'kit/parts.css'), react: 'preact/compat', 'react-dom': 'preact/compat' }, nodePaths: [path.join(ROOT, 'node_modules')], jsx: 'automatic', jsxImportSource: 'preact',
   }
   return watch ? context(how) : build(how)
 }
@@ -89,13 +89,16 @@ export function sumOf(files) {
   return all.digest('hex')
 }
 
+/** The one file that the Pi may run. */
+export const PROGRAM = 'program'
+
 function tar(files) {
   const parts = []
   for (const [name, bytes] of files) {
     const head = Buffer.alloc(512)
     head.write(name, 0, 100)
     const put = (n, at, length) => head.write(`${n.toString(8).padStart(length - 1, '0')}\0`, at, length)
-    put(0o644, 100, 8); put(0, 108, 8); put(0, 116, 8); put(bytes.length, 124, 12); put(0, 136, 12)
+    put(name === PROGRAM ? 0o755 : 0o644, 100, 8); put(0, 108, 8); put(0, 116, 8); put(bytes.length, 124, 12); put(0, 136, 12)
     head.write('        ', 148); head.write('0', 156); head.write('ustar\x0000', 257, 'latin1')
     head.write(`${head.reduce((a, b) => a + b, 0).toString(8).padStart(6, '0')}\0 `, 148, 8)
     parts.push(head, bytes, Buffer.alloc((512 - (bytes.length % 512)) % 512))
@@ -109,23 +112,26 @@ function keep(name, bytes, end = '') {
   return { name: file, size: bytes.length, sha256: sha(bytes) }
 }
 
+/** The program of an app for one kind of Pi, as scripts/build-pi made it. */
+function programOf(id, from, chip) {
+  const file = path.join(from, `pi/dist/${id}-${chip}`)
+  if (!fs.existsSync(file)) throw new Error(`${id}: ${path.relative(ROOT, file)} is not built. Run scripts/build-pi ${id}`)
+  const bytes = fs.readFileSync(file)
+  if (bytes.length > LIMITS.program) throw new Error(`${id}: ${chip} is larger than ${LIMITS.program / 1e6} MB`)
+  if (bytes.readUInt16LE(18) !== (chip === 'arm' ? 40 : 183)) throw new Error(`${id}: ${chip} is built for another chip`)
+  return bytes
+}
+const CHIPS = ['arm', 'arm64']
+
 /** Gives what the list says about the app. */
 export async function buildApp(id) {
   const { from, wrong, changes, pictures, ...app } = readApp(id)
   if (wrong.length) throw new Error(`${id}: ${wrong.join('; ')}`)
-  const entry = { id, name: app.name, about: app.about, version: app.version, type: app.type, 'pi-remote': app['pi-remote'], needs: app.needs, may: app.may, ...(app.window && { window: app.window }), icon: app.icon }
+  const entry = { id, name: app.name, about: app.about, version: app.version, type: app.type, 'pi-remote': app['pi-remote'], needs: app.needs, may: app.may, ...(app.window && { window: app.window }), ...(app.opens && { opens: app.opens }), ...(app.service && { service: app.service }), icon: app.icon }
   // Only the Store needs these, so they are not on the Pi. Pi Remote gets a picture when somebody looks at the app.
   const shown = { color: app.color, points: app.points, pictures: Object.fromEntries(Object.entries(pictures).map(([look, bytes]) => [look, keep(`${id}-${app.version}-${look}`, bytes, '.webp')])) }
   if (app.type === 'system') {
-    const files = {}
-    for (const chip of ['arm', 'arm64']) {
-      const program = path.join(from, `pi/dist/${id}-${chip}`)
-      if (!fs.existsSync(program)) throw new Error(`${id}: ${path.relative(ROOT, program)} is not built. Run scripts/build-pi ${id}`)
-      const bytes = fs.readFileSync(program)
-      if (bytes.length > LIMITS.program) throw new Error(`${id}: ${chip} is larger than ${LIMITS.program / 1e6} MB`)
-      if (bytes.readUInt16LE(18) !== (chip === 'arm' ? 40 : 183)) throw new Error(`${id}: ${chip} is built for another chip`)
-      files[chip] = keep(`${id}-${app.version}-${chip}`, bytes)
-    }
+    const files = Object.fromEntries(CHIPS.map((chip) => [chip, keep(`${id}-${app.version}-${chip}`, programOf(id, from, chip))]))
     return { ...entry, ...shown, changes, files }
   }
   const files = await windowFiles(path.join(from, 'window'))
@@ -140,7 +146,11 @@ export async function buildApp(id) {
   // One line, so that the Pi can say with `cat` what is installed.
   const about = Buffer.from(`${JSON.stringify({ ...entry, sum })}\n`)
   const all = new Map([['app.json', about], ...[...files].map(([name, bytes]) => [`window/${name}`, bytes])])
-  return { ...entry, ...shown, sum, changes, files: { all: keep(`${id}-${app.version}`, gzipSync(tar(all), { level: 9 }), '.tar.gz') } }
+  const pack = (name, files) => keep(name, gzipSync(tar(files), { level: 9 }), '.tar.gz')
+  const packed = hasProgram(app)
+    ? Object.fromEntries(CHIPS.map((chip) => [chip, pack(`${id}-${app.version}-${chip}`, new Map([...all, [PROGRAM, programOf(id, from, chip)]]))]))
+    : { all: pack(`${id}-${app.version}`, all) }
+  return { ...entry, ...shown, sum, changes, files: packed }
 }
 
 if (process.argv[1] === import.meta.filename) {

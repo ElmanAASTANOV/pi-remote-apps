@@ -32,12 +32,19 @@ export interface TextFile { text: string; /** Give it back when you write. */ ve
 export interface Picked { path: string; /** False if the user chose a name for a new file. */ exists: boolean }
 /** Read about every five seconds, once for all windows that ask. */
 export interface Status { /** Load of the processor and use of the memory, 0 to 1. */ cpu: number; memory: number; /** In °C. */ temperature: number | null; disks: { name: string; used: number; size: number }[] }
+export interface ServiceState {
+  running: boolean
+  /** Why it does not run although it should, if so. */
+  problem: string | null
+  /** Where it can be reached: by the name of the Pi and the port, and by each address that Flue has for it. */
+  addresses: string[]
+}
 export type Sign = 'plus' | 'check' | 'edit' | 'trash' | 'up' | 'file' | 'folder' | 'person' | 'people' | 'refresh' | 'chevron'
 export interface Item { label: string; /** A tick beside it. */ on?: boolean; icon?: Sign; note?: string; bad?: boolean; disabled?: boolean }
 
 /** What Pi Remote puts into the name of the frame, so that the first picture is right. */
-interface Start { kit: 1; device: Device; vars: Record<string, string>; kept: Record<string, unknown> }
-type Event = { is: 'vars'; vars: Record<string, string> } | { is: 'front' } | { is: 'seen'; seen: boolean } | { is: 'back' } | { is: 'status'; status: Status }
+interface Start { kit: 1; device: Device; vars: Record<string, string>; kept: Record<string, unknown>; opened?: string }
+type Event = { is: 'vars'; vars: Record<string, string> } | { is: 'front' } | { is: 'seen'; seen: boolean } | { is: 'back' } | { is: 'status'; status: Status } | { is: 'file'; path: string } | { is: 'part'; ok?: unknown; error?: { kind: Kind; message: string } }
 
 function readStart(): Start {
   try {
@@ -81,6 +88,8 @@ function call<T>(what: string, data: Record<string, unknown> = {}): Promise<T> {
 const fronts = new Set<() => void>()
 const statuses = new Set<(status: Status) => void>()
 const looks = new Set<() => void>()
+let followed: { part: (part: unknown) => void; fail: (e: PiError) => void } | null = null
+const opens = new Set<(path: string) => void>()
 const backs: (() => void)[] = []
 let seen = true
 
@@ -96,6 +105,8 @@ function hear(message: { id: number; ok?: never; error?: { kind: Kind; message: 
   if (message.is === 'front') fronts.forEach((run) => run())
   if (message.is === 'seen') { seen = message.seen; looks.forEach((run) => run()) }
   if (message.is === 'back') backs.at(-1)?.()
+  if (message.is === 'part') { if (message.error) followed?.fail(new PiError(message.error.kind, message.error.message)); else followed?.part(message.ok) }
+  if (message.is === 'file') opens.forEach((run) => run(message.path))
   if (message.is === 'status') statuses.forEach((run) => run(message.status))
 }
 window.addEventListener('message', (e) => {
@@ -134,7 +145,7 @@ export const pi = {
     /** Puts a file into the Trash of Pi Remote. */
     trash: (path: string) => call<void>('trash', { path }),
     /** Lets the user choose a file, or a place and a name for a new one. Null if they don't. The app may change it from then on. */
-    pick: (wish: { title: string; /** Where to begin. */ path: string; /** Such as ".md". Only these show. */ ending: string }) => call<Picked | null>('pick', wish),
+    pick: (wish: { title: string; /** Where to begin. */ path: string; /** Such as ".md", or several of them. Only these show. */ ending: string | string[] }) => call<Picked | null>('pick', wish),
     /** Says which file the app uses from now on, one that the user picked. Null goes back to the usual one. */
     use: (path: string | null) => call<void>('use', { path }),
     /** That file, also after the user moved or renamed it in Pi Remote. Null if there is none. */
@@ -142,6 +153,37 @@ export const pi = {
     /** Shows a file in the Text Editor. */
     open: (path: string) => call<void>('open', { path }),
   },
+
+  /**
+   * Asks the program of the app on the Pi. Only for the types `tool` and `service`. It gets `{ do: name, ...data }`, and the
+   * file if you name one. That has to be a file the user picked or opened, or one that app.toml lists. A tool runs only for
+   * this one answer. An answer has up to 2 MB.
+   */
+  ask: <T>(name: string, data: Record<string, unknown> = {}, file?: string) => call<T>('ask', { name, data, file }),
+
+  /**
+   * The same, but the program answers again and again, one line each time, until you call what this gives back. It runs only
+   * while somebody sees the window, and begins anew when they come back. An app can follow one thing at a time.
+   */
+  follow<T>(name: string, data: Record<string, unknown>, onPart: (part: T) => void, onError: (e: PiError) => void = () => {}): () => void {
+    const mine = { part: onPart as (part: unknown) => void, fail: onError }
+    followed = mine
+    call<void>('follow', { name, data }).catch((e) => { if (followed === mine) onError(e) })
+    return () => { if (followed === mine) { followed = null; void call<void>('follow', { name: null }).catch(() => {}) } }
+  },
+
+  /** The program of a `service`, which Stoker runs. The user decides when it runs, so call these only after a click. */
+  service: {
+    state: () => call<ServiceState>('service', { to: 'state' }),
+    start: () => call<ServiceState>('service', { to: 'start' }),
+    stop: () => call<ServiceState>('service', { to: 'stop' }),
+    /** Opens the form of Pi Remote that gives the service a web address through Flue. */
+    address: () => call<void>('service', { to: 'address' }),
+  },
+
+  /** The file that Files opened the app with, if any. `onFile` hears of each later one. Needs `opens` in app.toml. */
+  opened: start.opened ?? null,
+  onFile(run: (path: string) => void): () => void { opens.add(run); return () => opens.delete(run) },
 
   /** Who can sign in to the Pi. Needs `people`. */
   people: () => call<string[]>('people'),

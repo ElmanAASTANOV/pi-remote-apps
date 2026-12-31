@@ -1,0 +1,76 @@
+/** Runs the program of an app on this computer, for ./try. `sample.mjs` of the app may make files for it, or send it something. */
+import { execFileSync, spawn } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { readApp, ROOT } from '../scripts/app.mjs'
+
+const HOME = '/home/pi'
+export class Program {
+  constructor(id) {
+    this.app = readApp(id)
+    this.from = path.join(ROOT, 'apps', id)
+    this.room = path.join(ROOT, 'dist/try', id)
+    this.home = path.join(this.room, 'home')
+    this.data = path.join(this.room, 'data')
+    for (const folder of [this.home, this.data]) fs.mkdirSync(folder, { recursive: true })
+    console.log('Builds the program…')
+    const rust = ['/opt/homebrew/opt/rustup/bin', '/usr/local/opt/rustup/bin'].filter(fs.existsSync)
+    execFileSync('cargo', ['build', '--locked', '--quiet'], { cwd: path.join(this.from, 'pi'), stdio: 'inherit', env: { ...process.env, PATH: [...rust, process.env.PATH].join(':') } })
+    this.file = path.join(this.from, 'pi/target/debug', id)
+    const sample = path.join(this.from, 'sample.mjs')
+    this.sample = fs.existsSync(sample) ? import(sample) : Promise.resolve({})
+    this.ready = this.sample.then((s) => s.files?.(this.home))
+    this.env = { PATH: process.env.PATH, DATA: this.data, PORT: String(this.app.service?.port ?? ''), OWNER: String(process.getuid?.() ?? '') }
+    process.on('exit', () => this.child?.kill())
+    for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(0))
+  }
+
+  start({ name, data = {}, file }) {
+    const args = this.app.type === 'service' ? ['window'] : file ? [path.join(this.home, path.relative(HOME, file))] : []
+    const child = spawn(this.file, args, { env: this.env, stdio: ['pipe', 'pipe', 'inherit'] })
+    child.stdin.on('error', () => {})
+    child.stdin.write(`${JSON.stringify({ ...data, do: name })}\n`)
+    return child
+  }
+
+  get state() {
+    return { running: !!this.child, problem: null, addresses: [`http://127.0.0.1:${this.app.service?.port}`] }
+  }
+
+  async answer(what, request, response) {
+    await this.ready
+    let text = ''
+    for await (const part of request) text += part
+    const wish = text ? JSON.parse(text) : {}
+    const send = (value) => { response.writeHead(200, { 'Content-Type': 'application/json' }); response.end(JSON.stringify(value)) }
+    if (what === 'files') return send(fs.readdirSync(this.home).filter((f) => !/-(wal|shm|journal)$/.test(f)).sort().map((f) => `${HOME}/${f}`))
+    if (what === 'ask') {
+      const child = this.start(wish)
+      if (this.app.type !== 'service') child.stdin.end()
+      let says = ''
+      for await (const part of child.stdout) says += part
+      return send(says ? JSON.parse(says) : { error: { kind: 'other', message: 'The program gave no answer' } })
+    }
+    if (what === 'follow') {
+      const child = this.start(wish)
+      response.writeHead(200, { 'Content-Type': 'text/plain' })
+      response.on('close', () => child.stdin.end())
+      return void child.stdout.pipe(response)
+    }
+    if (what === 'service') {
+      if (wish.to === 'start' && !this.child) {
+        const child = (this.child = spawn(this.file, [], { env: this.env, stdio: 'inherit' }))
+        child.on('exit', () => { if (this.child === child) this.child = null })
+        await new Promise((done) => setTimeout(done, 400))
+      }
+      if (wish.to === 'stop') { this.child?.kill(); this.child = null }
+      return send({ ok: this.state })
+    }
+    if (what === 'sample') {
+      const { secret } = this.child ? await new Promise((done) => { const c = this.start({ name: 'state' }); let t = ''; c.stdout.on('data', (d) => (t += d)); c.on('close', () => done(JSON.parse(t).ok)) }) : {}
+      if (secret) await (await this.sample).send?.(`${this.state.addresses[0]}/${secret}`)
+      return send({ ok: null })
+    }
+    response.writeHead(404).end()
+  }
+}
