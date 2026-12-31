@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { pi, toPiError } from 'kit'
+import { dates } from 'kit/language'
 import { bytes, count, Icon } from 'kit/parts'
 import { folderOf, kindOf, nameOf, pageSize, PLAIN, saveCsv, sqlOf, textOf, titleColumn, recents, useBase, useHover, useRows, type Base, type Order, type Rows, type Table } from './data'
 import { Chips, FilterPanel } from './Filter'
@@ -7,6 +8,7 @@ import { Grid } from './Grid'
 import { Pager } from './Pager'
 import { Recents, rowsOf, Stack } from './Parts'
 import { QueryPage } from './Query'
+import { say } from './texts'
 import { Whole } from './Value'
 
 type Store = ReturnType<typeof useBase>
@@ -23,11 +25,11 @@ export function Desk() {
   if (!path) return <Start pick={pick} open={open} />
   if (!base) return (
     <div className="start"><Stack size={132} />
-      {problem ? <><h1>{nameOf(path)} does not open</h1><p>{problem.message}.</p><div className="row"><button className="ghost" onClick={() => open(null)}>All databases</button><button className="main" onClick={reload}>Try again</button></div></>
-        : <><h1>{nameOf(path)}</h1><p className="row"><i className="spinner" />{busy ? 'Looking inside…' : ''}</p></>}
+      {problem ? <><h1>{say('open.notNamed', { name: nameOf(path) })}</h1><p>{problem.message}.</p><div className="row"><button className="ghost" onClick={() => open(null)}>{say('open.all')}</button><button className="main" onClick={reload}>{say('tryAgain')}</button></div></>
+        : <><h1>{nameOf(path)}</h1><p className="row"><i className="spinner" />{busy ? say('open.looking') : ''}</p></>}
     </div>
   )
-  return <div className="app"><Hover /><Side store={store} base={base} querying={query !== null} toTable={() => setQuery(null)} toQuery={() => setQuery(last)} />{query !== null ? <Query key={base.path} base={base} first={query} /> : store.table ? <View key={base.path} path={base.path} table={store.table} turn={base.at} busy={busy} reload={reload} problem={problem?.message ?? null} toQuery={ask} /> : <main className="hollow"><Stack size={110} /><h2>There is no table in it yet</h2></main>}</div>
+  return <div className="app"><Hover /><Side store={store} base={base} querying={query !== null} toTable={() => setQuery(null)} toQuery={() => setQuery(last)} />{query !== null ? <Query key={base.path} base={base} first={query} /> : store.table ? <View key={base.path} path={base.path} table={store.table} turn={base.at} busy={busy} reload={reload} problem={problem?.message ?? null} toQuery={ask} /> : <main className="hollow"><Stack size={110} /><h2>{say('tables.none')}</h2></main>}</div>
 }
 
 function Start({ pick, open }: { pick: () => void; open: (path: string) => void }) {
@@ -36,16 +38,16 @@ function Start({ pick, open }: { pick: () => void; open: (path: string) => void 
     <div className={`start home${recents().length ? ' two' : ''}`}>
       <section className={`drop${over ? ' over' : ''}`}>
         <Stack size={132} />
-        <h1>{over ? 'Let go to open it' : 'Look into a database'}</h1>
-        <p>Drop an SQLite file here, or choose one on {pi.device.name || 'the device'}. Nothing in it changes.</p>
-        <button className="main large" onClick={pick}><Icon name="folder" />Open a database…</button>
+        <h1>{say(over ? 'open.letGo' : 'open.title')}</h1>
+        <p>{say('open.desk', { device: pi.device.name || say('device') })}</p>
+        <button className="main large" onClick={pick}><Icon name="folder" />{say('open.choose')}</button>
         <small>.db, .sqlite, .sqlite3</small>
       </section>
       <Recents open={open} />
     </div>
   )
 }
-const Hover = () => useHover() ? <div className="hover"><div><Stack size={120} /><h2>Let go to open it</h2></div></div> : null
+const Hover = () => useHover() ? <div className="hover"><div><Stack size={120} /><h2>{say('open.letGo')}</h2></div></div> : null
 
 function Side({ store, base, querying, toTable, toQuery }: { store: Store; base: Base; querying: boolean; toTable: () => void; toQuery: () => void }) {
   const [find, setFind] = useState('')
@@ -71,18 +73,19 @@ function Side({ store, base, querying, toTable, toQuery }: { store: Store; base:
   </>
   return (
     <aside>
-      <button className="hero" onClick={() => store.open(null)} title={`${base.path}\nOpen another database`}>
+      <button className="hero" onClick={() => store.open(null)} title={`${base.path}\n${say('open.anotherBase')}`}>
         <Stack size={58} /><span><b>{nameOf(base.path)}</b><small>{folderOf(base.path)}</small></span>
         <em>{bytes(base.bytes)}</em><Icon name="folder" size={16} />
       </button>
-      <button className="to-query" aria-pressed={querying} onClick={toQuery}><span><Icon name="code" size={17} /></span><b>Query</b><small>SQL</small></button>
-      {base.tables.length > 9 && <label className="find small"><Icon name="search" size={14} /><input value={find} placeholder="Find a table" onInput={(e) => setFind(e.currentTarget.value)} /></label>}
-      <div className="tables" role="listbox" aria-label="Tables" ref={list} onKeyDown={move}>{part('Tables', fits.filter((t) => t.kind !== 'view'))}{part('Views', fits.filter((t) => t.kind === 'view'))}{!fits.length && <p>No table has this in its name</p>}</div>
-      <footer><Icon name="shield" size={14} />Only reads. The file stays as it is</footer>
+      <button className="to-query" aria-pressed={querying} onClick={toQuery}><span><Icon name="code" size={17} /></span><b>{say('query')}</b><small>SQL</small></button>
+      {base.tables.length > 9 && <label className="find small"><Icon name="search" size={14} /><input value={find} placeholder={say('tables.find')} onInput={(e) => setFind(e.currentTarget.value)} /></label>}
+      <div className="tables" role="listbox" aria-label={say('tables')} ref={list} onKeyDown={move}>{part(say('tables'), fits.filter((t) => t.kind !== 'view'))}{part(say('views'), fits.filter((t) => t.kind === 'view'))}{!fits.length && <p>{say('tables.noFit')}</p>}</div>
+      <footer><Icon name="shield" size={14} />{say('onlyReads')}</footer>
     </aside>
   )
 }
 
+const clock = dates({ hour: '2-digit', minute: '2-digit', second: '2-digit' })
 function View({ path, table, turn, busy: loading, reload, problem: old, toQuery }: { path: string; table: Table; turn: Date; busy: boolean; reload: () => void; problem: string | null; toQuery: (sql: string) => void }) {
   const [orders, setOrders] = useState<Record<string, Order>>({})
   const order = orders[table.name] ?? PLAIN
@@ -138,23 +141,23 @@ function View({ path, table, turn, busy: loading, reload, problem: old, toQuery 
       <main ref={main}>
         <header>
           <div className="title"><h1>{table.name}</h1>
-            <p>{less ? <b>{busy ? 'Looking…' : `${count(seen)}${rows?.next ? ' or more' : ''} found`}</b>
-              : typeof known === 'number' ? <b>{count(known)} {known === 1 ? 'row' : 'rows'}</b>
-              : known === 'counting' ? <b>Counting…</b> : rows && !rows.next ? <b>{count(seen)} rows</b> : <button className="link" onClick={countAll}>Count the rows</button>}<span>{table.columns.length} columns</span></p></div>
-          <label className={`find${words ? ' on' : ''}`}><Icon name="search" size={16} /><input ref={search} value={words} placeholder="Search in all columns" aria-label="Search in all columns" onInput={(e) => setWords(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setWords(''); setOrder({ search: '' }) } if (e.key === 'Enter') setOrder({ search: words.trim() }) }} />{words ? <button className="round" aria-label="Clear the search" onClick={() => { setWords(''); setOrder({ search: '' }); search.current?.focus() }}><Icon name="close" size={13} /></button> : <kbd>/</kbd>}</label>
-          {!order.sort && !!rows?.keys.length && <button className="tool" aria-pressed={order.down} onClick={() => setOrder({ down: !order.down })}><Icon name="sort" size={16} />{order.down ? 'Newest first' : 'Oldest first'}</button>}
-          <button className="tool square" aria-label="Go on in SQL" title="Go on in SQL from here" onClick={() => toQuery(sqlOf(table.name, order))}><Icon name="code" size={16} /></button>
-          <button className="tool square" aria-label="Save as CSV" title={less ? 'Save what is found as CSV on this computer' : 'Save all rows as CSV on this computer'} disabled={!rows?.rows.length} onClick={() => void saveCsv(path, ask!)}><Icon name="save" size={16} /></button>
-          <button className="tool square" aria-label="Read it again" title={`Read at ${turn.toLocaleTimeString()}. Read it again`} onClick={reload}><i className={loading ? 'turning' : ''}><Icon name="refresh" size={16} /></i></button>
+            <p>{less ? <b>{busy ? say('rows.looking') : say(rows?.next ? 'rows.foundMore' : 'rows.found', { n: seen })}</b>
+              : typeof known === 'number' ? <b>{say('rows.count', { n: known })}</b>
+              : known === 'counting' ? <b>{say('rows.counting')}</b> : rows && !rows.next ? <b>{say('rows.count', { n: seen })}</b> : <button className="link" onClick={countAll}>{say('rows.countThem')}</button>}<span>{say('columns.count', { n: table.columns.length })}</span></p></div>
+          <label className={`find${words ? ' on' : ''}`}><Icon name="search" size={16} /><input ref={search} value={words} placeholder={say('search')} aria-label={say('search')} onInput={(e) => setWords(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setWords(''); setOrder({ search: '' }) } if (e.key === 'Enter') setOrder({ search: words.trim() }) }} />{words ? <button className="round" aria-label={say('search.clear')} onClick={() => { setWords(''); setOrder({ search: '' }); search.current?.focus() }}><Icon name="close" size={13} /></button> : <kbd>/</kbd>}</label>
+          {!order.sort && !!rows?.keys.length && <button className="tool" aria-pressed={order.down} onClick={() => setOrder({ down: !order.down })}><Icon name="sort" size={16} />{say(order.down ? 'newest' : 'oldest')}</button>}
+          <button className="tool square" aria-label={say('toSql')} title={say('toSql.hint')} onClick={() => toQuery(sqlOf(table.name, order))}><Icon name="code" size={16} /></button>
+          <button className="tool square" aria-label={say('csv')} title={say(less ? 'csv.found' : 'csv.all')} disabled={!rows?.rows.length} onClick={() => void saveCsv(path, ask!)}><Icon name="save" size={16} /></button>
+          <button className="tool square" aria-label={say('readAgain')} title={say('readAt', { time: clock.format(turn) })} onClick={reload}><i className={loading ? 'turning' : ''}><Icon name="refresh" size={16} /></i></button>
         </header>
         <Chips order={order} setOrder={setAll} />
         {(old || table.problem) && <p className="strip bad"><Icon name="warning" size={16} />{old ?? table.problem}</p>}
         {rows ? <Grid name={table.name} path={path} rows={rows} order={order} setOrder={setAll} at={at} setAt={setAt} busy={busy} turnPage={(step) => go(rows.page + step)} openFilter={openFilter} filtering={filter?.column ?? null} />
           : !problem && !table.problem && <div className="ghosts">{Array.from({ length: 14 }, (_, i) => <i key={i} style={{ '--i': i }} />)}</div>}
         {filter && rows && <div className="pop" style={{ left: filter.left }}><FilterPanel key={filter.column} path={path} table={table.name} order={order} column={table.columns[filter.column]!.name} kind={kinds[filter.column]!} done={(to) => { setFilter(null); if (to) setAll(to) }} /></div>}
-        {rows && !rows.rows.length && !busy && !problem && !rows.early && <div className="nothing-here"><span><Icon name={less ? 'search' : 'table'} size={30} /></span><h2>{less ? 'No row fits' : 'This table is empty'}</h2>{less && <button className="ghost" onClick={() => { setWords(''); setAll({ ...order, search: '', filters: [] }) }}>Show all rows</button>}</div>}
-        {problem && <div className="strip bad"><Icon name="warning" size={16} />{problem.message}.<button className="ghost" onClick={again}>Try again</button></div>}
-        {rows?.early && !busy && <div className="strip"><Icon name="clock" size={16} />Looked for 4 seconds, and there is more to look through.<button className="ghost" onClick={on}>Go on</button></div>}
+        {rows && !rows.rows.length && !busy && !problem && !rows.early && <div className="nothing-here"><span><Icon name={less ? 'search' : 'table'} size={30} /></span><h2>{say(less ? 'rows.noFit' : 'rows.empty')}</h2>{less && <button className="ghost" onClick={() => { setWords(''); setAll({ ...order, search: '', filters: [] }) }}>{say('rows.showAll')}</button>}</div>}
+        {problem && <div className="strip bad"><Icon name="warning" size={16} />{problem.message}.<button className="ghost" onClick={again}>{say('tryAgain')}</button></div>}
+        {rows?.early && !busy && <div className="strip"><Icon name="clock" size={16} />{say('rows.early')}<button className="ghost" onClick={on}>{say('rows.goOn')}</button></div>}
         {rows && <Pager rows={rows} total={less ? null : typeof known === 'number' ? known : null} busy={busy} go={go} size={size} setSize={setSize} />}
       </main>
       {rows && at !== null && rows.rows[at] && <Inspector path={path} rows={rows} at={at} setAt={setAt} />}
@@ -167,7 +170,7 @@ function Query({ base, first }: { base: Base; first: string }) {
   const [now, setNow] = useState<Rows | null>(null)
   return (
     <>
-      <main className="query"><QueryPage base={base} first={first} grid={(rows, busy, turnPage) => <Grid name="Answer" path={base.path} rows={rows} busy={busy} at={now === rows ? at : null} setAt={(n) => { setNow(rows); setAt(n) }} turnPage={turnPage} />} /></main>
+      <main className="query"><QueryPage base={base} first={first} grid={(rows, busy, turnPage) => <Grid name={say('query.answer')} path={base.path} rows={rows} busy={busy} at={now === rows ? at : null} setAt={(n) => { setNow(rows); setAt(n) }} turnPage={turnPage} />} /></main>
       {now && at !== null && now.rows[at] && <Inspector path={base.path} rows={now} at={at} setAt={setAt} />}
     </>
   )
@@ -179,11 +182,11 @@ function Inspector({ path, rows, at, setAt }: { path: string; rows: Rows; at: nu
   const kinds = columns.map((c, i) => kindOf(c, [row[i]!]))
   const title = textOf(row[titleColumn(columns, kinds)] ?? null)
   return (
-    <aside className="inspector" aria-label="The whole row">
-      <header><div>{title && <small>Row {count(rows.before + at + 1)}</small>}<h2>{title || `Row ${count(rows.before + at + 1)}`}</h2></div>
-        <button className="round" aria-label="The row before" disabled={at === 0} onClick={() => setAt(at - 1)}><Icon name="up" size={15} /></button>
-        <button className="round" aria-label="The next row" disabled={at === rows.rows.length - 1} onClick={() => setAt(at + 1)}><Icon name="down" size={15} /></button>
-        <button className="round" aria-label="Close" onClick={() => setAt(null)}><Icon name="close" size={15} /></button></header>
+    <aside className="inspector" aria-label={say('row.whole')}>
+      <header><div>{title && <small>{say('row.nth', { n: rows.before + at + 1 })}</small>}<h2>{title || say('row.nth', { n: rows.before + at + 1 })}</h2></div>
+        <button className="round" aria-label={say('row.before')} disabled={at === 0} onClick={() => setAt(at - 1)}><Icon name="up" size={15} /></button>
+        <button className="round" aria-label={say('row.next')} disabled={at === rows.rows.length - 1} onClick={() => setAt(at + 1)}><Icon name="down" size={15} /></button>
+        <button className="round" aria-label={say('close')} onClick={() => setAt(null)}><Icon name="close" size={15} /></button></header>
       <div className="fields">{columns.map((_, i) => <Whole key={i} path={path} rows={rows} at={at} nth={i} cell={row[i]!} />)}</div>
     </aside>
   )

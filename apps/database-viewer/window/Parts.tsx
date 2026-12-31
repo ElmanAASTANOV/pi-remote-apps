@@ -1,6 +1,7 @@
 import { Icon, bytes, count } from 'kit/parts'
 import { dayOf, forget, nameOf, recents, type Table } from './data'
 import { useState } from 'preact/hooks'
+import { say } from './texts'
 
 /** Three discs, one on the other. The upper ones float a little when somebody points at them. */
 export const Stack = ({ size }: { size: number }) => (
@@ -23,15 +24,15 @@ export function Recents({ open }: { open: (path: string) => void }) {
   if (!all.length) return null
   return (
     <section className="recents">
-      <h3>Opened before</h3>
+      <h3>{say('before.title')}</h3>
       <ul>{all.map((r, i) => (
         <li key={r.path} style={{ '--i': Math.min(i, 8) }}>
-          <button title={r.path} onClick={() => open(r.path)}><span className="disc"><Icon name="table" size={18} /></span><span><b>{nameOf(r.path)}</b><small className="path"><bdi>{r.path}</bdi></small><small>{[`${r.tables} ${r.tables === 1 ? 'table' : 'tables'}`, bytes(r.bytes), dayOf(r.at)].filter(Boolean).join(' · ')}</small></span></button>
-          <button className="round" aria-label={`Take ${nameOf(r.path)} off this list`} title="Take it off this list. The file stays" onClick={() => { forget(r.path); setAll(recents()) }}><Icon name="close" size={14} /></button>
+          <button title={r.path} onClick={() => open(r.path)}><span className="disc"><Icon name="table" size={18} /></span><span><b>{nameOf(r.path)}</b><small className="path"><bdi>{r.path}</bdi></small><small>{[say('tables.count', { n: r.tables }), bytes(r.bytes), dayOf(r.at)].filter(Boolean).join(' · ')}</small></span></button>
+          <button className="round" aria-label={say('before.off', { name: nameOf(r.path) })} title={say('before.offHint')} onClick={() => { forget(r.path); setAll(recents()) }}><Icon name="close" size={14} /></button>
         </li>
       ))}</ul>
     </section>
   )
 }
 
-export const rowsOf = (t: Table) => (t.problem ? 'broken' : t.rows === null ? (t.kind === 'view' ? 'view' : '') : count(t.rows))
+export const rowsOf = (t: Table) => (t.problem ? say('broken') : t.rows === null ? (t.kind === 'view' ? say('view') : '') : count(t.rows))
