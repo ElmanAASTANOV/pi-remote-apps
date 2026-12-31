@@ -23,7 +23,7 @@ http.createServer(async (request, response) => {
     if (name === '/app.json') return send('application/json', JSON.stringify(readApp(id)))
     if (name === '/host.js') return send('text/javascript', (await build({ entryPoints: [path.join(ROOT, 'trying/host.ts')], bundle: true, write: false, format: 'esm', target: 'es2022' })).outputFiles[0].contents)
     if (name === '/window/index.html') files = await windowFiles(path.join(ROOT, 'apps', id, 'window'))
-    if (program && name.startsWith('/program/')) return await program.answer(name.slice(9), request, response)
+    if (program && name.startsWith('/program/')) return await program.answer(request.url.slice(9), request, response)
     const file = files.get(name.replace(/^\/window\//, ''))
     if (file) return send(TYPES[name.split('.').pop()], file, { 'Content-Security-Policy': POLICY.replaceAll("'self'", `http://127.0.0.1:${port}`), 'Access-Control-Allow-Origin': 'null' })
     response.writeHead(404).end()

@@ -73,6 +73,16 @@ const HERE: Record<string, (r: any) => unknown> = {
   used: () => used,
   open: ({ path }) => log(`Text Editor opens ${allowed(path, 'read')}`),
   follow: ({ name, data }) => follow(name, data),
+  // The browser saves it. Pi Remote asks for the place first.
+  save: async ({ title, name, data, file }) => {
+    const says = await fetch('/program/save', { method: 'POST', body: JSON.stringify({ name, data, file: file && allowed(file, 'read') }) })
+    if (!says.ok) return took(await says.json())
+    const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(await says.blob()), download: title })
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+    log(`Saved ${title} on this computer`)
+    return true
+  },
   service: async ({ to }) => {
     if (to === 'address') return log('Pi Remote opens the form for a web address')
     return took(await (await fetch('/program/service', { method: 'POST', body: JSON.stringify({ to }) })).json())
@@ -150,6 +160,7 @@ addEventListener('message', (e) => {
   port = line.port1
   port.onmessage = ({ data }) => {
     if (data.id !== undefined) return void answer(data)
+    if (data.do === 'drag') cover()
     if (data.do === 'unsaved') $('unsaved').hidden = !data.on
   }
   frame.contentWindow!.postMessage('kit', '*', [line.port2])
@@ -158,6 +169,28 @@ function show() {
   $('files').replaceChildren(...[...files].map(([path, { text }]) => Object.assign(document.createElement('pre'), { textContent: `${path}\n\n${text}` })))
 }
 
+/** Lies over the frame while something is dragged, as Pi Remote takes files itself. */
+function cover() {
+  if (!program || document.getElementById('cover')) return
+  const box = Object.assign(document.createElement('div'), { id: 'cover' })
+  const over = (is: boolean) => tellFrame({ is: 'hover', over: is })
+  const away = () => { over(false); box.remove() }
+  box.ondragenter = () => over(true)
+  box.ondragleave = away
+  box.ondragover = (e) => e.preventDefault()
+  box.ondrop = async (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    away()
+    let path = e.dataTransfer!.getData('text/x-path')
+    const file = e.dataTransfer!.files[0]
+    // Pi Remote asks before it copies a file of the computer to the device.
+    if (file && confirm(`Copy ${file.name} to the pretend Pi and open it?`)) path = (await (await fetch(`/program/take?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file })).json()).path
+    if (path) tellFrame({ is: 'file', path: open(path) })
+  }
+  addEventListener('dragend', away, { once: true })
+  frame.after(box)
+}
 function open(path: string) { granted.add(path); return path }
 const [w, h] = phone ? [360, 740] : app.window.size
 document.title = `Try ${app.name}`
@@ -171,7 +204,9 @@ show()
 if (program) {
   $('sample').hidden = app.type !== 'service'
   $('sample').onclick = () => void fetch('/program/sample', { method: 'POST' })
-  $('open').replaceChildren(...real.map((path) => Object.assign(document.createElement('a'), { href: `/?file=${encodeURIComponent(path)}`, textContent: `Open ${path.split('/').at(-1)}` })))
+  $('open').replaceChildren(...real.map((path) => Object.assign(document.createElement('a'), { href: `/?file=${encodeURIComponent(path)}`, textContent: `Open ${path.split('/').at(-1)}`, ondragstart: (e: DragEvent) => { e.dataTransfer!.setData('text/x-path', path); cover() } })))
+  addEventListener('dragenter', (e) => { if (e.dataTransfer?.types.includes('Files')) cover() })
+  for (const name of ['dragover', 'drop']) addEventListener(name, (e) => e.preventDefault())
 }
 $('front').onclick = () => tellFrame({ is: 'front' })
 $('back').onclick = () => tellFrame({ is: 'back' })

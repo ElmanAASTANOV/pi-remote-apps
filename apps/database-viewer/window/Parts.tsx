@@ -1,5 +1,5 @@
 import { Icon, bytes, count } from 'kit/parts'
-import { folderOf, forget, nameOf, recents, type Table } from './data'
+import { dayOf, forget, nameOf, recents, type Table } from './data'
 import { useState } from 'preact/hooks'
 
 /** Three discs, one on the other. The upper ones float a little when somebody points at them. */
@@ -25,9 +25,9 @@ export function Recents({ open }: { open: (path: string) => void }) {
     <section className="recents">
       <h3>Opened before</h3>
       <ul>{all.map((r, i) => (
-        <li key={r.path} style={{ '--i': i }}>
-          <button onClick={() => open(r.path)}><span className="disc"><Icon name="table" size={18} /></span><span><b>{nameOf(r.path)}</b><small>{folderOf(r.path)}</small></span><small>{r.tables} {r.tables === 1 ? 'table' : 'tables'}, {bytes(r.bytes)}</small></button>
-          <button className="round" aria-label={`Forget ${nameOf(r.path)}`} onClick={() => { forget(r.path); setAll(recents()) }}><Icon name="close" size={14} /></button>
+        <li key={r.path} style={{ '--i': Math.min(i, 8) }}>
+          <button title={r.path} onClick={() => open(r.path)}><span className="disc"><Icon name="table" size={18} /></span><span><b>{nameOf(r.path)}</b><small className="path"><bdi>{r.path}</bdi></small><small>{[`${r.tables} ${r.tables === 1 ? 'table' : 'tables'}`, bytes(r.bytes), dayOf(r.at)].filter(Boolean).join(' · ')}</small></span></button>
+          <button className="round" aria-label={`Take ${nameOf(r.path)} off this list`} title="Take it off this list. The file stays" onClick={() => { forget(r.path); setAll(recents()) }}><Icon name="close" size={14} /></button>
         </li>
       ))}</ul>
     </section>

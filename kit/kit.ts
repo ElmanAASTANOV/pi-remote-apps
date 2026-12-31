@@ -44,7 +44,7 @@ export interface Item { label: string; /** A tick beside it. */ on?: boolean; ic
 
 /** What Pi Remote puts into the name of the frame, so that the first picture is right. */
 interface Start { kit: 1; device: Device; vars: Record<string, string>; kept: Record<string, unknown>; opened?: string }
-type Event = { is: 'vars'; vars: Record<string, string> } | { is: 'front' } | { is: 'seen'; seen: boolean } | { is: 'back' } | { is: 'status'; status: Status } | { is: 'file'; path: string } | { is: 'part'; ok?: unknown; error?: { kind: Kind; message: string } }
+type Event = { is: 'vars'; vars: Record<string, string> } | { is: 'front' } | { is: 'seen'; seen: boolean } | { is: 'back' } | { is: 'status'; status: Status } | { is: 'file'; path: string } | { is: 'hover'; over: boolean } | { is: 'part'; ok?: unknown; error?: { kind: Kind; message: string } }
 
 function readStart(): Start {
   try {
@@ -90,6 +90,7 @@ const statuses = new Set<(status: Status) => void>()
 const looks = new Set<() => void>()
 let followed: { part: (part: unknown) => void; fail: (e: PiError) => void } | null = null
 const opens = new Set<(path: string) => void>()
+const hovers = new Set<(over: boolean) => void>()
 const backs: (() => void)[] = []
 let seen = true
 
@@ -106,6 +107,7 @@ function hear(message: { id: number; ok?: never; error?: { kind: Kind; message: 
   if (message.is === 'seen') { seen = message.seen; looks.forEach((run) => run()) }
   if (message.is === 'back') backs.at(-1)?.()
   if (message.is === 'part') { if (message.error) followed?.fail(new PiError(message.error.kind, message.error.message)); else followed?.part(message.ok) }
+  if (message.is === 'hover') hovers.forEach((run) => run(message.over))
   if (message.is === 'file') opens.forEach((run) => run(message.path))
   if (message.is === 'status') statuses.forEach((run) => run(message.status))
 }
@@ -128,6 +130,8 @@ addEventListener('keydown', (e) => {
   if (e.key === 'F5' || e.key.toLowerCase() === 'r') e.preventDefault() // it would load the page again, and lose what you typed
   send({ do: 'key', key: e.key, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey })
 })
+// The window can't take a file by itself, and must not go to it as a page. Pi Remote takes it, and `onFile` tells.
+for (const name of ['dragenter', 'dragover', 'drop']) addEventListener(name, (e) => { e.preventDefault(); if (name === 'dragenter') send({ do: 'drag' }) })
 addEventListener('contextmenu', (e) => { if (!(e.target as Element).closest?.('input, textarea')) e.preventDefault() })
 
 const kept = start.kept
@@ -162,6 +166,12 @@ export const pi = {
   ask: <T>(name: string, data: Record<string, unknown> = {}, file?: string) => call<T>('ask', { name, data, file }),
 
   /**
+   * Saves what the program writes for this question into a file on the computer or phone of the user. It does not come through
+   * the window, so it may be large. `title` is the name to begin with. False if the user did not want it after all.
+   */
+  save: (title: string, name: string, data: Record<string, unknown> = {}, file?: string) => call<boolean>('save', { title, name, data, file }),
+
+  /**
    * The same, but the program answers again and again, one line each time, until you call what this gives back. It runs only
    * while somebody sees the window, and begins anew when they come back. An app can follow one thing at a time.
    */
@@ -184,6 +194,8 @@ export const pi = {
   /** The file that Files opened the app with, if any. `onFile` hears of each later one. Needs `opens` in app.toml. */
   opened: start.opened ?? null,
   onFile(run: (path: string) => void): () => void { opens.add(run); return () => opens.delete(run) },
+  /** Says if somebody holds a file over the window that it could open. When they let go, `onFile` hears of it. */
+  onHover(run: (over: boolean) => void): () => void { hovers.add(run); return () => hovers.delete(run) },
 
   /** Who can sign in to the Pi. Needs `people`. */
   people: () => call<string[]>('people'),

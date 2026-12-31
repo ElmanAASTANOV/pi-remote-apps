@@ -120,6 +120,8 @@ fn reads_tables_and_rows() {
     assert_eq!(rows["rows"][3][4], json!({ "number": "inf" }));
     assert_eq!((&rows["keys"], &rows["next"]), (&json!(["1", "2", "3", "7"]), &Value::Null));
 
+    let two = |limit: Value| first(&ask(&file, json!({ "do": "query", "sql": "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000) SELECT i FROM n", "limit": limit }))).len();
+    assert_eq!((two(Value::Null), two(json!(1000)), two(json!(5000))), (20, 1000, 1000));
     // One page after the other, in each order.
     for (more, all) in [(json!({}), [1, 2, 3, 7]), (json!({ "down": true }), [7, 3, 2, 1]), (json!({ "sort": "name" }), [3, 1, 7, 2]), (json!({ "sort": "height", "down": true }), [1, 3, 7, 2])] {
         let (mut seen, mut from) = (Vec::new(), Value::Null);
@@ -155,6 +157,113 @@ fn reads_tables_and_rows() {
 }
 
 #[test]
+fn reads_what_fits_the_filters() {
+    let f = Folder::new("filters");
+    let (file, c) = f.database("a.db", "DELETE", SAMPLE);
+    drop(c);
+    let ids = |more: Value| {
+        let mut wish = json!({ "do": "rows", "table": "plants" });
+        wish.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        json!(first(&ask(&file, wish)))
+    };
+    let one = |column: &str, how: Value| { let mut f = how; f["column"] = json!(column); ids(json!({ "filters": [f] })) };
+    assert_eq!(one("name", json!({ "how": "any", "values": ["Fern", "Cactus"] })), json!([1, 3]));
+    assert_eq!(one("name", json!({ "how": "none", "values": ["Fern"] })), json!([2, 3, 7]));
+    assert_eq!(one("note", json!({ "how": "any", "values": [null, { "number": "9007199254740993" }] })), json!([1, 2]));
+    assert_eq!(one("note", json!({ "how": "any", "values": [{ "number": "inf" }] })), json!([7]));
+    assert_eq!(one("note", json!({ "how": "none", "values": [null] })), json!([2, 3, 7]));
+    assert_eq!(one("name", json!({ "how": "any", "values": [] })), json!([]));
+    assert_eq!(one("height", json!({ "how": "any", "values": [12, 30.5] })), json!([1, 3]));
+    assert_eq!(one("height", json!({ "how": "from", "value": "12" })), json!([1, 3]));
+    assert_eq!(one("height", json!({ "how": "to", "value": " 12,0 " })), json!([3, 7]));
+    assert_eq!(one("name", json!({ "how": "from", "value": "G" })), json!([2, 7]));
+    assert_eq!(one("name", json!({ "how": "has", "value": "öl" })), json!([2]));
+    assert_eq!(one("name", json!({ "how": "lacks", "value": "fern" })), json!([2, 3]));
+    // Together, with a search, sorted, and one page after the other.
+    let two = json!([{ "column": "name", "how": "has", "value": "e" }, { "column": "height", "how": "from", "value": "4" }]);
+    assert_eq!(ids(json!({ "filters": two })), json!([1, 7]));
+    assert_eq!(ids(json!({ "filters": two, "search": "small" })), json!([7]));
+    assert_eq!(ids(json!({ "filters": two, "sort": "height" })), json!([7, 1]));
+    assert_eq!(ids(json!({ "filters": two, "from": { "after": "1" } })), json!([7]));
+    assert_eq!(ids(json!({ "filters": two, "down": true, "limit": 1 })), json!([7]));
+    assert_eq!(ask(&file, json!({ "do": "rows", "table": "tags", "filters": [{ "column": "word", "how": "any", "values": ["green"] }] }))["rows"], json!([["green", 1], ["green", 3]]));
+    assert_eq!(trouble(&file, json!({ "do": "rows", "table": "plants", "filters": [{ "column": "x\" OR 1", "how": "has", "value": "" }] })).0, "missing");
+
+    assert_eq!(ask(&file, json!({ "do": "values", "table": "tags", "column": "word" })), json!({ "values": [["green", 2], ["old", 1]], "more": false }));
+    assert_eq!(ask(&file, json!({ "do": "values", "table": "plants", "column": "photo", "filters": two }))["values"], json!([[null, 1], [{ "blob": 4 }, 1]]));
+}
+
+#[test]
+fn answers_queries_but_changes_nothing() {
+    let f = Folder::new("query");
+    for mode in ["DELETE", "WAL"] {
+        let (file, c) = f.database(&format!("{mode}.db"), mode, SAMPLE);
+        drop(c);
+        let sql = |text: &str| ask(&file, json!({ "do": "query", "sql": text }));
+        let says = sql("SELECT p.name, t.word AS tag FROM plants p JOIN tags t ON t.plant = p.id WHERE p.name = 'Fern' OR p.height < 20 ORDER BY 2, 1;\n");
+        assert_eq!((&says["rows"], &says["columns"][1]["name"], &says["next"]), (&json!([["Cactus", "green"], ["Fern", "green"]]), &json!("tag"), &Value::Null));
+        assert_eq!(sql("WITH big AS (SELECT * FROM plants WHERE height > 10) SELECT count(*), max(height), upper('a') FROM big -- the end")["rows"], json!([[2, 30.5, "A"]]));
+        assert_eq!(sql("SELECT 1 AS a, 2 AS a, photo FROM plants LIMIT 1")["rows"], json!([[1, 2, { "blob": 4 }]]));
+        assert_eq!(sql("SELECT name FROM plants WHERE id > 100")["rows"], json!([]));
+        assert!(sql("PRAGMA table_info(plants)")["rows"].as_array().unwrap().len() == 5);
+        assert!(!sql("EXPLAIN QUERY PLAN SELECT * FROM plants")["rows"].as_array().unwrap().is_empty());
+        // A page after the other, and one cell in full.
+        let many = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 450) SELECT i, printf('%.*c', 1000, 'x') FROM n";
+        let page = ask(&file, json!({ "do": "query", "sql": many, "limit": 200 }));
+        assert_eq!((page["rows"].as_array().unwrap().len(), &page["next"]), (200, &json!({ "skip": 200 })));
+        assert_eq!(page["rows"][0][1]["bytes"], 1000);
+        let last = ask(&file, json!({ "do": "query", "sql": many, "skip": 400, "limit": 9999 }));
+        assert_eq!((last["rows"].as_array().unwrap().len(), &last["rows"][0][0], &last["next"]), (50, &json!(401), &Value::Null));
+        assert_eq!(ask(&file, json!({ "do": "query", "sql": many, "skip": 3, "column": 1 }))["value"].as_str().unwrap().len(), 1000);
+
+        let before = f.all();
+        let kind = |text: &str| trouble(&file, json!({ "do": "query", "sql": text })).0;
+        for bad in ["DELETE FROM plants", "UPDATE plants SET name = ''", "INSERT INTO tags VALUES ('a', 1)", "DROP TABLE plants", "CREATE TEMP TABLE x (a)", "ATTACH '/tmp/other.db' AS o", "PRAGMA journal_mode = DELETE", "PRAGMA query_only = 0", "DELETE FROM plants RETURNING id", "SELECT load_extension('x')", "COMMIT"] {
+            assert_eq!(kind(bad), "denied", "{bad}");
+        }
+        for bad in ["", "VACUUM INTO '/tmp/copy.db'", "SELEC 1", "SELECT * FROM nothing", "SELECT nothing FROM plants", "SELECT 1; SELECT 2", "SELECT ?", "-- only a note"] {
+            assert_eq!(kind(bad), "invalid", "{bad}");
+        }
+        assert!(trouble(&file, json!({ "do": "query", "sql": "SELECT heigt FROM plants" })).1.contains("no such column: heigt"));
+        assert_eq!(f.all(), before, "nothing changed");
+        assert!(!Path::new("/tmp/copy.db").exists());
+    }
+}
+
+/// What an export writes, and what it says if it fails.
+fn export(file: &Path, question: Value) -> Result<String, Value> {
+    let mut question = question;
+    question["do"] = json!("export");
+    let mut child = Command::new(program()).arg(file).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    writeln!(child.stdin.take().unwrap(), "{question}").unwrap();
+    let out = child.wait_with_output().unwrap();
+    if out.status.success() { Ok(String::from_utf8(out.stdout).unwrap()) } else { Err(serde_json::from_slice::<Value>(&out.stderr).unwrap()["error"].take()) }
+}
+
+#[test]
+fn exports_rows_as_csv() {
+    let f = Folder::new("export");
+    let (file, c) = f.database("a.db", "WAL", &format!("{SAMPLE} INSERT INTO plants VALUES (8, 'a \"b\", c', -0.5, NULL, 'two\nlines'), (9, ' x', 1, x'', '');"));
+    assert_eq!(export(&file, json!({ "table": "plants" })).unwrap(), "id,name,height,photo,note\r\n1,Fern,30.5,89504e47,\r\n2,Öl tree,,,9007199254740993\r\n3,Cactus,12.0,,dry\r\n7,\"fern, small\",4.0,,inf\r\n8,\"a \"\"b\"\", c\",-0.5,,\"two\nlines\"\r\n9,\" x\",1.0,,\"\"\r\n");
+    assert_eq!(export(&file, json!({ "table": "plants", "search": "fern", "sort": "height" })).unwrap(), "id,name,height,photo,note\r\n7,\"fern, small\",4.0,,inf\r\n1,Fern,30.5,89504e47,\r\n");
+    assert_eq!(export(&file, json!({ "table": "plants", "down": true, "filters": [{ "column": "height", "how": "from", "value": "12" }] })).unwrap().lines().count(), 3);
+    assert_eq!(export(&file, json!({ "table": "tags", "search": "old" })).unwrap(), "word,plant\r\nold,2\r\n");
+    assert_eq!(export(&file, json!({ "sql": "SELECT count(*) AS \"all, of them\" FROM tags" })).unwrap(), "\"all, of them\"\r\n3\r\n");
+    assert_eq!(export(&file, json!({ "sql": "DELETE FROM tags" })).unwrap_err()["kind"], "denied");
+    assert_eq!(export(&file, json!({ "table": "nothing" })).unwrap_err()["kind"], "missing");
+    // Many rows, all of them once and in order, also while an app writes.
+    c.execute_batch("CREATE TABLE many (n INTEGER PRIMARY KEY, t TEXT); WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 60000) INSERT INTO many SELECT i, printf('%.*c', 60, 'x') FROM n;").unwrap();
+    for more in [json!({}), json!({ "down": true }), json!({ "sort": "n" })] {
+        let mut wish = json!({ "table": "many" });
+        wish.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let text = export(&file, wish).unwrap();
+        let all: Vec<u32> = text.lines().skip(1).map(|l| l.split(',').next().unwrap().parse().unwrap()).collect();
+        let is = |w: &[u32]| if more["down"] == true { w[0] == w[1] + 1 } else { w[1] == w[0] + 1 };
+        assert!(all.len() == 60000 && all.windows(2).all(is), "{more}: {}", all.len());
+    }
+}
+
+#[test]
 fn keeps_answers_small() {
     let f = Folder::new("small");
     let (file, c) = f.database("a.db", "DELETE", "CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT, b BLOB);
@@ -170,7 +279,7 @@ fn keeps_answers_small() {
     for more in [json!({}), json!({ "sort": "c1" }), json!({ "search": "00" })] {
         let (mut count, mut from, mut pages) = (0, Value::Null, 0);
         loop {
-            let mut wish = json!({ "do": "rows", "table": "wide", "from": from });
+            let mut wish = json!({ "do": "rows", "table": "wide", "from": from, "limit": 1000 });
             wish.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
             let page = ask(&file, wish);
             assert!(page.to_string().len() < 1_000_000);
@@ -223,7 +332,7 @@ fn beside_a_writer(name: &str, mode: &str, more: &str, pause: u64) {
     let (mut asked, mut slowest, mut seen) = (0, Duration::ZERO, std::collections::BTreeSet::new());
     while start.elapsed() < Duration::from_secs(4) {
         for more in [json!({}), json!({ "sort": "n" }), json!({ "search": "0" })] {
-            let mut wish = json!({ "do": "rows", "table": "t" });
+            let mut wish = json!({ "do": "rows", "table": "t", "limit": 200 });
             wish.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
             let begun = Instant::now();
             let page = ask(&file, wish);
@@ -367,8 +476,8 @@ fn stops_in_time_and_stays_small() {
     assert_eq!(trouble(&file, json!({ "do": "rows", "table": "endless" })).0, "stopped");
     assert!((9..12).contains(&begun.elapsed().as_secs()), "{:?}", begun.elapsed());
     assert!(trouble(&file, json!({ "do": "rows", "table": "t", "sort": "a", "from": { "skip": 20_001 } })).1.contains("Search"));
-    for (name, wish) in [("first page", json!({})), ("last page", json!({ "down": true })), ("sorted", json!({ "sort": "b" })), ("sorted, far on", json!({ "sort": "a", "from": { "skip": 20_000 } })), ("search", json!({ "search": "Needle" }))] {
-        let mut question = json!({ "do": "rows", "table": "t" });
+    for (name, wish) in [("100 rows", json!({ "limit": 100 })), ("1000 rows", json!({ "limit": 1000 })), ("last page", json!({ "down": true })), ("sorted", json!({ "sort": "b" })), ("sorted, far on", json!({ "sort": "a", "from": { "skip": 20_000 } })), ("search", json!({ "search": "Needle" })), ("filter", json!({ "filters": [{ "column": "a", "how": "has", "value": "Needle" }] })), ("export", json!({ "do": "export" })), ("export, sorted", json!({ "do": "export", "sort": "b" })), ("query", json!({ "do": "query", "sql": "SELECT substr(a, 1, 3) AS start, count(*), avg(b), max(a) FROM t GROUP BY start ORDER BY 2 DESC" }))] {
+        let mut question = json!({ "do": "rows", "table": "t", "limit": 200 });
         question.as_object_mut().unwrap().extend(wish.as_object().unwrap().clone());
         let begun = Instant::now();
         let most = memory_of(&file, question);

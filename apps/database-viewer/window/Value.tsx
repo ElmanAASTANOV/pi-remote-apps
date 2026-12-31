@@ -16,7 +16,7 @@ export function tagsOf(kinds: Kind[], rows: Cell[][]): (Map<string, number> | nu
       seen.add(c)
       if (seen.size > 7) return null
     }
-    return seen.size > 1 && seen.size < rows.length / 3 ? new Map([...seen].map((word) => [word, toneOf(word)])) : null
+    return (seen.size > 1 || TONES.some(([is]) => is.test([...seen][0] ?? ''))) && seen.size < rows.length / 3 ? new Map([...seen].map((word) => [word, toneOf(word)])) : null
   })
 }
 const TONES: [RegExp, number][] = [[/^(critical|error|fail|failed|down|denied)$/i, 0], [/^(warn|warning|waiting|pending)$/i, 1], [/^(ok|done|success|active|up|online)$/i, 2], [/^(info|debug|new)$/i, 3]]
@@ -50,14 +50,15 @@ export function Short({ cell, kind, tags, span }: { cell: Cell; kind: Kind; tags
 }
 
 /** A value with all that belongs to it. What was cut comes with a click. */
-export function Whole({ path, rows, at, column, cell }: { path: string; rows: Rows; at: number; column: Column; cell: Cell }) {
+export function Whole({ path, rows, at, nth, cell }: { path: string; rows: Rows; at: number; /** Which column. */ nth: number; cell: Cell }) {
+  const column = rows.columns[nth]!
   const [more, setMore] = useState<{ value: Cell; hex: string | null } | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  useEffect(() => { setMore(null); setProblem(null) }, [rows.of, rows.keys[at] ?? at, column.name])
+  useEffect(() => { setMore(null); setProblem(null) }, [rows, at, nth])
   const load = async () => {
     setBusy(true); setProblem(null)
-    try { setMore(await wholeCell(path, rows, at, column.name)) } catch (e) { setProblem(toPiError(e).message) } finally { setBusy(false) }
+    try { setMore(await wholeCell(path, rows, at, nth)) } catch (e) { setProblem(toPiError(e).message) } finally { setBusy(false) }
   }
   const now = more?.value ?? cell
   const [text, blob, json] = [textOf(now), blobOf(now), typeof now === 'string' ? jsonIn(now) : undefined]
@@ -65,7 +66,7 @@ export function Whole({ path, rows, at, column, cell }: { path: string; rows: Ro
   const what = blob !== null && more ? blobName(more.hex) : null
   return (
     <div className="field-row">
-      <div className="field-name"><span>{column.key && <Icon name="key" size={13} />}{column.name}</span><small>{column.type || 'any'}</small>{blob === null && cell !== null && <CopyButton text={text} name="tiny" />}</div>
+      <div className="field-name"><span>{column.key && <Icon name="key" size={13} />}{column.name}</span>{column.type && <small>{column.type}</small>}{blob === null && cell !== null && <CopyButton text={text} name="tiny" />}</div>
       {now === null ? <i className="null">null</i>
         : blob !== null ? <div className="blob-box"><Icon name="file" size={22} /><div><b>{what ?? 'Raw data'}</b><small>{bytes(blob)}</small></div></div>
         : json ? <div className="json-box"><Json value={json} /></div>

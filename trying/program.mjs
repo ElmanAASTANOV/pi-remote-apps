@@ -2,6 +2,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { pipeline } from 'node:stream/promises'
 import { readApp, ROOT } from '../scripts/app.mjs'
 
 const HOME = '/home/pi'
@@ -27,7 +28,8 @@ export class Program {
 
   start({ name, data = {}, file }) {
     const args = this.app.type === 'service' ? ['window'] : file ? [path.join(this.home, path.relative(HOME, file))] : []
-    const child = spawn(this.file, args, { env: this.env, stdio: ['pipe', 'pipe', 'inherit'] })
+    const child = spawn(this.file, args, { env: this.env, stdio: ['pipe', 'pipe', 'pipe'] })
+    child.stderr.on('data', (d) => process.stderr.write(d))
     child.stdin.on('error', () => {})
     child.stdin.write(`${JSON.stringify({ ...data, do: name })}\n`)
     return child
@@ -39,6 +41,12 @@ export class Program {
 
   async answer(what, request, response) {
     await this.ready
+    if (what.startsWith('take?')) {
+      const name = path.basename(new URLSearchParams(what.slice(5)).get('name') ?? '').replace(/^\.+/, '') || 'file'
+      await pipeline(request, fs.createWriteStream(path.join(this.home, name)))
+      response.writeHead(200, { 'Content-Type': 'application/json' })
+      return void response.end(JSON.stringify({ path: `${HOME}/${name}` }))
+    }
     let text = ''
     for await (const part of request) text += part
     const wish = text ? JSON.parse(text) : {}
@@ -50,6 +58,17 @@ export class Program {
       let says = ''
       for await (const part of child.stdout) says += part
       return send(says ? JSON.parse(says) : { error: { kind: 'other', message: 'The program gave no answer' } })
+    }
+    if (what === 'save') {
+      const child = this.start(wish)
+      child.stdin.end()
+      const [out, why] = [[], []]
+      child.stdout.on('data', (d) => out.push(d))
+      child.stderr?.on('data', (d) => why.push(d))
+      const code = await new Promise((done) => child.on('close', done))
+      if (code === 0) { response.writeHead(200, { 'Content-Type': 'text/csv' }); return void response.end(Buffer.concat(out)) }
+      response.writeHead(400, { 'Content-Type': 'application/json' })
+      return void response.end(Buffer.concat(why))
     }
     if (what === 'follow') {
       const child = this.start(wish)
