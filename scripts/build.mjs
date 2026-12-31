@@ -17,7 +17,7 @@ export function bundle(from, to, watch) {
   if (!main) return null
   const how = {
     entryPoints: { main }, outdir: to, bundle: true, minify: !watch, format: 'iife', target: ['es2022', 'safari16', 'chrome96'], charset: 'utf8', legalComments: 'none', logLevel: 'warning',
-    alias: { kit: path.join(ROOT, 'kit/kit.ts'), 'kit/language': path.join(ROOT, 'kit/language.ts'), 'kit/kit.css': path.join(ROOT, 'kit/kit.css'), 'kit/parts': path.join(ROOT, 'kit/parts.tsx'), 'kit/parts.css': path.join(ROOT, 'kit/parts.css'), react: 'preact/compat', 'react-dom': 'preact/compat' }, nodePaths: [path.join(ROOT, 'node_modules')], jsx: 'automatic', jsxImportSource: 'preact',
+    alias: { kit: path.join(ROOT, 'kit/kit.ts'), 'kit/language': path.join(ROOT, 'kit/language.ts'), 'kit/rich': path.join(ROOT, 'kit/rich.ts'), 'kit/kit.css': path.join(ROOT, 'kit/kit.css'), 'kit/parts': path.join(ROOT, 'kit/parts.tsx'), 'kit/parts.css': path.join(ROOT, 'kit/parts.css'), react: 'preact/compat', 'react-dom': 'preact/compat' }, nodePaths: [path.join(ROOT, 'node_modules')], jsx: 'automatic', jsxImportSource: 'preact',
   }
   return watch ? context(how) : build(how)
 }

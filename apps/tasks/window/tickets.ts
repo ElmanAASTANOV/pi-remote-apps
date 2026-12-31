@@ -7,6 +7,7 @@
  *       It gets hot when it is busy.
  */
 export type Status = 'todo' | 'doing' | 'done'
+/** With the names that the headings in the file have. On the screen they have those of the language. */
 export const STATES: { id: Status; name: string }[] = [{ id: 'todo', name: 'To do' }, { id: 'doing', name: 'In progress' }, { id: 'done', name: 'Done' }]
 
 export interface Task {

@@ -7,6 +7,7 @@ import { changeTasks, choosePlace, everybody, follow, load, me, saveAgain, start
 import './desk.css'
 import { calm, glide, lift } from './lift'
 import { Avatar, focus, Icon, Ring } from './parts'
+import { say } from './texts'
 import { STATES, adding, changing, moving, newId, removing, tidy, type Change, type Status, type Task } from './tickets'
 
 const Sign = ({ status }: { status: Status }) => <Ring name="tk-sign" status={status} />
@@ -43,7 +44,7 @@ export function Desk() {
   const remove = (task: Task) => {
     const at = Math.max(0, tasks.findIndex((t) => t.id === task.id))
     slide(() => change(removing(task.id)))
-    pi.tell(`Deleted “${task.title}”.`, { button: 'Undo', run: () => slide(() => change(adding(task, at))) })
+    pi.tell(say('deleted', { title: task.title }), { button: say('undo'), run: () => slide(() => change(adding(task, at))) })
   }
 
   function carry(e: JSX.TargetedPointerEvent<HTMLElement>, task: Task) {
@@ -90,10 +91,10 @@ export function Desk() {
   if (!board.doc) {
     return (
       <div className="tk-app tk-wait">
-        {board.gone ? <><Icon name="file" size={34} /><b>Your tasks are not in {tilde(board.path)}</b><p>Maybe its disk is not plugged in, or somebody moved the file.</p></>
-          : board.trouble ? <><Icon name="warning" size={34} /><b>Your tasks can’t be read</b><p>{board.trouble}</p></>
-            : <p><span className="spinner" /> Reading your tasks…</p>}
-        {(board.gone || board.trouble) && <div className="buttons"><button onClick={() => void choosePlace()}>{board.gone ? 'New file, or another one' : 'Choose another file'}</button><button className="tk-new" onClick={() => void load()}>Try again</button></div>}
+        {board.gone ? <><Icon name="file" size={34} /><b>{say('gone.titleAt', { path: tilde(board.path) })}</b><p>{say('gone.text')}</p></>
+          : board.trouble ? <><Icon name="warning" size={34} /><b>{say('unreadable')}</b><p>{board.trouble}</p></>
+            : <p><span className="spinner" /> {say('reading')}</p>}
+        {(board.gone || board.trouble) && <div className="buttons"><button onClick={() => void choosePlace()}>{say(board.gone ? 'newOrOther' : 'chooseOther')}</button><button className="tk-new" onClick={() => void load()}>{say('tryAgain')}</button></div>}
       </div>
     )
   }
@@ -113,7 +114,7 @@ export function Desk() {
 
   async function menu(e: MouseEvent, task: Task) {
     e.preventDefault()
-    const at = await pi.menu([{ label: 'Open' }, null, ...STATES.map((s) => ({ label: s.name, on: s.id === task.status })), null, { label: 'Delete' }], { x: e.clientX, y: e.clientY })
+    const at = await pi.menu([{ label: say('open') }, null, ...STATES.map((s) => ({ label: say(`state.${s.id}`), on: s.id === task.status })), null, { label: say('delete') }], { x: e.clientX, y: e.clientY })
     if (at === 0) setOpen({ task })
     const state = STATES[(at ?? 0) - 2]
     if (state && state.id !== task.status) toTop(task, state.id)
@@ -123,17 +124,18 @@ export function Desk() {
   return (
     <div className="tk-app">
       <header className="tk-bar">
-        <span className="tk-count" role="status">{tasks.length > 0 && <i style={{ '--part': done / tasks.length } as JSX.CSSProperties}><b /></i>}{tasks.length ? `${done} of ${tasks.length} done` : 'No tasks yet'}</span>
+        <span className="tk-count" role="status">{tasks.length > 0 && <i style={{ '--part': done / tasks.length } as JSX.CSSProperties}><b /></i>}{tasks.length ? say('doneOf', { done, all: tasks.length }) : say('noneYet')}</span>
         <span className="tk-people">
           {busy.length > 1 && busy.map((p) => (
-            <button key={p} aria-pressed={p === who} aria-label={`Only tasks of ${p}`} title={p === who ? 'Show all tasks' : `Only tasks of ${p}`} className={who !== null && p !== who ? 'off' : ''} onClick={() => setOnly(p === who ? null : p)}><Avatar name={p} size={26} />{p === who && <span>{p}</span>}</button>
+            <button key={p} aria-pressed={p === who} aria-label={say('onlyOf', { who: p })} title={p === who ? say('showAll') : say('onlyOf', { who: p })} className={who !== null && p !== who ? 'off' : ''} onClick={() => setOnly(p === who ? null : p)}><Avatar name={p} size={26} />{p === who && <span>{p}</span>}</button>
           ))}
         </span>
-        <button className="tk-new" onClick={() => setOpen({ status: 'todo' })}><Icon name="plus" size={15} /> New task</button>
+        <button className="tk-new" onClick={() => setOpen({ status: 'todo' })}><Icon name="plus" size={15} /> {say('new')}</button>
       </header>
 
       <div className="tk-board" ref={box}>
-        {STATES.map(({ id, name }) => {
+        {STATES.map(({ id }) => {
+          const name = say(`state.${id}`)
           const all = shown.filter((t) => t.status === id)
           const cards = lifted ? all.filter((t) => t.id !== lifted.task.id) : all
           const gap = lifted?.status === id ? <li key="gap" className="tk-gap" style={{ height: lifted.height }} /> : null
@@ -142,10 +144,10 @@ export function Desk() {
           if (gap) rows.splice(at < 0 ? rows.length : at, 0, gap)
           return (
             <section key={id} data-lane={id} className={`tk-lane ${id}${gap ? ' over' : ''}`} aria-label={name}>
-              <h3><Sign status={id} />{name}<small>{cards.length + (gap ? 1 : 0)}</small><button aria-label={`New task in ${name}`} title={`New task in ${name}`} onClick={() => setOpen({ status: id })}><Icon name="plus" size={16} /></button></h3>
+              <h3><Sign status={id} />{name}<small>{cards.length + (gap ? 1 : 0)}</small><button aria-label={say('newIn', { lane: name })} title={say('newIn', { lane: name })} onClick={() => setOpen({ status: id })}><Icon name="plus" size={16} /></button></h3>
               <ul>
                 {rows}
-                {!rows.length && <li className="tk-none">{id === 'todo' ? (tasks.length ? 'Nothing left to do' : <button onClick={() => setOpen({ status: 'todo' })}>Write down your first task</button>) : id === 'doing' ? 'Drag a task here when you start it' : 'Drag a task here when it is done'}</li>}
+                {!rows.length && <li className="tk-none">{id === 'todo' ? (tasks.length ? say('none.left') : <button onClick={() => setOpen({ status: 'todo' })}>{say('none.first')}</button>) : say(id === 'doing' ? 'none.dragDoing' : 'none.dragDone')}</li>}
               </ul>
             </section>
           )
@@ -153,10 +155,10 @@ export function Desk() {
       </div>
 
       <footer className="tk-foot">
-        <button title="Make a new task file, or choose another place" onClick={() => void choosePlace()} onContextMenu={(e) => { e.preventDefault(); void pi.menu([{ label: 'New file, or another place…' }, { label: 'Open the file', disabled: board.version === null }], { x: e.clientX, y: e.clientY }).then((at) => { if (at === 0) void choosePlace(); if (at === 1) void pi.files.open(board.path) }) }}><Icon name="file" size={14} />{tilde(board.path)}</button>
+        <button title={say('placeHint')} onClick={() => void choosePlace()} onContextMenu={(e) => { e.preventDefault(); void pi.menu([{ label: say('newOrPlace') }, { label: say('openFile'), disabled: board.version === null }], { x: e.clientX, y: e.clientY }).then((at) => { if (at === 0) void choosePlace(); if (at === 1) void pi.files.open(board.path) }) }}><Icon name="file" size={14} />{tilde(board.path)}</button>
         {board.locked ? <span>{board.locked}</span>
-          : board.trouble ? <span className="bad" role="alert"><Icon name="warning" size={14} />{board.waiting.length ? 'Not saved. ' : ''}{board.trouble} <button onClick={() => (board.waiting.length ? saveAgain() : void load())}>Try again</button></span>
-            : <span role="status">{board.waiting.length ? 'Saving…' : 'Saved'}</span>}
+          : board.trouble ? <span className="bad" role="alert"><Icon name="warning" size={14} />{board.waiting.length ? say('notSavedWhy', { why: board.trouble }) : board.trouble} <button onClick={() => (board.waiting.length ? saveAgain() : void load())}>{say('tryAgain')}</button></span>
+            : <span role="status">{say(board.waiting.length ? 'saving' : 'saved')}</span>}
       </footer>
 
       {open && <Sheet open={open} people={people} save={save} remove={remove} close={() => setOpen(null)} />}
@@ -177,10 +179,10 @@ function Start({ path }: { path: string }) {
   return (
     <div className="tk-app tk-start">
       <div className="tk-paper" aria-hidden="true">{STATES.map((s) => <span key={s.id} className={s.id}><Sign status={s.id} /><i /></span>)}</div>
-      <h2>Start your task list</h2>
-      <p>Your tasks are kept in one Markdown file on the Pi.<br />You can read it with any text editor.</p>
-      <button className="tk-at" title="Choose another place, or a file that you have" onClick={() => void choosePlace()}><Icon name="file" size={15} />{path}<b>Change</b></button>
-      <button className="tk-new" disabled={busy} ref={focus} onClick={() => void make()}>{busy ? 'One moment…' : 'Create file'}</button>
+      <h2>{say('start.title')}</h2>
+      <p>{say('start.kept')}<br />{say('start.any')}</p>
+      <button className="tk-at" title={say('start.hint')} onClick={() => void choosePlace()}><Icon name="file" size={15} />{path}<b>{say('start.change')}</b></button>
+      <button className="tk-new" disabled={busy} ref={focus} onClick={() => void make()}>{say(busy ? 'oneMoment' : 'start.create')}</button>
       {problem && <p className="bad" role="alert">{problem}</p>}
     </div>
   )
@@ -189,7 +191,7 @@ function Start({ path }: { path: string }) {
 /** What a card shows, also while it is carried. */
 const Face = ({ task }: { task: Task }) => (
   <>
-    <b>{task.title || 'No title'}</b>
+    <b>{task.title || say('noTitle')}</b>
     {task.text && <p>{task.text}</p>}
     {task.who && <span className="tk-who"><Avatar name={task.who} size={20} />{task.who}</span>}
   </>
@@ -199,8 +201,8 @@ function Card({ task, fresh, carry, open, tick, menu }: { task: Task; fresh: boo
   const done = task.status === 'done'
   return (
     <li data-task={task.id} className={`tk-card ${task.status}${fresh ? ' fresh' : ''}`} onPointerDown={(e) => carry(e, task)} onContextMenu={menu}>
-      <button className="tk-open" aria-label={`Open ${task.title}`} onClick={open} />
-      <button className="tk-tick" aria-label={done ? `${task.title} is not done` : `${task.title} is done`} title={done ? 'Not done after all' : 'Done'} onClick={tick}><Sign status={task.status} /></button>
+      <button className="tk-open" aria-label={say('openTask', { title: task.title })} onClick={open} />
+      <button className="tk-tick" aria-label={say(done ? 'isNotDone' : 'isDone', { title: task.title })} title={say(done ? 'notAfterAll' : 'state.done')} onClick={tick}><Sign status={task.status} /></button>
       <Face task={task} />
     </li>
   )
@@ -231,28 +233,28 @@ function Sheet({ open, people, save: keep, remove, close }: { open: NonNullable<
   const at = STATES.findIndex((s) => s.id === status)
   return (
     <div className="tk-veil" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <form tabIndex={-1} className="tk-sheet" role="dialog" aria-modal="true" aria-label={old ? old.title : 'New task'} onSubmit={(e) => { e.preventDefault(); save() }}
+      <form tabIndex={-1} className="tk-sheet" role="dialog" aria-modal="true" aria-label={old ? old.title : say('new')} onSubmit={(e) => { e.preventDefault(); save() }}
         onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close() } if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save() } }}>
-        <input className="tk-title" value={title} onInput={(e) => setTitle(e.currentTarget.value)} placeholder="What needs to be done?" aria-label="Title" ref={focus} autoComplete="off" />
-        <textarea ref={area} value={text} onInput={(e) => setText(e.currentTarget.value)} placeholder="Description" aria-label="Description" rows={3} />
+        <input className="tk-title" value={title} onInput={(e) => setTitle(e.currentTarget.value)} placeholder={say('sheet.needs')} aria-label={say('sheet.title')} ref={focus} autoComplete="off" />
+        <textarea ref={area} value={text} onInput={(e) => setText(e.currentTarget.value)} placeholder={say('sheet.text')} aria-label={say('sheet.text')} rows={3} />
 
-        <div className="tk-states" role="radiogroup" aria-label="Status" data-at={status} style={{ '--at': at } as JSX.CSSProperties}>
+        <div className="tk-states" role="radiogroup" aria-label={say('sheet.status')} data-at={status} style={{ '--at': at } as JSX.CSSProperties}>
           <i />
-          {STATES.map((s) => <button key={s.id} type="button" role="radio" aria-checked={s.id === status} onClick={() => setStatus(s.id)}><Sign status={s.id} />{s.name}</button>)}
+          {STATES.map((s) => <button key={s.id} type="button" role="radio" aria-checked={s.id === status} onClick={() => setStatus(s.id)}><Sign status={s.id} />{say(`state.${s.id}`)}</button>)}
         </div>
 
-        <div className="tk-give" role="radiogroup" aria-label="Assignee">
-          <button type="button" role="radio" aria-checked={!who && other === null} onClick={() => { setWho(''); setOther(null) }}><i className="tk-nobody" />Nobody</button>
+        <div className="tk-give" role="radiogroup" aria-label={say('sheet.assignee')}>
+          <button type="button" role="radio" aria-checked={!who && other === null} onClick={() => { setWho(''); setOther(null) }}><i className="tk-nobody" />{say('sheet.nobody')}</button>
           {names.map((p) => <button key={p} type="button" role="radio" aria-checked={p === who && other === null} onClick={() => { setWho(p); setOther(null) }}><Avatar name={p} size={22} />{p}</button>)}
           {other === null
-            ? <button type="button" onClick={() => setOther('')}><i className="tk-nobody"><Icon name="plus" size={13} /></i>Someone else</button>
-            : <label><Avatar name={other || '?'} size={22} /><input value={other} onInput={(e) => setOther(e.currentTarget.value)} placeholder="Name" aria-label="Name of the assignee" ref={focus} maxLength={40} autoComplete="off" data-1p-ignore data-lpignore="true" /></label>}
+            ? <button type="button" onClick={() => setOther('')}><i className="tk-nobody"><Icon name="plus" size={13} /></i>{say('sheet.else')}</button>
+            : <label><Avatar name={other || '?'} size={22} /><input value={other} onInput={(e) => setOther(e.currentTarget.value)} placeholder={say('sheet.name')} aria-label={say('sheet.nameOf')} ref={focus} maxLength={40} autoComplete="off" data-1p-ignore data-lpignore="true" /></label>}
         </div>
 
         <footer>
-          {old && <button type="button" className="tk-drop" onClick={() => { close(); remove(old) }}><Icon name="trash" size={15} /> Delete</button>}
-          <button type="button" onClick={close}>Cancel</button>
-          <button className="tk-new" disabled={!title.trim()}>{old ? 'Save' : 'Add task'}</button>
+          {old && <button type="button" className="tk-drop" onClick={() => { close(); remove(old) }}><Icon name="trash" size={15} /> {say('delete')}</button>}
+          <button type="button" onClick={close}>{say('cancel')}</button>
+          <button className="tk-new" disabled={!title.trim()}>{say(old ? 'save' : 'sheet.add')}</button>
         </footer>
       </form>
     </div>

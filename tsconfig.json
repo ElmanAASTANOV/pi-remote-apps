@@ -4,7 +4,7 @@
     "strict": true, "noUncheckedIndexedAccess": true, "noImplicitOverride": true, "noFallthroughCasesInSwitch": true,
     "jsx": "react-jsx", "jsxImportSource": "preact", "skipLibCheck": true, "noEmit": true, "allowJs": true, "checkJs": false,
     "types": ["node"],
-    "paths": { "kit": ["./kit/kit.ts"], "kit/language": ["./kit/language.ts"], "kit/parts": ["./kit/parts.tsx"], "react": ["./node_modules/preact/compat"], "react-dom": ["./node_modules/preact/compat"] }
+    "paths": { "kit": ["./kit/kit.ts"], "kit/language": ["./kit/language.ts"], "kit/rich": ["./kit/rich.ts"], "kit/parts": ["./kit/parts.tsx"], "react": ["./node_modules/preact/compat"], "react-dom": ["./node_modules/preact/compat"] }
   },
   "include": ["kit", "apps/*/window", "starter/window", "trying"]
 }
