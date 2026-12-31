@@ -1,12 +1,13 @@
 import { expect, test } from 'vitest'
-import { headline, inOrder, kindOf, long, nameOf, percent, pointsOf, targetOf, topOf, type Past, type Watched } from './facts'
+import { certOf, headline, inOrder, isHeard, kindOf, long, nameOf, percent, placeOf, placesOf, pointsOf, targetOf, topOf, type Past, type Watched } from './facts'
 
-const one = (more: Partial<Watched>): Watched => ({ id: 1, name: 'Shop', kind: 'web', target: 'https://example.org', every: 60, tries: 2, status: 0, word: '', loose: false, paused: false, state: 'up', since: 0, why: null, cert: null, beats: [], day: 1, week: 1, month: 1, ...more })
+const one = (more: Partial<Watched>): Watched => ({ id: 1, name: 'Shop', kind: 'web', target: 'https://example.org', every: 60, tries: 2, status: 0, word: '', loose: false, mail: [], paused: false, tell: null, state: 'up', since: 0, why: null, cert: null, beats: [], day: 1, week: 1, month: 1, ...more })
 
 test('knows what somebody means', () => {
   for (const [text, kind, target] of [
     ['example.org', 'web', 'https://example.org'], ['https://example.org/a', 'web', 'https://example.org/a'], ['nas.local/files', 'web', 'http://nas.local/files'],
     ['nas.local:445', 'port', 'nas.local:445'], ['[::1]:22', 'port', '[::1]:22'],
+    ['mail.example.org', 'mail', 'mail.example.org'], ['me@example.org', 'mail', 'example.org'], ['mx1.example.org', 'mail', 'mx1.example.org'], ['mail.example.org/inbox', 'web', 'https://mail.example.org/inbox'], ['mail.example.org:993', 'port', 'mail.example.org:993'],
     ['192.168.1.1', 'ping', '192.168.1.1'], ['nas.local', 'ping', 'nas.local'], ['printer', 'ping', 'printer'], ['fe80::1', 'ping', 'fe80::1'],
   ] as const) {
     expect(kindOf(text), text).toBe(kind)
@@ -21,6 +22,32 @@ test('knows what somebody means', () => {
 
 test('never rounds up to all', () => {
   expect([1, 0.99996, 0.9999, 0.995, 0.5, 0, null].map(percent)).toEqual(['100%', '99.99%', '99.99%', '99.5%', '50%', '0%', '–'])
+})
+
+test('names the place of a message without its key', () => {
+  expect(['https://ntfy.sh/my-pi', 'https://ntfy.home.lan/a?auth=secret', 'https://discord.com/api/webhooks/1234567890/secret', 'https://hooks.slack.com/services/T000/B1234567/secret', 'http://192.168.1.5:8080/hooks/secret'].map(placeOf))
+    .toEqual(['ntfy, my-pi', 'ntfy, a', 'Discord …7890', 'Slack …4567', '192.168.1.5:8080'])
+})
+
+test('knows if somebody hears of it', () => {
+  const [plain, own, none] = [one({}), one({ name: 'Photos', tell: 'https://ntfy.sh/a' }), one({ tell: '' })]
+  expect([[], [plain], [own], [none], [own, none], [plain, own]].map((all) => isHeard(all, ''))).toEqual([false, false, true, false, true, false])
+  expect([[], [plain], [none], [plain, none]].map((all) => isHeard(all, 'https://x.y'))).toEqual([true, true, false, true])
+  expect(placesOf([plain, own, { ...own, name: 'Shop' }, one({ name: 'Files', tell: 'https://ntfy.sh/b' })])).toEqual([['https://ntfy.sh/a', 'Photos'], ['https://ntfy.sh/b', 'Files']])
+})
+
+test('says how a certificate is', () => {
+  const now = 1_800_000_000_000
+  const DAY = 86_400
+  const cert = { begin: now / 1000 - 30 * DAY, end: now / 1000 + 60 * DAY, by: 'X', names: ['a'], count: 1, why: null }
+  const of = (days: number, more = {}, w = {}) => certOf(one({ cert: now / 1000 + days * DAY, ...w }), { ...cert, end: now / 1000 + days * DAY, ...more }, now)
+  expect(certOf(one({}), null, now)).toBeNull()
+  expect(of(60)).toEqual({ tone: 'good', text: 'Valid for 60 more days', why: null, gone: 1 / 3 })
+  expect([of(1), of(0.5), of(-2)].map((c) => [c?.tone, c?.text])).toEqual([['warn', 'Valid for 1 more day'], ['warn', 'Ends today'], ['bad', 'Ended 2 days ago']])
+  expect(of(60, { why: 'No' })).toMatchObject({ tone: 'bad', text: 'Not right', why: 'No' })
+  expect(of(60, { why: 'No' }, { loose: true })?.tone).toBe('warn')
+  // That of the first version.
+  expect(certOf(one({ cert: now / 1000 + 9 * DAY }), null, now)).toEqual({ tone: 'warn', text: 'Valid for 9 more days', why: null, gone: null })
 })
 
 test('says how long', () => {

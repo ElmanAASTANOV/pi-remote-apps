@@ -7,6 +7,7 @@
 
 mod checks;
 mod desk;
+mod mail;
 mod names;
 mod page;
 mod probe;

@@ -199,7 +199,7 @@ fn speaks_https() {
     let b = Bench::new("https");
     let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let (key, cert) = (b.data.join("key"), b.data.join("cert"));
-    let made = Command::new("openssl").args(["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "5", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost"]).arg("-keyout").arg(&key).arg("-out").arg(&cert).stderr(Stdio::null()).status().unwrap();
+    let made = Command::new("openssl").args(["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "5", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"]).arg("-keyout").arg(&key).arg("-out").arg(&cert).stderr(Stdio::null()).status().unwrap();
     assert!(made.success());
     let mut server = Command::new("openssl").args(["s_server", "-quiet", "-www", "-accept", &port.to_string()]).arg("-key").arg(&key).arg("-cert").arg(&cert).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
     until("the server starts", || TcpStream::connect(("127.0.0.1", port)).is_ok());
@@ -207,6 +207,11 @@ fn speaks_https() {
     let says = |more: Value| b.ask(json!({ "do": "try", "check": check("web", &url, more) }));
     let strict = says(Value::Null);
     let loose = says(json!({ "loose": true, "word": "Cipher" }));
+    let kept = [("down", json!({})), ("up", json!({ "loose": true }))].map(|(state, more)| {
+        let id = b.add(&url, more);
+        b.becomes(id, state);
+        b.ask(json!({ "do": "one", "id": id }))["cert"].take()
+    });
     // Something that does not speak https at all.
     let site = Site::new();
     let plain = b.look("web", &site.at("/").replace("http:", "https:"), json!({ "loose": true })).unwrap();
@@ -216,8 +221,97 @@ fn speaks_https() {
     assert_eq!(loose["why"], Value::Null, "{loose}");
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
     let left = loose["cert"].as_u64().unwrap() - now;
+    // A bad one can be looked at too.
+    let of = |id: u64| b.ask(json!({ "do": "one", "id": id }))["cert"].take();
+    assert_eq!([&kept[0], &kept[1]].map(|c| (&c["why"], &c["by"], &c["names"], &c["count"])), [(&json!("Nobody we trust signed its certificate"), &json!(""), &json!(["localhost", "127.0.0.1"]), &json!(2)); 2]);
+    assert_eq!((kept[0]["end"].as_u64().unwrap() - kept[0]["begin"].as_u64().unwrap(), &of(b.add(&site.at("/"), Value::Null))), (5 * 86_400, &Value::Null));
     assert!((4 * 86_400..=5 * 86_400).contains(&left), "{left}");
     assert!(plain.contains("https") || plain.contains("hung up") || plain.contains("in time"), "{plain}");
+}
+
+/// A mail server that knows just enough: python3 mail.py ADDRESS PORT KIND CERT KEY
+const MAIL: &str = r#"
+import socket, ssl, sys, threading
+host, port, kind, cert, key = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5]
+tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+tls.load_cert_chain(cert, key)
+def serve(c):
+    try:
+        if port in (465, 993): c = tls.wrap_socket(c, server_side=True)
+        say = lambda t: c.sendall(t.encode())
+        imap = port in (143, 993)
+        say({'busy': '421 too many\r\n', 'ssh': 'SSH-2.0-x\r\n'}.get(kind) or ('* OK hello\r\n' if imap else '220-first\r\n220 mail ESMTP\r\n'))
+        while True:
+            line = b''
+            while not line.endswith(b'\n'):
+                b = c.recv(1)
+                if not b: return
+                line += b
+            print(port, line.decode().strip(), flush=True)
+            word = line.decode().split()[1 if imap else 0].upper()
+            if word == 'EHLO': say('250-mail\r\n250-SIZE 1000\r\n' + ('250 HELP\r\n' if kind == 'plain' else '250 STARTTLS\r\n'))
+            elif word == 'STARTTLS' and kind == 'plain': say('a BAD what\r\n')
+            elif word == 'STARTTLS': say('a OK go\r\n' if imap else '220 go\r\n'); c = tls.wrap_socket(c, server_side=True); say = lambda t: c.sendall(t.encode())
+            else: say('* BYE\r\nc OK\r\n' if imap else '221 bye\r\n'); return
+    except OSError: pass
+    finally: c.close()
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind((host, port)); s.listen(20)
+while True: threading.Thread(target=serve, args=(s.accept()[0],), daemon=True).start()
+"#;
+
+#[test]
+fn looks_at_mail_servers() {
+    struct Servers(Vec<Child>);
+    impl Drop for Servers {
+        fn drop(&mut self) {
+            for c in &mut self.0 {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+        }
+    }
+    let b = Bench::new("mail");
+    let (key, cert, heard, script) = (b.data.join("key"), b.data.join("cert"), b.data.join("heard"), b.data.join("mail.py"));
+    let made = Command::new("openssl").args(["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "5", "-subj", "/CN=mail"]).arg("-keyout").arg(&key).arg("-out").arg(&cert).stderr(Stdio::null()).status().unwrap();
+    assert!(made.success());
+    fs::write(&script, MAIL).unwrap();
+    // Each address of this device is a server of its own.
+    let all = [("127.0.1.1", "good", vec![25, 465, 587, 993, 143]), ("127.0.1.2", "plain", vec![25, 587, 143]), ("127.0.1.3", "busy", vec![25, 587]), ("127.0.1.4", "ssh", vec![25])];
+    let mut servers = Servers(Vec::new());
+    let log = fs::File::create(&heard).unwrap();
+    for (host, kind, ports) in &all {
+        for port in ports {
+            let child = Command::new("python3").arg(&script).args([host, &port.to_string().as_str(), kind]).arg(&cert).arg(&key).stdout(if *kind == "good" { log.try_clone().unwrap().into() } else { Stdio::null() }).spawn().unwrap();
+            servers.0.push(child);
+        }
+    }
+    for (host, _, ports) in &all {
+        for port in ports {
+            until("the mail server starts", || TcpStream::connect((*host, *port)).is_ok());
+        }
+    }
+    let every = json!(["receive", "send", "read"]);
+    let good = b.ask(json!({ "do": "try", "check": check("mail", "127.0.1.1", json!({ "mail": every, "loose": true })) }));
+    assert!(good["why"].is_null() && good["cert"].is_u64() && good["ms"].as_u64().unwrap() > 0, "{good}");
+    // It says goodbye, and never tries to sign in or to send something.
+    let words = fs::read_to_string(&heard).unwrap();
+    for word in ["25 QUIT", "465 QUIT", "587 STARTTLS", "587 QUIT", "993 c LOGOUT", "143 a STARTTLS", "143 c LOGOUT"] {
+        assert!(words.lines().any(|l| l == word), "{word}: {words}");
+    }
+    assert!(!words.contains("AUTH") && !words.contains("LOGIN") && !words.contains("MAIL"), "{words}");
+    // The certificate counts, on all but port 25.
+    let strict = b.look("mail", "127.0.1.1", json!({ "mail": every })).unwrap();
+    assert_eq!(strict, "Sending (port 465): Nobody we trust signed its certificate. Reading (port 993): Nobody we trust signed its certificate");
+    assert_eq!(b.look("mail", "127.0.1.1", json!({ "mail": ["receive"] })), None);
+    // One without any, as at home.
+    assert_eq!(b.look("mail", "127.0.1.2", json!({ "mail": every })), None);
+    let busy = b.look("mail", "127.0.1.3", json!({ "mail": every })).unwrap();
+    assert_eq!(busy, "Receiving (port 25): It does not answer as a mail server does, but with “421 too many”. Sending (port 587): It does not answer as a mail server does, but with “421 too many”. Reading (ports 993 and 143): Nothing listens there");
+    // The port is open, but something else sits there.
+    assert!(b.look("port", "127.0.1.4:25", Value::Null).is_none() && b.look("mail", "127.0.1.4", json!({ "mail": ["receive"] })).unwrap().contains("SSH-2.0-x"));
+    assert_eq!(b.look("mail", "127.0.1.5", json!({ "mail": every })).unwrap(), "It is there, but no mail server listens");
+    assert_eq!(b.look("mail", "nobody.invalid", json!({ "mail": every })).unwrap(), "Nobody knows the name nobody.invalid");
+    assert_eq!((b.refused(json!({ "do": "save", "check": check("mail", "127.0.1.1", Value::Null) })), b.refused(json!({ "do": "save", "check": check("mail", "127.0.1.1:25", json!({ "mail": every })) }))), ("invalid".into(), "invalid".into()));
 }
 
 #[test]
@@ -286,6 +380,46 @@ fn keeps_messages_until_they_get_out() {
 }
 
 #[test]
+fn tells_each_one_where_it_should() {
+    let (b, site, all, own, broken) = (Bench::new("own"), Site::new(), Site::new(), Site::new(), Site::new());
+    broken.status.store(500, Ordering::Relaxed);
+    b.ask(json!({ "do": "tell", "to": all.at("/all") }));
+    // Those that were added before have no "tell" at all.
+    let ids = [("Plain", Value::Null), ("Broken", json!({ "tell": broken.at("/") })), ("Own", json!({ "tell": format!(" {} ", own.at("/own")) })), ("Quiet", json!({ "tell": "" }))].map(|(name, mut more)| {
+        if more.is_null() { more = json!({}) }
+        more["name"] = json!(name);
+        b.add(&site.at("/"), more)
+    });
+    for id in ids {
+        b.becomes(id, "up");
+    }
+    assert_eq!((&b.of(ids[0])["tell"], &b.of(ids[2])["tell"], &b.of(ids[3])["tell"]), (&Value::Null, &json!(own.at("/own")), &json!("")));
+    site.status.store(500, Ordering::Relaxed);
+    b.ask(json!({ "do": "hurry" }));
+    for id in ids {
+        b.becomes(id, "down");
+    }
+    // One that is broken holds up nobody else.
+    until("all messages", || [&all, &own, &broken].iter().all(|s| !s.asked.lock().unwrap().is_empty()));
+    let heard = |s: &Site| s.asked.lock().unwrap().iter().map(|a| a.split("\r\n\r\n").nth(1).unwrap().to_string()).collect::<Vec<_>>();
+    assert_eq!((heard(&all), heard(&own)), (vec!["Plain is down\nIt answered with 500".to_string()], vec!["Own is down\nIt answered with 500".to_string()]));
+    assert!(own.asked.lock().unwrap()[0].starts_with("POST /own "));
+
+    // Where it goes can change without losing the past, and what waits for the old address is not sent any more.
+    let before = broken.asked.lock().unwrap().len();
+    b.ask(json!({ "do": "save", "check": check("web", &site.at("/"), json!({ "id": ids[1], "name": "Broken" })) }));
+    broken.status.store(200, Ordering::Relaxed);
+    assert_eq!(b.of(ids[1])["state"], "down");
+    site.status.store(200, Ordering::Relaxed);
+    b.ask(json!({ "do": "hurry" }));
+    until("both are up again", || heard(&all).len() == 3 && heard(&own).len() == 2);
+    let mut up: Vec<_> = heard(&all)[1..].iter().map(|t| t.split(' ').next().unwrap().to_string()).collect();
+    up.sort();
+    assert_eq!((up, broken.asked.lock().unwrap().len()), (vec!["Broken".to_string(), "Plain".to_string()], before));
+    assert_eq!(b.refused(json!({ "do": "save", "check": check("web", &site.at("/"), json!({ "tell": "ntfy" })) })), "invalid");
+}
+
+#[test]
 fn shows_changes_at_once() {
     let (b, site) = (Bench::new("follow"), Site::new());
     let mut child = b.window(user("pi"));
@@ -341,6 +475,24 @@ fn starts_with_a_broken_file() {
     b.start();
     until("it answers", || b.ask_as(user("pi"), &json!({ "do": "state" }))["ok"]["order"] == json!([1]));
     assert!(b.data.join("history.broken").exists());
+}
+
+#[test]
+fn keeps_what_the_first_version_saw() {
+    let (mut b, site) = (Bench::new("before"), Site::new());
+    b.stop();
+    let at = site.at("/");
+    fs::write(b.data.join("checks.json"), json!({ "next": 2, "tell": "", "page": false, "checks": [{ "id": 1, "name": "Shop", "kind": "web", "target": at, "every": 86_400, "tries": 2, "status": 0, "word": "", "loose": false, "paused": true }] }).to_string()).unwrap();
+    fs::write(b.data.join("history.json"), json!({ "1": { "state": "up", "since": 5, "fails": 0, "beats": [[1_798_000_000_000u64, 12]], "why": null, "cert": 1_800_000_000, "warned": 0, "hours": [[499_444, 1, 1, 12]], "days": [[20_810, 1, 1, 12]], "falls": [[1, 2, "It answered with 500"]] } }).to_string()).unwrap();
+    for file in ["checks.json", "history.json"] {
+        chown(b.data.join(file), Some(user("anna")), None).unwrap();
+    }
+    b.start();
+    until("it answers", || b.ask_as(user("pi"), &json!({ "do": "state" }))["ok"]["order"] == json!([1]));
+    let (shop, past) = (b.of(1), b.ask(json!({ "do": "one", "id": 1 })));
+    assert_eq!((&shop["cert"], &shop["since"], &shop["tell"], &shop["mail"]), (&json!(1_800_000_000), &json!(5), &Value::Null, &json!([])));
+    assert_eq!((&past["cert"], &past["falls"]), (&Value::Null, &json!([[1, 2, "It answered with 500"]])));
+    assert!(!b.data.join("history.broken").exists() && !b.data.join("checks.broken").exists());
 }
 
 #[test]

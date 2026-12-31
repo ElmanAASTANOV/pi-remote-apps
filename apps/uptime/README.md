@@ -2,21 +2,42 @@
 
 Asks your services again and again if they are still there, and tells you when one is not.
 
-- **Website:** does the page come, with the right status, and does it contain what it should? It also tells you 14 days before the certificate ends.
+- **Website:** does the page come, with the right status, and does it contain what it should?
 - **Port:** does something take connections there? For shared files, a database, SSH or a printer.
 - **Ping:** is the device there at all?
+- **Mail:** does the mail server do its work? Write only its name, such as `mail.example.org`.
 
-Type or paste an address, and the app sees by itself which of the three you mean. "Try it" asks once, before you add it.
+Type or paste an address, and the app sees by itself which of the four you mean. "Try it" asks once, before you add it.
+
+## Mail servers
+
+"Mail" connects to the usual ports and waits until the server greets as a mail server does. Then it says goodbye. It never signs in and sends no mail, so it needs no password.
+
+| | Ports | What has to work |
+|---|---|---|
+| Receiving | 25 | It greets |
+| Sending | 465 or 587 | It greets, and its certificate is right |
+| Reading | 993 or 143 | It greets, and its certificate is right |
+
+One of the two ports is enough, but each one that is open has to work. Turn off what your server does not do. Many internet providers block port 25 on the way out. Then "Receiving" fails from home, although others reach the server. For a server without a real certificate, turn on "Take any certificate" under "More". For another port, such as 995, use "Port".
+
+It can't see if mail gets lost further on, or if others take yours for spam.
+
+## Certificates
+
+A website with https and a mail server have a certificate, and the page of each one shows it: from when to when it is valid, who issued it, for which names, and what is wrong with it. You also see that of a service that is down because of it. A message comes 14 days before it ends.
 
 ## Messages
 
-Under "Get messages", put in one address. A message goes there when a service goes down, when it is back, and before a certificate ends.
+Under "Get messages", put in an address. A message goes there when a service goes down, when it is back, and before a certificate ends.
 
 | | |
 |---|---|
 | [ntfy](https://ntfy.sh) | Get its app, follow a name that nobody guesses, and put in `https://ntfy.sh/` with that name |
 | Discord, Slack, Mattermost | Paste the address of an incoming webhook |
 | Anything else | It gets a POST with the message as plain text |
+
+This address is for all services. When you add or change one, you can choose another address under "Messages", or none.
 
 One missing answer is no outage yet. The app asks again after 20 seconds, and tells you after the second one. You can change how many it takes. If the Pi itself has no network, others don't count as down, and messages wait until it is back.
 

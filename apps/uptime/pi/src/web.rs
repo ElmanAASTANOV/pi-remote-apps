@@ -72,12 +72,19 @@ impl Url {
     }
 }
 
+/// So that others can tell it from the rest.
+pub const REFUSED: &str = "It is there, but nothing listens on this port";
+
 /// A connection with an end, however slowly things drip in.
 pub struct Slow {
     stream: TcpStream,
     end: Instant,
 }
 impl Slow {
+    pub fn new(stream: TcpStream, end: Instant) -> Self {
+        let _ = stream.set_nodelay(true);
+        Slow { stream, end }
+    }
     fn left(&self) -> io::Result<Option<Duration>> {
         let left = self.end.saturating_duration_since(Instant::now());
         if left.is_zero() { Err(ErrorKind::TimedOut.into()) } else { Ok(Some(left)) }
@@ -98,9 +105,19 @@ impl Write for Slow {
         self.stream.flush()
     }
 }
-enum Line {
+pub enum Line {
     Plain(Slow),
     Safe(Box<StreamOwned<ClientConnection, Slow>>),
+}
+impl Line {
+    /// From now on it has no more than this.
+    pub fn hurry(&mut self, left: Duration) {
+        let line = match self {
+            Line::Plain(s) => s,
+            Line::Safe(s) => &mut s.sock,
+        };
+        line.end = line.end.min(Instant::now() + left);
+    }
 }
 impl Read for Line {
     fn read(&mut self, to: &mut [u8]) -> io::Result<usize> {
@@ -127,7 +144,7 @@ impl Write for Line {
 
 pub fn why(e: &io::Error) -> String {
     match e.kind() {
-        ErrorKind::ConnectionRefused => "It is there, but nothing listens on this port".into(),
+        ErrorKind::ConnectionRefused => REFUSED.into(),
         ErrorKind::WouldBlock | ErrorKind::TimedOut => "It did not answer in time".into(),
         ErrorKind::HostUnreachable | ErrorKind::NetworkUnreachable => "There is no way to it in the network".into(),
         ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted | ErrorKind::UnexpectedEof | ErrorKind::BrokenPipe => "It hung up without an answer".into(),
@@ -154,6 +171,15 @@ pub fn connect(host: &str, port: u16, end: Instant) -> Result<TcpStream, String>
     Err(why(&last))
 }
 
+/// Makes it a safe line. The certificate is with `tls::seen` afterwards, also if it was a bad one.
+pub fn secure(host: &str, loose: bool, mut line: Slow) -> Result<Line, String> {
+    let mut safe = tls::begin(host, loose)?;
+    while safe.is_handshaking() {
+        safe.complete_io(&mut line).map_err(|e| why(&e))?;
+    }
+    Ok(Line::Safe(Box::new(StreamOwned::new(safe, line))))
+}
+
 pub struct Ask<'a> {
     pub method: &'a str,
     pub headers: &'a [(&'a str, &'a str)],
@@ -167,24 +193,11 @@ pub struct Answer {
     pub status: u16,
     pub to: Option<String>,
     pub body: Vec<u8>,
-    pub cert: Option<u64>,
 }
 
 pub fn ask(url: &Url, ask: &Ask) -> Result<Answer, String> {
-    let stream = connect(&url.host, url.port, ask.end)?;
-    let _ = stream.set_nodelay(true);
-    let mut line = Slow { stream, end: ask.end };
-    let mut cert = None;
-    let line = if url.tls {
-        let mut safe = tls::begin(&url.host, ask.loose)?;
-        while safe.is_handshaking() {
-            safe.complete_io(&mut line).map_err(|e| why(&e))?;
-        }
-        cert = safe.peer_certificates().and_then(|all| tls::end_of(all.first()?));
-        Line::Safe(Box::new(StreamOwned::new(safe, line)))
-    } else {
-        Line::Plain(line)
-    };
+    let line = Slow::new(connect(&url.host, url.port, ask.end)?, ask.end);
+    let line = if url.tls { secure(&url.host, ask.loose, line)? } else { Line::Plain(line) };
     let mut line = BufReader::with_capacity(4096, line);
     let mut head = format!("{} {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: Uptime/{} (Pi Remote)\r\nAccept: */*\r\nConnection: close\r\n", ask.method, url.path, url.place(), env!("CARGO_PKG_VERSION"));
     for (name, value) in ask.headers {
@@ -205,7 +218,7 @@ pub fn ask(url: &Url, ask: &Ask) -> Result<Answer, String> {
     let mut body = Vec::new();
     // What came before a fault is worth a look too.
     let _ = if head.chunked { read_chunks(&mut line, ask.most, &mut body) } else { line.take(head.length.unwrap_or(u64::MAX).min(ask.most as u64)).read_to_end(&mut body).map(drop) };
-    Ok(Answer { status: head.status, to: head.to, body, cert })
+    Ok(Answer { status: head.status, to: head.to, body })
 }
 
 struct Head {
@@ -259,16 +272,11 @@ fn read_chunks(from: &mut impl BufRead, most: usize, to: &mut Vec<u8>) -> io::Re
     Ok(())
 }
 
-/// Asks, and goes on to where the server sends us. The certificate is that of the first one.
+/// Asks, and goes on to where the server sends us.
 pub fn follow(first: &Url, how: &Ask) -> Result<Answer, String> {
     let mut url = first.clone();
-    let mut cert = None;
-    for turn in 0..=5 {
-        let mut answer = ask(&url, how)?;
-        if turn == 0 {
-            cert = answer.cert;
-        }
-        answer.cert = cert;
+    for _ in 0..=5 {
+        let answer = ask(&url, how)?;
         match &answer.to {
             Some(to) if matches!(answer.status, 301 | 302 | 303 | 307 | 308) => url = url.join(to)?,
             _ => return Ok(answer),
