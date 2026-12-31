@@ -1,14 +1,15 @@
-//! Answers one question of the window and ends: `speed-test < QUESTION`. Both are one line of JSON. Pi Remote starts it for
-//! each part of a test, so nothing runs in between, and nothing is measured that nobody asked for.
+//! Answers one question of the window and ends: `speed-test < QUESTION`. Both are one line of JSON. If the question says
+//! `live`, there are more lines on the way to the answer, which then stands in `done`. Pi Remote starts it for each part of a test, so nothing runs in between, and nothing is measured that nobody asked for.
 
 mod disk;
 mod here;
 mod home;
 mod internet;
+mod live;
 mod tcp;
 
 use serde_json::{Value, json};
-use std::io::{Read, Write};
+use std::io::{BufRead, Read, Write};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
@@ -50,22 +51,27 @@ fn main() -> ExitCode {
 
 fn answer(out: &mut impl Write) -> Result<Option<Value>, Failure> {
     let mut text = String::new();
-    let read = std::io::stdin().lock().take(4096).read_to_string(&mut text).map_err(|e| e.to_string());
+    let read = std::io::stdin().lock().take(4096).read_line(&mut text).map_err(|e| e.to_string());
     let question: Value = read.and_then(|_| serde_json::from_str(&text).map_err(|e| e.to_string())).map_err(|e| Failure::new("invalid", format!("The question can't be read: {e}")))?;
     let name = question["do"].as_str().unwrap_or_default();
     if name == "about" {
         return Ok(Some(about()));
     }
+    let is_live = question["live"] == true && name != "home";
+    if is_live {
+        live::begin();
+    }
     // Two tests at the same time would only measure each other.
     let _mine = turn()?;
-    match name {
+    let done = match name {
         "delay" => internet::delay().map(Some),
         "down" => internet::down().map(Some),
         "up" => internet::up().map(Some),
         "home" => home::measure(out).map(|()| None).map_err(|e| Failure::other(e.to_string())),
         "disk" => disk::measure(question["at"].as_str().unwrap_or_default()).map(Some),
         _ => Err(Failure::new("invalid", format!("The question can't be read: nobody knows “{name}”"))),
-    }
+    }?;
+    Ok(done.map(|done| if is_live { json!({ "done": done }) } else { done }))
 }
 
 /// What there is to test, and what a test takes.

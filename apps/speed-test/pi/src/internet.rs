@@ -3,7 +3,7 @@
 
 use crate::here::Busy;
 use crate::home::Noise;
-use crate::{Failure, tcp};
+use crate::{Failure, live, tcp};
 use rustls::pki_types::ServerName;
 use rustls::{CertificateError, ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use serde_json::{Value, json};
@@ -182,6 +182,7 @@ fn run(way: Way) -> Result<Value, Failure> {
     let begun = Instant::now();
     let mut marks: Vec<(f64, u64)> = Vec::new();
     let mut moved = begun;
+    let mut needle = live::Needle::new(if way == Way::Down { "down" } else { "up" });
     loop {
         if let Some(why) = shared.trouble.lock().unwrap().take() {
             return Err(why);
@@ -193,6 +194,7 @@ fn run(way: Way) -> Result<Value, Failure> {
         }
         if bytes > 0 {
             marks.push((begun.elapsed().as_secs_f64(), bytes));
+            needle.at(|| lately(&marks));
         }
         if ended || begun.elapsed() > LONGEST {
             break;
@@ -217,6 +219,13 @@ fn speed(marks: &[(f64, u64)]) -> Option<f64> {
     }
     // So fast that it was all there at once.
     (last.0 > 0.0).then_some(last.1 as f64 * 8.0 / last.0)
+}
+
+/// How fast it goes at the moment, for the needle.
+fn lately(marks: &[(f64, u64)]) -> f64 {
+    let Some(last) = marks.last() else { return 0.0 };
+    let from = marks.iter().find(|m| m.0 >= last.0 - 0.6).filter(|m| last.0 - m.0 > 0.1).copied().unwrap_or((0.0, 0));
+    (last.1 - from.1) as f64 * 8.0 / (last.0 - from.0).max(0.001)
 }
 
 fn head(server: &Server, first: &str, more: &str) -> String {
@@ -292,6 +301,7 @@ mod tests {
         assert_eq!(speed(&[(0.5, 1_000_000)]), Some(16_000_000.0));
         assert_eq!(speed(&[(0.5, 1000), (0.51, 2000)]).map(f64::round), Some(800_000.0));
         assert_eq!(speed(&[]), None);
+        assert_eq!((lately(&marks).round(), lately(&marks[..1]).round(), lately(&[])), (80_000_000.0, 800_000.0, 0.0));
     }
 
     #[test]
