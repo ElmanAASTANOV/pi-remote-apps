@@ -1,4 +1,6 @@
 /** What the window makes of what the program says. Nothing here needs the Pi. */
+import { dates, digits, LANGUAGE } from 'kit/language'
+import { say } from './texts'
 
 export type Kind = 'web' | 'port' | 'ping' | 'mail'
 /** What a mail server does. */
@@ -25,10 +27,15 @@ type Span = [number: number, right: number, all: number, ms: number]
 export interface Cert { begin: number; end: number; by: string; names: string[]; count: number; why: string | null }
 export interface Past { hours: Span[]; days: Span[]; falls: [from: number, to: number | null, why: string][]; cert?: Cert | null; today: number; quarter: number | null }
 
-export const EVERY: [seconds: number, label: string][] = [[20, '20 seconds'], [60, 'minute'], [300, '5 minutes'], [900, '15 minutes'], [3600, 'hour'], [86_400, 'day']]
-export const everyOf = (seconds: number) => EVERY.find(([s]) => s === seconds)?.[1] ?? `${seconds} seconds`
-export const KINDS: [Kind, string][] = [['web', 'Website'], ['port', 'Port'], ['ping', 'Ping'], ['mail', 'Mail']]
-export const PARTS: [Part, name: string, about: string][] = [['receive', 'Receiving', 'Others can bring mail'], ['send', 'Sending', 'Your app can send it'], ['read', 'Reading', 'Your app can show it']]
+export const EVERY = ([20, 60, 300, 900, 3600, 86_400] as const).map((s): [seconds: number, label: string] => [s, say(`every.${s}`)])
+export const everyOf = (seconds: number) => EVERY.find(([s]) => s === seconds)?.[1] ?? say('every.other', { n: seconds })
+export const KINDS = (['web', 'port', 'ping', 'mail'] as const).map((kind): [Kind, name: string, asks: string] => [kind, say(`kind.${kind}`), say(`kind.${kind}.asks`)])
+export const PARTS = (['receive', 'send', 'read'] as const).map((part): [Part, name: string, about: string] => [part, say(`part.${part}`), say(`part.${part}.about`)])
+/** Such as "Receiving, sending". German writes each of them large. */
+export function partsOf(mail: Part[]): string {
+  const all = PARTS.filter(([p]) => mail.includes(p)).map(([, name]) => name).join(', ')
+  return LANGUAGE === 'de' ? all : all.slice(0, 1) + all.slice(1).toLowerCase()
+}
 
 /** What somebody means by an address that they type or paste. */
 export function kindOf(text: string): Kind {
@@ -72,21 +79,23 @@ export const nameOf = (target: string) => target.replace(/^[a-z]+:\/\//i, '').re
 export function percent(part: number | null): string {
   if (part === null) return '–'
   const n = Math.floor(part * 10_000 + 1e-6) / 100
-  return `${n >= 99 && n < 100 ? n.toFixed(2).replace(/0$/, '') : n >= 100 ? 100 : n.toFixed(1).replace(/\.0$/, '')}%`
+  return say('percent', { value: n >= 99 && n < 100 ? digits(n, 2).replace(/0$/, '') : n >= 100 ? 100 : digits(n, 1).replace(/[.,]0$/, '') })
 }
-export function long(ms: number): string {
+function lasting(ms: number, days: 'long.days' | 'since.days'): string {
   const s = Math.max(1, Math.round(ms / 1000))
-  const say = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
-  if (s < 90) return say(s, 'second')
-  if (s < 5400) return say(Math.round(s / 60), 'minute')
-  if (s < 172_800) return say(Math.round(s / 3600), 'hour')
-  return say(Math.round(s / 86_400), 'day')
+  if (s < 90) return say('long.seconds', { n: s })
+  if (s < 5400) return say('long.minutes', { n: Math.round(s / 60) })
+  if (s < 172_800) return say('long.hours', { n: Math.round(s / 3600) })
+  return say(days, { n: Math.round(s / 86_400) })
 }
+export const long = (ms: number) => lasting(ms, 'long.days')
+/** The same for "2 days ago" and "down for 2 days". */
+export const since = (ms: number) => lasting(ms, 'since.days')
 /** By how much the clock of the Pi is ahead of ours for certain, if it said `at` after we asked `from` and before we heard it at `to`. A slow line makes it less, never more. */
 export const aheadBy = (at: number, from: number, to: number) => (at < from ? at - from : Math.max(0, at - to))
 /** Clocks that differ by less than this do no harm. */
 export const FAR = 5 * 60_000
-export const speed = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`)
+export const speed = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${digits(ms / 1000, 1)} s`)
 /** Days until the certificate ends, if there is one. */
 export const certDays = (w: Watched, now: number) => (w.cert === null ? null : Math.floor((w.cert * 1000 - now) / 86_400_000))
 
@@ -98,7 +107,7 @@ export function certOf(w: Watched, cert: Cert | null, now: number): { tone: Tone
   const why = over ? null : (cert?.why ?? null)
   return {
     tone: over || why ? (w.loose ? 'warn' : 'bad') : days < 14 ? 'warn' : 'good',
-    text: over ? `Ended ${long(now - w.cert * 1000)} ago` : why ? 'Not right' : days < 1 ? 'Ends today' : `Valid for ${days === 1 ? '1 more day' : `${days} more days`}`,
+    text: over ? say('cert.ended', { long: since(now - w.cert * 1000) }) : why ? say('cert.wrong') : days < 1 ? say('cert.today') : say('cert.valid', { n: days }),
     why,
     gone: cert && cert.end > cert.begin ? Math.min(1, Math.max(0, (now / 1000 - cert.begin) / (cert.end - cert.begin))) : null,
   }
@@ -106,7 +115,7 @@ export function certOf(w: Watched, cert: Cert | null, now: number): { tone: Tone
 
 export type Tone = 'good' | 'warn' | 'bad' | 'plain'
 export const toneOf = (w: Watched): Tone => (w.paused ? 'plain' : w.clock ? 'warn' : w.state === 'up' ? 'good' : w.state === 'down' ? 'bad' : w.state === 'shaky' ? 'warn' : 'plain')
-export const wordOf = (w: Watched) => (w.paused ? 'Paused' : w.clock ? 'Can’t be checked' : { new: 'Not asked yet', up: 'Up', shaky: 'No answer, asks again', down: 'Down' }[w.state])
+export const wordOf = (w: Watched) => say(w.paused ? 'state.paused' : w.clock ? 'state.clock' : `state.${w.state}`)
 /** Those that need a look come first. The others stay in their order. */
 export const inOrder = (all: Watched[]) => {
   const bad = (w: Watched) => !w.paused && (w.clock || w.state === 'down')
@@ -117,21 +126,21 @@ export const inOrder = (all: Watched[]) => {
 export function headline(all: Watched[], offline: boolean, clock = false): { tone: Tone; text: string } {
   const on = all.filter((w) => !w.paused)
   const down = on.filter((w) => !w.clock && w.state === 'down')
-  if (offline) return { tone: 'plain', text: 'The device has no network' }
-  if (down.length) return { tone: 'bad', text: down.length === 1 ? `${down[0]!.name} is down` : `${down.length} services are down` }
-  if (clock || on.some((w) => w.clock)) return { tone: 'warn', text: 'The clock of your Pi is wrong' }
-  if (!on.length) return { tone: 'plain', text: 'All are paused' }
-  if (on.every((w) => w.state === 'new')) return { tone: 'plain', text: 'Asks them for the first time' }
-  return { tone: 'good', text: on.length === 1 ? `${on[0]!.name} answers` : `All ${on.length} services answer` }
+  if (offline) return { tone: 'plain', text: say('head.offline') }
+  if (down.length) return { tone: 'bad', text: down.length === 1 ? say('head.down', { name: down[0]!.name }) : say('head.downMany', { n: down.length }) }
+  if (clock || on.some((w) => w.clock)) return { tone: 'warn', text: say('head.clock') }
+  if (!on.length) return { tone: 'plain', text: say('head.paused') }
+  if (on.every((w) => w.state === 'new')) return { tone: 'plain', text: say('head.first') }
+  return { tone: 'good', text: on.length === 1 ? say('head.one', { name: on[0]!.name }) : say('head.all', { n: on.length }) }
 }
 
 export type Range = 'last' | 'day' | 'week' | 'quarter'
 /** `ms` is null without a right answer, `part` is null if nobody asked. */
 export interface Point { label: string; ms: number | null; part: number | null }
 const HOUR = 3_600_000
+const second = dates({ hour: '2-digit', minute: '2-digit', second: '2-digit' }), hour = dates({ weekday: 'short', hour: '2-digit', minute: '2-digit' }), date = dates({ day: 'numeric', month: 'short', timeZone: 'UTC' })
 export function pointsOf(range: Range, w: Watched, past: Past | null, now: number): Point[] {
-  const time = (at: number, how: Intl.DateTimeFormatOptions) => new Date(at).toLocaleString([], how)
-  if (range === 'last') return w.beats.map(([at, ms]) => ({ label: time(at, { hour: '2-digit', minute: '2-digit', second: '2-digit' }), ms: ms < 0 ? null : ms, part: ms < 0 ? 0 : 1 }))
+  if (range === 'last') return w.beats.map(([at, ms]) => ({ label: second.format(at), ms: ms < 0 ? null : ms, part: ms < 0 ? 0 : 1 }))
   if (!past) return []
   const days = range === 'quarter'
   const spans = new Map((days ? past.days : past.hours).map((s) => [s[0], s]))
@@ -141,7 +150,7 @@ export function pointsOf(range: Range, w: Watched, past: Past | null, now: numbe
     const n = last - count + 1 + i
     const s = spans.get(n)
     // The number of a day is that of the device, and stands for no moment of its own.
-    const label = days ? new Date(n * 86_400_000).toLocaleDateString([], { day: 'numeric', month: 'short', timeZone: 'UTC' }) : time(n * HOUR, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+    const label = days ? date.format(n * 86_400_000) : hour.format(n * HOUR)
     return { label, ms: s && s[1] ? s[3] / s[1] : null, part: s ? s[1] / s[2] : null }
   })
 }

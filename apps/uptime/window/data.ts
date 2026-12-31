@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { pi, toPiError, type PiError, type ServiceState } from 'kit'
 import { aheadBy, FAR, type Check, type Past, type Watched } from './facts'
+import { say } from './texts'
 
 interface Part { now: number; offline: boolean; /** Its clock is wrong for certain. */ clock: boolean; tell: string; page: boolean; order: number[]; new: Watched[] }
 export interface Now extends Omit<Part, 'new' | 'order'> { all: Watched[]; /** By how much the clock of the device is ahead of ours. */ ahead: number }
@@ -75,10 +76,10 @@ export function useUptime() {
   const ask = (name: string, data = {}) => pi.ask<unknown>(name, data).then(() => true, (e) => { pi.tell(toPiError(e).message, { bad: true }); return false })
   return {
     service, now, apart, problem, busy, look, start: () => turn('start'),
-    stop: async () => { if ((await pi.question('Stop watching?', 'Nobody hears of it then if a service goes down. What is set up stays.', ['Cancel', 'Stop'])) === 1) await turn('stop') },
+    stop: async () => { if ((await pi.question(say('stop.title'), say('stop.text'), [say('cancel'), say('stop.yes')], 0)) === 1) await turn('stop') },
     hurry: (id?: number) => ask('hurry', { id: id ?? null }),
     pause: (w: Watched) => ask('pause', { id: w.id, paused: !w.paused }),
-    remove: async (w: Watched) => (await pi.question(`Remove ${w.name}?`, 'What was seen of it goes too.', ['Cancel', 'Remove'])) === 1 && ask('remove', { id: w.id }),
+    remove: async (w: Watched) => (await pi.question(say('remove.title', { name: w.name }), say('remove.text'), [say('cancel'), say('remove')], 0)) === 1 && ask('remove', { id: w.id }),
     showPage: (on: boolean) => ask('page', { on }),
   }
 }
@@ -97,6 +98,6 @@ export function usePast(w: Watched) {
 }
 
 export const save = (check: Check) => pi.ask<{ id: number }>('save', { check })
-export const tryOut = (check: Check) => pi.ask<{ ms: number; clock: boolean; why: string | null; cert: number | null }>('try', { check })
+export const tryOut = (check: Check) => pi.ask<{ ms: number; clock: boolean; /** The certificate is what is wrong. */ paper: boolean; why: string | null; cert: number | null }>('try', { check })
 export const tellTo = (to: string) => pi.ask<null>('tell', { to })
 export const testMessage = (to: string) => pi.ask<null>('test', { to })
