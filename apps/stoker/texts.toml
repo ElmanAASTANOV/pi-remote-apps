@@ -2,7 +2,7 @@
 version = "0.2.2"
 
 [de]
-about = "Hält deine eigenen Apps am Laufen, auch nach Neustart"
+about = "Startet deine Apps und hält sie am Laufen"
 points = [
   "Startet deine Programme mit dem Gerät, und noch einmal, wenn sie stoppen",
   "Zeigt, was jedes verbraucht und was es in sein Protokoll schreibt",
@@ -13,7 +13,7 @@ changes = [
 ]
 
 [az]
-about = "Öz proqramlarınızı işlək saxlayır, yenidən başlayanda da"
+about = "Öz proqramlarınızı həmişə işlək saxlayır"
 points = [
   "Proqramlarınızı cihazla birlikdə başladır, dayansalar yenidən işə salır",
   "Hər birinin nə qədər işlətdiyini və jurnalına nə yazdığını göstərir",

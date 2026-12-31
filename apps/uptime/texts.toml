@@ -2,7 +2,7 @@
 version = "0.4.0"
 
 [de]
-about = "Überwacht deine Dienste und meldet, wenn einer ausfällt"
+about = "Meldet, wenn einer deiner Dienste ausfällt"
 points = [
   "Überwacht Websites, Mailserver, Ports und Geräte, zu Hause und im Internet",
   "Schickt Nachrichten über ntfy, Discord oder Slack, für jeden Dienst an eine eigene Adresse",
