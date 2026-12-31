@@ -43,7 +43,7 @@ function traveller(t, o = {}) {
 
 // Tools. The handle runs up from the hand.
 const shaft = (h, c = '#8a5a34') => { box(0, 0, 0, .075, h, .075, c); for (const y of [.08, .16, .24]) box(0, y, 0, .09, .035, .09, '#b5342f'); box(0, -.03, 0, .1, .05, .1, '#e0b04a') }
-const METAL = { copper: ['#d9793e', '#f0a36a', '#3fa38c'], bronze: ['#b98a35', '#e2bb62', '#7c5a20'], steel: ['#8e9bab', '#d3dce6', '#5a6674'], flint: ['#454b57', '#78808e', '#2a2f38'] }
+const METAL = { slate: ['#5f6d7c', '#8592a0', '#3f4a57'], iron: ['#8d8f94', '#c3c5c9', '#5f6166'], copper: ['#d9793e', '#f0a36a', '#3fa38c'], bronze: ['#b98a35', '#e2bb62', '#7c5a20'], steel: ['#8e9bab', '#d3dce6', '#5a6674'], flint: ['#454b57', '#78808e', '#2a2f38'] }
 const TOOL = {
   pick(m = 'copper') { const [a, b, c] = METAL[m]; shaft(.95); box(0, .88, 0, .15, .17, .15, c); for (let i = 1; i < 6; i++) for (const s of [-1, 1]) box(s * i * .09, .95 - i * i * .009, 0, .1, .12 - i * .013, .11 - i * .012, i > 3 ? b : a) },
   spade(m = 'bronze') { const [a, b, c] = METAL[m]; shaft(.86); box(0, .84, 0, .12, .12, .1, c); box(0, .92, 0, .34, .24, .05, a); box(0, 1.14, 0, .26, .1, .045, a); box(0, 1.22, 0, .14, .07, .04, b); box(0, .94, .03, .04, .24, .02, b) },

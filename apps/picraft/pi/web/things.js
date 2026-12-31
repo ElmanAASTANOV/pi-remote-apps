@@ -1,7 +1,13 @@
 'use strict'
 // The same numbers and recipes as in src/things.rs
-const THING = { 100: { name: 'Pomegranate', food: 18, note: 'Fills 18' }, 101: { name: 'Felt hat', place: 0 }, 102: { name: 'Wool cloak', place: 1 }, 103: { name: 'Wool trousers', place: 2 }, 104: { name: 'Felt boots', place: 3 } }
-const PLACES = ['Head', 'Shoulders', 'Legs', 'Feet'], RECIPES = [[101, 1, { 29: 2 }], [102, 1, { 29: 5 }], [103, 1, { 29: 4 }], [104, 1, { 29: 2 }], [9, 4, { 7: 1 }], [9, 4, { 8: 1 }], [11, 2, { 2: 2 }], [45, 1, { 7: 4 }], [45, 1, { 8: 4 }], [13, 3, { 29: 3 }, 1], [14, 3, { 29: 3, 25: 1 }, 1], [30, 2, { 21: 1, 9: 1 }, 1], [12, 4, { 25: 1, 2: 2 }, 1], [15, 2, { 4: 2 }, 1]]
+const THING = { 100: { name: 'Pomegranate', food: 18 }, 101: { name: 'Felt hat', place: 0 }, 102: { name: 'Wool cloak', place: 1 }, 103: { name: 'Wool trousers', place: 2 }, 104: { name: 'Felt boots', place: 3 }, 105: { name: 'Handle' }, 106: { name: 'Cord' }, 107: { name: 'Copper bar' }, 108: { name: 'Iron bar' }, 109: { name: 'Steel bar' }, 110: { name: 'Straw' }, 111: { name: 'Grain' }, 112: { name: 'Bread', food: 35 }, 113: { name: 'Pomegranate stew', food: 50 } }
+const STUFF = ['slate', 'copper', 'iron', 'steel'], TOOLS = ['pick', 'axe', 'spade'], FASTER = [2.4, 3.4, 5, 8], PLACES = ['Head', 'Shoulders', 'Legs', 'Feet'], STATION = [null, 'bench', 'furnace']
+TOOLS.forEach((tool, t) => STUFF.forEach((of, l) => { THING[120 + t * 4 + l] = { name: `${of[0].toUpperCase()}${of.slice(1)} ${tool}`, tool, of, level: l + 1 } }))
+// Both come from the Pi when you join
+let RECIPES = [], NEEDS = {}
+/** Which tool helps with a block. */
+const SPADE_FOR = new Set(['turf', 'clay', 'sand', 'salt', 'soil', 'wetMud', 'dryMud']), AXE_FOR = new Set(['juniper', 'poplar', 'planks', 'darkPlanks', 'bench', 'chest', 'juniperLeaf', 'pomLeaf', 'poplarLeaf', 'thatch']), SOFT = new Set(['wool', 'rugRed', 'rugBlue', 'lamp'])
+const toolFor = b => { const id = BLOCK[b].id; return BLOCK[b].kind === 'cross' || SOFT.has(id) ? '' : SPADE_FOR.has(id) ? 'spade' : AXE_FOR.has(id) ? 'axe' : 'pick' }
 const nameOf = id => THING[id]?.name || BLOCK[id]?.name || 'Something'
 // Painted as rectangles on 16 x 16: x, y, width, height, colour
 const PAINT = {
@@ -10,6 +16,14 @@ const PAINT = {
   102: [[6, 2, 4, 2, '#b98a4a'], [4, 4, 8, 2, '#7a3a3a'], [3, 6, 10, 6, '#6c3136'], [2, 10, 12, 2, '#6c3136'], [2, 12, 12, 1, '#d6c7a4'], [2, 13, 12, 1, '#33415f'], [7, 5, 2, 7, '#54262b']],
   103: [[4, 2, 8, 2, '#b98a4a'], [4, 4, 8, 4, '#3f4a63'], [4, 8, 3, 6, '#3f4a63'], [9, 8, 3, 6, '#3f4a63'], [5, 5, 1, 8, '#54607c']],
   104: [[3, 4, 3, 7, '#6b4a34'], [2, 11, 5, 2, '#6b4a34'], [2, 13, 5, 1, '#3a271c'], [10, 4, 3, 7, '#6b4a34'], [9, 11, 5, 2, '#6b4a34'], [9, 13, 5, 1, '#3a271c'], [3, 4, 3, 1, '#d6c7a4'], [10, 4, 3, 1, '#d6c7a4']] }
+const bar = (a, b, c) => [[4, 6, 9, 1, b], [3, 7, 10, 3, a], [2, 10, 11, 2, c], [5, 7, 3, 1, b], [3, 10, 9, 1, a]], SHADE = { slate: ['#5f6d7c', '#8592a0', '#3f4a57'], copper: ['#b8683c', '#dc9468', '#7f4329'], iron: ['#8d8f94', '#c3c5c9', '#5f6166'], steel: ['#7f93a8', '#d0dce8', '#4c5c6e'] }
+Object.assign(PAINT, {
+  105: [...Array(11)].flatMap((_, i) => [[2 + i, 13 - i, 2, 2, i % 5 === 1 ? '#a04a40' : '#8a5f3a']]), 106: [[4, 3, 8, 2, '#d8c9a4'], [3, 5, 2, 6, '#c3b38c'], [11, 5, 2, 6, '#c3b38c'], [4, 11, 8, 2, '#a8976f'], [6, 6, 4, 1, '#d8c9a4'], [6, 8, 4, 1, '#a8976f'], [12, 11, 2, 3, '#c3b38c']],
+  107: bar(...SHADE.copper), 108: bar(...SHADE.iron), 109: bar(...SHADE.steel), 110: [[4, 2, 1, 12, '#c9b070'], [6, 1, 1, 13, '#b89c58'], [8, 2, 1, 12, '#d8c284'], [10, 1, 1, 13, '#c9b070'], [12, 3, 1, 10, '#b89c58'], [3, 7, 11, 2, '#8a4a40']],
+  111: [[7, 5, 1, 10, '#a08a4c'], [6, 1, 3, 2, '#e0bd68'], [4, 3, 3, 2, '#d0aa54'], [8, 3, 3, 2, '#e0bd68'], [4, 6, 3, 2, '#d0aa54'], [8, 6, 3, 2, '#e0bd68'], [5, 9, 2, 1, '#d0aa54'], [8, 9, 2, 1, '#e0bd68']],
+  112: [[4, 4, 8, 1, '#8a5a2c'], [2, 5, 12, 6, '#c08a48'], [4, 11, 8, 1, '#8a5a2c'], [4, 6, 2, 1, '#e8c88c'], [7, 6, 2, 1, '#e8c88c'], [10, 6, 2, 1, '#e8c88c'], [5, 8, 2, 1, '#e8c88c'], [8, 8, 2, 1, '#e8c88c'], [3, 10, 10, 1, '#9e6c36']],
+  113: [[2, 6, 12, 2, '#3a8f8d'], [3, 8, 10, 4, '#2f7678'], [5, 12, 6, 1, '#235a5c'], [3, 5, 10, 2, '#9c4038'], [5, 5, 1, 1, '#e0a090'], [8, 5, 2, 1, '#e0bd68'], [11, 6, 1, 1, '#e0a090'], [3, 9, 10, 1, '#d6c7a4']] })
+for (const [id, t] of Object.entries(THING)) if (t.tool) { const [a, b, c] = SHADE[t.of], stick = [...Array(9)].map((_, i) => [2 + i, 13 - i, 2, 2, i === 1 ? '#a04a40' : '#8a5f3a']); PAINT[id] = [...stick, ...(t.tool === 'pick' ? [[4, 1, 6, 2, b], [2, 2, 3, 2, a], [9, 2, 4, 3, a], [12, 4, 2, 4, a], [13, 7, 2, 4, b], [9, 4, 2, 2, c]] : t.tool === 'axe' ? [[7, 1, 4, 3, c], [9, 2, 4, 6, a], [12, 1, 2, 8, b], [8, 4, 2, 2, a]] : [[9, 2, 5, 5, a], [11, 1, 4, 4, b], [8, 5, 3, 3, c], [13, 2, 2, 2, b]])] }
 const drawn = (w, h, list, k) => { const c = document.createElement('canvas'); c.width = w * k; c.height = h * k; const x = c.getContext('2d'); for (const [a, b, p, q, f] of list) { x.fillStyle = f; x.fillRect(a * k, b * k, p * k, q * k) } return c }
 const pictureOf = id => PAINT[id] ? drawn(16, 16, PAINT[id], 3) : icon(id)
 

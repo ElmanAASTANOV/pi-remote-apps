@@ -33,7 +33,7 @@ pub struct About { pub name: String, pub seed: u32, #[serde(default)] pub clock:
 pub struct Kept { pub name: String, pub at: Option<[f32; 3]>, #[serde(default)] pub turn: [i8; 2], #[serde(default)] pub bag: BTreeMap<u8, u32>, #[serde(default = "full")] pub health: f32, #[serde(default = "full")] pub food: f32, #[serde(default)] pub worn: [u8; 4] }
 fn full() -> f32 { 100.0 }
 
-pub struct Player { pub id: u16, pub kept: Kept, /** With it the same browser may come back at once. */ pub ticket: String, file: PathBuf, line: Arc<Line>, at: [f32; 3], turn: [i8; 2], does: u8, moved: bool, dirty: bool, /** The highest point since the feet last touched something. */ peak: f32, air: f32, /** What the browser shows now. */ told: [u8; 3] }
+pub struct Player { pub id: u16, pub kept: Kept, /** With it the same browser may come back at once. */ pub ticket: String, file: PathBuf, line: Arc<Line>, at: [f32; 3], turn: [i8; 2], does: u8, /** What is in the hand. */ held: u8, moved: bool, dirty: bool, /** The highest point since the feet last touched something. */ peak: f32, air: f32, /** What the browser shows now. */ told: [u8; 3] }
 struct Animal { id: u16, kind: u8, at: [f32; 3], way: u8, walks: u16, moved: bool, /** A sheep has no wool until this step. */ bare: u32 }
 
 pub struct World {
@@ -117,9 +117,9 @@ impl World {
         // somebody may have built there in the meantime
         while at[1] < HIGH as f32 && (0..2).any(|h| solid(self.get(at[0].floor() as i32, at[1].floor() as i32 + h, at[2].floor() as i32))) { at[1] = at[1].floor() + 1.0 }
         let who: Vec<_> = self.players.iter().map(|p| json!([p.id, p.kept.name, p.kept.worn])).collect();
-        line.text(&json!({ "hello": { "id": id, "ticket": ticket, "world": self.about.name, "seed": self.about.seed, "at": at, "turn": kept.turn, "bag": kept.bag, "worn": kept.worn, "clock": self.about.clock, "day": DAY, "players": who } }).to_string());
+        line.text(&json!({ "hello": { "id": id, "ticket": ticket, "world": self.about.name, "seed": self.about.seed, "at": at, "turn": kept.turn, "book": things::for_page(), "bag": kept.bag, "worn": kept.worn, "clock": self.about.clock, "day": DAY, "players": who } }).to_string());
         self.tell(json!({ "came": [id, kept.name, kept.worn] }));
-        let mut new = Player { id, turn: kept.turn, kept, ticket, file, line, at, does: 0, moved: true, dirty: true, peak: at[1], air: 100.0, told: [255; 3] };
+        let mut new = Player { id, turn: kept.turn, kept, ticket, file, line, at, does: 0, held: 0, moved: true, dirty: true, peak: at[1], air: 100.0, told: [255; 3] };
         // at once, so that the name is there after a power cut too
         if let Err(e) = keep(&mut new) { eprintln!("{e:#}") }
         self.players.push(new);
@@ -138,8 +138,8 @@ impl World {
         let Some(i) = self.players.iter().position(|p| p.id == id) else { return };
         if let Some(text) = w["say"].as_str() { return self.chat(id, text) }
         let number = |k: &str| w[k].as_u64().and_then(|n| u8::try_from(n).ok());
-        let bench = number("make").is_some_and(|n| things::RECIPES.get(n as usize).is_some_and(|r| r.3)) && !self.bench_near(self.players[i].at);
-        if bench { return self.show_bag(i) }
+        let place = number("make").and_then(|n| things::RECIPES.get(n as usize)).and_then(|r| things::station(r.3));
+        if let Some(b) = place && !self.is_near(self.players[i].at, b) { return self.show_bag(i) }
         let k = &mut self.players[i].kept;
         let mut dressed = false;
         if let Some(what) = number("eat") && let Some(fills) = things::food(what) && k.food < 99.5 && take(&mut k.bag, what, 1) { k.food = (k.food + fills).min(100.0) }
@@ -163,9 +163,9 @@ impl World {
         self.show_bag(i);
     }
 
-    fn bench_near(&mut self, at: [f32; 3]) -> bool {
+    fn is_near(&mut self, at: [f32; 3], what: u8) -> bool {
         let [x, y, z] = at.map(|v| v.floor() as i32);
-        (y - 2..=y + 3).any(|b| (z - 4..=z + 4).any(|c| (x - 4..=x + 4).any(|a| self.get(a, b, c) == block::BENCH)))
+        (y - 2..=y + 3).any(|b| (z - 4..=z + 4).any(|c| (x - 4..=x + 4).any(|a| self.get(a, b, c) == what)))
     }
 
     /// Hunger, falls, water, lava, and getting well again.
@@ -216,13 +216,13 @@ impl World {
         let i = self.players.iter().position(|p| p.id == id)?;
         let two = |at: usize| Some(i16::from_be_bytes([*said.get(at)?, *said.get(at + 1)?]));
         match said.first()? {
-            1 if said.len() == 10 => {
+            1 if said.len() == 10 || said.len() == 11 => {
                 let new = [two(1)? as f32 / 16.0, two(3)? as f32 / 16.0, two(5)? as f32 / 16.0];
                 let p = &mut self.players[i];
                 // Nobody runs this fast. The browser goes back to where the Pi has it.
                 if far(&p.at, &new) > 12.0 || new[1] - p.at[1] > 12.0 { p.line.text(&json!({ "back": p.at }).to_string()); return Some(()) }
                 let turn = [said[7] as i8, said[8] as i8];
-                if new != p.at || turn != p.turn || said[9] != p.does { (p.at, p.turn, p.does, p.moved, p.dirty) = (new, turn, said[9], true, true) }
+                if new != p.at || turn != p.turn || said[9] != p.does || said.get(10).is_some_and(|h| *h != p.held) { (p.at, p.turn, p.does, p.held, p.moved, p.dirty) = (new, turn, said[9], said.get(10).copied().unwrap_or(0), true, true) }
             }
             2 if said.len() == 7 => {
                 let (x, y, z, b) = (two(1)? as i32, said[3] as i32, two(4)? as i32, said[6]);
@@ -259,7 +259,13 @@ impl World {
         if b == block::AIR {
             if !loose(old) { return false }
             self.set(x, y, z, block::AIR);
-            if solid(old) { *self.players[i].kept.bag.entry(old).or_default() += 1 }
+            let held = self.players[i].held;
+            let held = if self.players[i].kept.bag.contains_key(&held) { held } else { 0 };
+            if solid(old) && things::yields(old, held) { *self.players[i].kept.bag.entry(old).or_default() += 1 }
+            if old == block::TUFT || old == block::REED {
+                *self.players[i].kept.bag.entry(things::STRAW).or_default() += 1;
+                if self.roll(100) < 35 { *self.players[i].kept.bag.entry(things::GRAIN).or_default() += 1 }
+            }
             if old == block::POM_LEAF && self.roll(100) < 45 { *self.players[i].kept.bag.entry(things::POMEGRANATE).or_default() += 1 }
             // a plant can't stand on nothing
             let above = self.get(x, y + 1, z);
@@ -337,7 +343,7 @@ impl World {
         let all = self.ticks.is_multiple_of(2 * PACE);
         for p in &self.players {
             let mut news = vec![1];
-            for q in &self.players { if q.id != p.id && (q.moved || all) && far(&p.at, &q.at) < SIGHT { news.extend(q.id.to_be_bytes()); for v in q.at { news.extend(small(v)) } news.extend([q.turn[0] as u8, q.turn[1] as u8, q.does]) } }
+            for q in &self.players { if q.id != p.id && (q.moved || all) && far(&p.at, &q.at) < SIGHT { news.extend(q.id.to_be_bytes()); for v in q.at { news.extend(small(v)) } news.extend([q.turn[0] as u8, q.turn[1] as u8, q.does, q.held]) } }
             if news.len() > 1 { p.line.bytes(&news) } else { p.line.flush() }
             if creatures {
                 let mut news = vec![4];
@@ -419,10 +425,10 @@ mod tests {
     fn makes_wears_eats_and_keeps_it() {
         let (mut w, _end, dir) = world("wear");
         let id = w.players[0].id;
-        w.wish(id, &json!({ "make": 1 }));
+        w.wish(id, &json!({ "make": 9 }));
         assert!(w.players[0].kept.bag.is_empty(), "no wool, no cloak");
         w.players[0].kept.bag = BTreeMap::from([(29, 6), (things::POMEGRANATE, 1)]);
-        w.wish(id, &json!({ "make": 1 })); w.wish(id, &json!({ "wear": things::CLOAK }));
+        w.wish(id, &json!({ "make": 9 })); w.wish(id, &json!({ "wear": things::CLOAK }));
         assert_eq!((w.players[0].kept.worn, w.players[0].kept.bag.get(&29)), ([0, things::CLOAK, 0, 0], Some(&1)));
         w.wish(id, &json!({ "eat": things::POMEGRANATE }));
         assert_eq!(w.players[0].kept.bag.get(&things::POMEGRANATE), Some(&1), "nobody eats when full");
@@ -436,21 +442,28 @@ mod tests {
     }
 
     #[test]
-    fn four_wood_make_a_workbench_and_it_opens_more() {
+    fn four_planks_make_a_workbench_and_it_opens_more() {
         let (mut w, _end, dir) = world("bench");
         let id = w.players[0].id;
-        w.players[0].kept.bag = BTreeMap::from([(block::JUNIPER, 4), (29, 3)]);
-        w.wish(id, &json!({ "make": 9 }));
-        assert_eq!(w.players[0].kept.bag.get(&29), Some(&3), "no carpet without a workbench");
-        w.wish(id, &json!({ "make": 7 }));
-        assert_eq!(w.players[0].kept.bag.get(&block::BENCH), Some(&1));
+        let recipe = |what: u8, of: u8| things::RECIPES.iter().position(|r| r.0 == what && r.2[0].0 == of).unwrap();
+        let has = |w: &World, b: u8| w.players[0].kept.bag.get(&b).copied().unwrap_or(0);
+        w.players[0].kept.bag = BTreeMap::from([(9, 4), (block::SLATE, 3), (things::HANDLE, 1), (things::CORD, 1)]);
+        w.wish(id, &json!({ "make": recipe(things::PICK, block::SLATE) }));
+        assert_eq!(has(&w, things::PICK), 0, "no pick without a workbench");
+        w.wish(id, &json!({ "make": recipe(block::BENCH, 9) }));
+        assert_eq!((has(&w, block::BENCH), has(&w, 9)), (1, 0));
         let [x, y, z] = w.players[0].at.map(|v| v.floor() as i32);
         w.set(x + 2, y, z, block::AIR);
         assert!(solid(w.get(x + 2, y - 1, z)) && w.change(0, x + 2, y, z, block::BENCH));
-        w.wish(id, &json!({ "make": 9 }));
-        assert_eq!((w.players[0].kept.bag.get(&13), w.players[0].kept.bag.get(&29)), (Some(&3), None));
-        assert!(w.change(0, x + 2, y, z, block::AIR), "it can be dug up again");
-        assert_eq!(w.players[0].kept.bag.get(&block::BENCH), Some(&1));
+        w.wish(id, &json!({ "make": recipe(things::PICK, block::SLATE) }));
+        assert_eq!((has(&w, things::PICK), has(&w, block::SLATE)), (1, 0));
+        // iron comes along only with the pick in the hand
+        for (held, gets) in [(0, 0), (things::PICK, 1), (things::PICK + 3, 1)] {
+            w.set(x, y, z + 2, block::IRON);
+            w.players[0].held = held;
+            assert!(w.change(0, x, y, z + 2, block::AIR));
+            assert_eq!(has(&w, block::IRON), gets, "a steel pick that nobody has counts as none");
+        }
         fs::remove_dir_all(dir).unwrap();
     }
 

@@ -39,12 +39,13 @@ pub mod block {
     pub const WATER: u8 = 44;
     /// The workbench. Blocks from here on came later, so they stand after the water.
     pub const BENCH: u8 = 45;
-    pub const LAST: u8 = 45;
+    pub const FURNACE: u8 = 46;
+    pub const LAST: u8 = 46;
 }
 use block::*;
 
 /// Nobody can stand in it.
-pub fn solid(b: u8) -> bool { (b != AIR && b < TUFT && b != LAVA) || b == BENCH }
+pub fn solid(b: u8) -> bool { (b != AIR && b < TUFT && b != LAVA) || (BENCH..=LAST).contains(&b) }
 /// Somebody can dig it and carry it.
 pub fn loose(b: u8) -> bool { b != AIR && b != LAVA && b != WATER && b <= LAST }
 pub fn place(x: i32, y: i32, z: i32) -> usize { ((y as usize) << 8) | ((z as usize & 15) << 4) | (x as usize & 15) }
