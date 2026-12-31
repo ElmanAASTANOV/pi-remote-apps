@@ -59,18 +59,24 @@ pub struct Clock {
     start: Instant,
     /// In milliseconds after the start.
     until: Arc<AtomicU64>,
+    /// For all of it. Only an export gets more than the usual.
+    most: Arc<AtomicU64>,
 }
 
 impl Clock {
     pub fn stop_in(&self, time: Duration) {
-        let until = (self.start.elapsed() + time).min(LONGEST);
-        self.until.store(until.as_millis() as u64, Ordering::Relaxed);
+        let until = self.start.elapsed().saturating_add(time).as_millis().min(self.most.load(Ordering::Relaxed).into());
+        self.until.store(until as u64, Ordering::Relaxed);
+    }
+    pub fn give(&self, time: Duration) {
+        self.most.store(time.as_millis() as u64, Ordering::Relaxed);
+        self.stop_in(time);
     }
     pub fn is_over(&self) -> bool {
         self.start.elapsed().as_millis() as u64 >= self.until.load(Ordering::Relaxed)
     }
     fn is_all_over(&self) -> bool {
-        self.start.elapsed() >= LONGEST
+        self.start.elapsed().as_millis() as u64 >= self.most.load(Ordering::Relaxed)
     }
 }
 
@@ -134,7 +140,8 @@ impl Place {
         }
         // SQLite looks for the files beside it at the end of all links. So do we.
         let path = fs::canonicalize(path).map_err(cannot)?;
-        let clock = Clock { start: Instant::now(), until: Arc::new(AtomicU64::new(LONGEST.as_millis() as u64)) };
+        let longest = || Arc::new(AtomicU64::new(LONGEST.as_millis() as u64));
+        let clock = Clock { start: Instant::now(), until: longest(), most: longest() };
         Ok(Place { path, file, clock, again: Cell::new(0) })
     }
 
@@ -186,6 +193,15 @@ impl Place {
 
     /// Runs `work`, and again if somebody wrote meanwhile. So it may only read, and give back what it read.
     pub fn read<T>(&self, work: impl Fn(&Connection) -> Result<T, Trouble>) -> Result<T, Failure> {
+        self.run(work, false)
+    }
+
+    /// The same for work that can't be taken back. If somebody writes meanwhile, it fails.
+    pub fn read_once<T>(&self, work: impl Fn(&Connection) -> Result<T, Trouble>) -> Result<T, Failure> {
+        self.run(work, true)
+    }
+
+    fn run<T>(&self, work: impl Fn(&Connection) -> Result<T, Trouble>, once: bool) -> Result<T, Failure> {
         let mut broken = 0;
         loop {
             let busy = || Failure::new("other", "An app writes to this database all the time, so there was no moment to read it. Try again");
@@ -219,6 +235,9 @@ impl Place {
                 }
                 done => done.map(drop).or(Ok(())),
             };
+            if once {
+                return Err(Failure::new("changed", "An app wrote to the database in the meantime. Try again"));
+            }
             self.again.set(self.again.get() + 1);
             if self.clock.is_all_over() {
                 return Err(busy());
@@ -259,6 +278,7 @@ impl Place {
         c.execute_batch("PRAGMA query_only = 1; PRAGMA cache_size = -512; PRAGMA mmap_size = 0; PRAGMA soft_heap_limit = 1200000;")?;
         // Without this, each step of `work` could see another state of the database.
         c.execute_batch("BEGIN")?;
+        c.authorizer(Some(crate::query::may))?;
         Ok(c)
     }
 

@@ -28,7 +28,7 @@ on pi-apps-test "/t/$(echo "$id" | tr - _)-test" "$@" > "$D/1" 2>&1 & a=$!
 on -e "$BIN=/t/$id-arm64" pi-apps-test /t/live-test --nocapture "$@" > "$D/2" 2>&1 & b=$!
 case $id in # which tests the 32-bit one runs too
   flue) few='speaks serves passes_requests carries keeps' ;;
-  database-viewer) few='reads keeps sees leaves says' ;;
+  database-viewer) few='reads keeps sees leaves says answers exports' ;;
   webhook-catcher) few='catches takes shows tells sends' ;;
   *) few= ;;
 esac

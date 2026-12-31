@@ -8,8 +8,16 @@ export interface Table { name: string; kind: 'table' | 'view' | 'virtual' | 'sha
 export interface Base { path: string; bytes: number; tables: Table[]; at: Date }
 type From = { after: string } | { skip: number }
 interface Page { rows: Cell[][]; keys: string[]; next: From | null; early: boolean }
-export interface Order { sort: string | null; down: boolean; search: string }
-export interface Rows extends Page { of: string; order: Order }
+/** A value as it goes back to the program. */
+export type Plain = null | number | string | { number: string }
+export type Filter = { column: string } & ({ how: 'any' | 'none'; values: Plain[] } | { how: 'has' | 'lacks' | 'from' | 'to'; value: string })
+export interface Order { sort: string | null; down: boolean; search: string; filters: Filter[] }
+/** What a page of rows was asked with: a table in some order, or a query. */
+export type Ask = { table: string; order: Order } | { sql: string }
+export interface Rows extends Page { ask: Ask; columns: Column[]; /** Rows before the first one here. */ before: number; from: From | null; page: number }
+
+export const PAGES = [20, 50, 100, 200, 500, 1000]
+export const pageSize = () => { const n = pi.kept<number>('page') ?? 20; return PAGES.includes(n) ? n : 20 }
 
 export const ENDINGS = ['.db', '.sqlite', '.sqlite3', '.db3']
 export const nameOf = (path: string) => path.split('/').at(-1)!
@@ -44,12 +52,26 @@ export function titleColumn(columns: Column[], kinds: Kind[]): number {
 
 // ---- files that were open before
 
-export interface Recent { path: string; tables: number; bytes: number }
+export interface Recent { path: string; tables: number; bytes: number; /** When it was opened last. */ at?: number }
 export const recents = (): Recent[] => pi.kept<Recent[]>('recents') ?? []
-const remember = (r: Recent) => pi.keep('recents', [r, ...recents().filter((o) => o.path !== r.path)].slice(0, 6))
+const remember = (r: Recent) => pi.keep('recents', [r, ...recents().filter((o) => o.path !== r.path)].slice(0, 12))
+/** Such as "Today, 14:05". */
+export function dayOf(at?: number): string {
+  if (!at) return ''
+  const [day, now] = [new Date(at), new Date()]
+  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(day).setHours(0, 0, 0, 0)) / 86_400_000)
+  return days === 0 ? `Today, ${day.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : days === 1 ? 'Yesterday' : day.toLocaleDateString([], { day: 'numeric', month: 'short', ...(day.getFullYear() !== now.getFullYear() && { year: 'numeric' }) })
+}
 export const forget = (path: string) => pi.keep('recents', recents().filter((o) => o.path !== path))
 
 // ---- the state of the window
+
+/** True while somebody holds a file over the window. */
+export function useHover() {
+  const [over, setOver] = useState(false)
+  useEffect(() => pi.onHover(setOver), [])
+  return over
+}
 
 export function useBase() {
   const [path, setPath] = useState<string | null>(pi.opened)
@@ -68,7 +90,7 @@ export function useBase() {
       const shown = tables.filter((t) => t.kind !== 'shadow')
       setBase({ path: from, bytes, tables: shown, at: new Date() })
       setProblem(null)
-      remember({ path: from, tables: shown.length, bytes })
+      remember({ path: from, tables: shown.length, bytes, at: Date.now() })
       setChosen((now) => (shown.some((t) => t.name === now) ? now : null))
     } catch (e) {
       if (mine === turn.current) setProblem(toPiError(e))
@@ -90,41 +112,106 @@ export function useBase() {
   return { path, base, problem, busy, chosen, choose: setChosen, open, pick, reload: () => path && void load(path), table: base?.tables.find((t) => t.name === chosen) ?? null }
 }
 
-export const PLAIN: Order = { sort: null, down: false, search: '' }
-/** The rows of a table, page after page. A new order or a new `turn` begins at the top. */
-export function useRows(path: string | null, table: Table | null, order: Order, turn: unknown) {
+export const PLAIN: Order = { sort: null, down: false, search: '', filters: [] }
+const isQuery = (ask: Ask): ask is { sql: string } => 'sql' in ask
+const dataOf = (ask: Ask) => (isQuery(ask) ? ask : { table: ask.table, ...ask.order })
+
+/** One page of rows. A new question, another size or a new `turn` begins at the top. */
+export function useRows(path: string, ask: Ask | null, columns: Column[] | null, size: number, turn: unknown) {
   const [rows, setRows] = useState<Rows | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<PiError | null>(null)
   const mine = useRef(0)
-  const name = table?.name
-  const ask = (from: From | null) => pi.ask<Page>('rows', { table: name, ...order, from }, path!)
-  const run = async (from: From | null, before: Rows | null) => {
+  /** Where each page began, since the program knows only the way on. */
+  const starts = useRef<{ from: From | null; before: number }[]>([])
+  const key = ask && JSON.stringify(ask)
+  const of = ask && !isQuery(ask) ? ask.table : 'query'
+
+  const run = async (page: number, from: From | null, before: number, add: Rows | null = null) => {
     const now = ++mine.current
     setBusy(true); setProblem(null)
     try {
-      const page = await ask(from)
-      if (now === mine.current) setRows({ ...page, rows: [...(before?.rows ?? []), ...page.rows], keys: [...(before?.keys ?? []), ...page.keys], of: name!, order })
+      const data = isQuery(ask!) ? { sql: ask.sql, limit: size, skip: from && 'skip' in from ? from.skip : 0 } : { ...dataOf(ask!), from, limit: size }
+      const says = await pi.ask<Page & { columns?: Column[] }>(isQuery(ask!) ? 'query' : 'rows', data, path)
+      if (now !== mine.current) return
+      starts.current[page] = { from, before }
+      starts.current.length = page + 1
+      const all = add ? { ...says, rows: [...add.rows, ...says.rows], keys: [...add.keys, ...says.keys] } : says
+      if (all.next) starts.current[page + 1] = { from: all.next, before: before + all.rows.length }
+      setRows({ ...all, ask: ask!, columns: says.columns ?? columns!, before, from, page })
     } catch (e) {
       if (now === mine.current) setProblem(toPiError(e))
     } finally {
       if (now === mine.current) setBusy(false)
     }
   }
+  const before = useRef(of)
   useEffect(() => {
     mine.current++
-    setProblem(null)
-    if (rows?.of !== name) setRows(null)
-    if (path && table && !table.problem) void run(null, null)
-  }, [path, name, order.sort, order.down, order.search, turn])
-  return { rows: rows?.of === name ? rows : null, busy, problem, more: () => { if (rows?.next && !busy && !problem) void run(rows.next, rows) }, again: () => void run(rows?.next && !problem ? rows.next : null, null) }
+    setProblem(null); setBusy(false)
+    // The old rows stay until the new ones are there, unless it is another table.
+    if (!ask || before.current !== of) setRows(null)
+    before.current = of
+    if (ask) void run(0, null, 0)
+  }, [path, key, size, turn])
+  const go = (page: number) => { const to = starts.current[page]; if (to && !busy) void run(page, to.from, to.before) }
+  return {
+    rows, busy, problem, go,
+    /** Looks on after a search that ran out of time, and adds what it finds. */
+    on: () => { if (rows?.next && !busy) void run(rows.page, rows.next, rows.before, rows).then(() => { starts.current[rows.page] = { from: rows.from, before: rows.before } }) },
+    again: () => { const to = starts.current[rows?.page ?? 0]; void run(rows?.page ?? 0, to?.from ?? null, to?.before ?? 0) },
+  }
 }
 
+/** Saves all rows of a question on this computer, not only those that show. */
+export async function saveCsv(path: string, ask: Ask) {
+  const name = `${isQuery(ask) ? 'query' : ask.table.replace(/[^\w.-]+/g, '-')}.csv`
+  try {
+    if (await pi.save(name, 'export', dataOf(ask) as Record<string, unknown>, path)) pi.tell(`Saved as ${name}`)
+  } catch (e) { pi.tell(toPiError(e).message, { bad: true }) }
+}
+
+// ---- filters, in words and in SQL
+
+export const plainOf = (c: Cell): Plain | undefined => (c === null || typeof c !== 'object' ? c : 'number' in c ? c : undefined)
+const said = (v: Plain) => (v === null ? 'null' : typeof v === 'object' ? v.number : v === '' ? 'empty' : String(v))
+export function inWords(f: Filter): string {
+  if ('values' in f) {
+    const all = f.values.map(said)
+    return `${f.how === 'any' ? 'is' : 'is not'} ${all.slice(0, 2).join(' or ')}${all.length > 2 ? ` or ${all.length - 2} more` : ''}`
+  }
+  return `${{ has: 'has', lacks: 'has no', from: 'from', to: 'up to' }[f.how]} ${f.value}`
+}
+export const putFilter = (order: Order, column: string, some: Filter[]): Order => ({ ...order, filters: [...order.filters.filter((f) => f.column !== column), ...some] })
+
+const name = (n: string) => (/^[a-z_]\w*$/i.test(n) && !WORDS.has(n.toUpperCase()) ? n : `"${n.replaceAll('"', '""')}"`)
+const text = (t: string) => `'${t.replaceAll("'", "''")}'`
+const value = (v: Plain) => (v === null ? 'NULL' : typeof v === 'object' ? v.number : typeof v === 'number' ? String(v) : text(v))
+export const nameInSql = name
+/** The same rows as a query, to go on from there. */
+export function sqlOf(table: string, order: Order): string {
+  const parts = order.filters.map((f) => {
+    const c = name(f.column)
+    if ('values' in f) {
+      const some = f.values.filter((v) => v !== null).map(value)
+      const none = f.how === 'none'
+      const all = [...(some.length === 1 ? [`${c} ${none ? '<>' : '='} ${some[0]}`] : some.length ? [`${c} ${none ? 'NOT IN' : 'IN'} (${some.join(', ')})`] : []), ...(f.values.includes(null) ? [`${c} IS ${none ? 'NOT ' : ''}NULL`] : [])]
+      return all.length > 1 ? `(${all.join(none ? ' AND ' : ' OR ')})` : all[0]!
+    }
+    if (f.how === 'has' || f.how === 'lacks') return `${c} ${f.how === 'lacks' ? 'NOT ' : ''}LIKE ${text(`%${f.value}%`)}`
+    return `${c} ${f.how === 'from' ? '>=' : '<='} ${/^-?\d+([.,]\d+)?$/.test(f.value.trim()) ? f.value.trim().replace(',', '.') : text(f.value)}`
+  })
+  return `SELECT *\nFROM ${name(table)}${parts.length ? `\nWHERE ${parts.join('\n  AND ')}` : ''}${order.sort ? `\nORDER BY ${name(order.sort)}${order.down ? ' DESC' : ''}` : ''}`
+}
+export const WORDS = new Set('SELECT FROM WHERE AND OR NOT NULL IS IN LIKE BETWEEN AS ON JOIN LEFT INNER OUTER CROSS USING GROUP BY ORDER HAVING LIMIT OFFSET DISTINCT UNION ALL EXCEPT INTERSECT WITH RECURSIVE CASE WHEN THEN ELSE END ASC DESC EXISTS CAST GLOB COLLATE OVER PARTITION VALUES EXPLAIN PRAGMA'.split(' '))
+export const FUNCTIONS = ['count', 'sum', 'avg', 'min', 'max', 'round', 'length', 'lower', 'upper', 'substr', 'date', 'datetime', 'strftime', 'coalesce', 'json_extract', 'group_concat']
+
 /** All of one cell, for a click on a value that was cut. */
-export async function wholeCell(path: string, rows: Rows, at: number, column: string): Promise<{ value: Cell; hex: string | null }> {
-  const { sort, down, search } = rows.order
+export async function wholeCell(path: string, rows: Rows, at: number, column: number): Promise<{ value: Cell; hex: string | null }> {
+  const skip = rows.before + at
+  if (isQuery(rows.ask)) return pi.ask('query', { sql: rows.ask.sql, skip, column }, path)
   const row = rows.keys[at]
-  return pi.ask('cell', { table: rows.of, column, sort, down, search, ...(row !== undefined ? { row } : { from: { skip: at } }) }, path)
+  return pi.ask('cell', { ...dataOf(rows.ask), column: rows.columns[column]!.name, ...(row !== undefined ? { row } : { from: { skip } }) }, path)
 }
 
 /** What a blob is, from its first bytes. */
