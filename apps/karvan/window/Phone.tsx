@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { Icon } from 'kit/parts'
 import { pi } from 'kit'
 import { ago, appOf, span, toneOf, useKarvan, type Karvan } from './data'
-import { Address, AnswerView, chooseMethod, Editor, Method, moreOf, partsOf, Route, saveTo, Start, Tabs, TargetButton, Targets, type Part } from './Parts'
+import { Address, AnswerView, chooseMethod, Editor, Method, moreOf, partsOf, Route, saveTo, Tabs, TargetButton, Targets, type Part } from './Parts'
 import { titleOf, type Req } from './request'
 import { Scene } from './Scene'
 
@@ -46,8 +46,8 @@ function One({ k, close }: { k: Karvan; close: () => void }) {
         <div className="scroll">
           <div className="address"><div><button type="button" className={`verb m-${k.now.method}`} aria-label={`Method: ${k.now.method}`} onClick={(e) => void chooseMethod(k, e)}>{k.now.method}<i className="turn"><Icon name="chevron" size={14} /></i></button><TargetButton r={k.now} open={picks} flip={() => setPicks(true)} /></div><Address k={k} /></div>
           <Route k={k} />
-          {!k.now.url && !k.now.to ? <Start k={k} /> : <><div className="part-tabs"><Tabs label="Parts of the request" now={part} choose={setPart} all={partsOf(k)} /></div>
-          <Editor k={k} part={part} /></>}
+          <div className="part-tabs"><Tabs label="Parts of the request" now={part} choose={setPart} all={partsOf(k)} /></div>
+          <Editor k={k} part={part} />
         </div>
       )}
       <div className="thumb"><button className="main send wide" disabled={k.trip?.is === 'going' || (!k.now.url && !k.now.to)} onClick={go}>{k.trip?.is === 'going' ? <i className="spinner" /> : <Icon name="send" size={20} />}{k.trip?.is === 'here' ? 'Send again' : 'Send'}</button></div>

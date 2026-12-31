@@ -53,6 +53,7 @@ export function Targets({ k, close }: { k: Karvan; close: () => void }) {
   return (
     <div className="targets" ref={box} role="dialog" aria-label="Where to send it" onKeyDown={move}>
       <label className="find"><Icon name="search" size={15} /><input value={find} placeholder="Find an app or a port" aria-label="Find an app or a port" spellcheck={false} onInput={(e) => setFind(e.currentTarget.value)} /></label>
+      {!find && <button className="pick small" aria-pressed={!k.now.to} onClick={() => { k.change({ to: null, url: k.now.to ? '' : k.now.url }); close(); setTimeout(() => document.querySelector<HTMLInputElement>('#address')?.focus()) }}><i className="face any"><Icon name="globe" size={15} /></i><span><b>Any address</b><small>A device at home or a server on the internet</small></span></button>}
       {apps.length > 0 && <h4>Your apps on {device}</h4>}
       {apps.map((a) => (
         <button key={a.name} className="pick" aria-pressed={k.now.to?.port === a.port} onClick={() => take(a.name, a.port)}>
@@ -62,8 +63,6 @@ export function Targets({ k, close }: { k: Karvan; close: () => void }) {
       {ports.length > 0 && <h4>Other open ports</h4>}
       {ports.map((p) => <button key={p} className="pick small" aria-pressed={k.now.to?.port === p} onClick={() => take('', p)}><i className="face port"><Icon name="link" size={14} /></i><span><b>Port {p}</b></span></button>)}
       {!apps.length && !ports.length && <p className="none">Nothing here is called “{find}”</p>}
-      <hr />
-      <button className="pick small" aria-pressed={!k.now.to} onClick={() => { k.change({ to: null, url: k.now.to ? '' : k.now.url }); close(); setTimeout(() => document.querySelector<HTMLInputElement>('#address')?.focus()) }}><i className="face any"><Icon name="globe" size={15} /></i><span><b>Any other address</b><small>A device at home or a server on the internet</small></span></button>
     </div>
   )
 }
@@ -72,13 +71,13 @@ export function TargetButton({ r, open, flip }: { r: Req; open: boolean; flip: (
   return <button type="button" className="target" aria-expanded={open} aria-haspopup="dialog" title="Where to send it" onClick={flip}>{r.to ? <><i className={`dot ${!app || app.running ? 'on' : ''}`} /><b>{app?.title ?? 'Port'}</b><code>:{r.to.port}</code></> : <><Icon name="globe" size={16} /><b>Address</b></>}<i className="turn"><Icon name="chevron" size={12} /></i></button>
 }
 export const Address = ({ k }: { k: Karvan }) => (
-  <input id="address" value={k.now.url} placeholder={k.now.to ? '/path' : 'https://example.com, or paste a curl line'} aria-label={k.now.to ? 'Path' : 'Address'} inputMode="url" spellcheck={false} autocomplete="off" autocapitalize="off" onInput={(e) => k.type(e.currentTarget.value)}
+  <input id="address" value={k.now.url} placeholder={k.now.to ? '/path' : 'https://example.com'} aria-label={k.now.to ? 'Path' : 'Address'} inputMode="url" spellcheck={false} autocomplete="off" autocapitalize="off" onInput={(e) => k.type(e.currentTarget.value)}
     onPaste={(e) => { const text = e.clipboardData?.getData('text') ?? ''; if (/^\s*curl\s/.test(text)) { e.preventDefault(); k.type(text) } }} />
 )
 /** Says in words from where to where it goes. */
 export const Route = ({ k }: { k: Karvan }) => {
   const url = fill(addressOf(k.now), k.values)
-  return <p className="route">{url ? <><b>{device}</b><Icon name="send" size={12} /><span>{url}</span></> : <span className="plain">Pick an app, or type any address. The request starts on <b>{device}</b>.</span>}</p>
+  return <p className="route">{url ? <><b>{device}</b><Icon name="send" size={12} /><span>{url}</span></> : <span className="plain">Type any address. The request starts on <b>{device}</b>.</span>}</p>
 }
 
 // ---- what goes along
@@ -212,16 +211,8 @@ export function AnswerView({ k }: { k: Karvan }) {
   return <Here k={k} answer={trip.answer} />
 }
 function Rest({ k }: { k: Karvan }) {
-  if (k.now.url || k.now.to) return <div className="calm"><div className="camp"><Walkers /></div><h2>Ready to go</h2><p>Send it, and the answer shows here.</p>{!pi.device.phone && <kbd>{/Mac/.test(navigator.userAgent) ? '⌘' : 'Ctrl'} ↵</kbd>}</div>
-  return <Start k={k} />
-}
-/** For a request that goes nowhere yet: the apps, one click away. */
-export function Start({ k }: { k: Karvan }) {
-  return (
-    <div className="calm start"><h2>Where shall it go?</h2><p>These apps run on {device} right now.</p>
-      <div className="cards">{APPS.filter((a) => a.running).map((a, i) => <button key={a.name} style={{ '--i': i }} onClick={() => { k.change({ to: { app: a.name, port: a.port }, url: '/' }); setTimeout(() => { const box = document.querySelector<HTMLInputElement>('#address'); box?.focus(); box?.setSelectionRange(1, 1) }) }}><i className="face on">{a.title[0]}</i><b>{a.title}</b><code>:{a.port}</code></button>)}</div>
-      <p className="tip"><Icon name="code" size={14} />Or paste a line for curl into the address</p></div>
-  )
+  const ready = !!(k.now.url || k.now.to)
+  return <div className="calm"><div className="camp"><Walkers /></div><h2>{ready ? 'Ready to go' : 'Where to?'}</h2><p>{ready ? 'Send it, and the answer shows here.' : 'Type an address, or paste a line for curl.'}</p>{ready && !pi.device.phone && <kbd>{/Mac/.test(navigator.userAgent) ? '⌘' : 'Ctrl'} ↵</kbd>}</div>
 }
 function Going({ k, since }: { k: Karvan; since: number }) {
   const ms = useSince(since)

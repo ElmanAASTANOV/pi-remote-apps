@@ -10,6 +10,7 @@ export function Desk() {
   const k = useKarvan()
   const [part, setPart] = useState<Part>('query')
   const [picks, setPicks] = useState(false)
+  useEffect(() => { document.querySelector<HTMLElement>('#address')?.focus() }, [])
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey)) return
@@ -56,7 +57,7 @@ function Side({ k }: { k: Karvan }) {
   const all = k.collections.map((c) => ({ c, requests: needle && !c.name.toLowerCase().includes(needle) ? c.requests.filter(fits) : c.requests })).filter(({ requests }) => !needle || requests.length)
   return (
     <nav>
-      <div className="side-top"><label className="find"><Icon name="search" size={15} /><input value={find} placeholder="Find a request" aria-label="Find a request" spellcheck={false} onInput={(e) => setFind(e.currentTarget.value)} /></label><button className="new" aria-label="New request" title="New request" onClick={() => { k.start(); setTimeout(() => document.querySelector<HTMLElement>('.target')?.focus()) }}><Icon name="plus" size={18} /></button></div>
+      <div className="side-top"><label className="find"><Icon name="search" size={15} /><input value={find} placeholder="Find a request" aria-label="Find a request" spellcheck={false} onInput={(e) => setFind(e.currentTarget.value)} /></label><button className="new" aria-label="New request" title="New request" onClick={() => { k.start(); setTimeout(() => document.querySelector<HTMLElement>('#address')?.focus()) }}><Icon name="plus" size={18} /></button></div>
       <div className="side-list">
         {all.map(({ c, requests }) => <Group key={c.id} k={k} c={c} requests={requests} />)}
         {!all.length && <p className="none">Nothing here is called “{find}”</p>}

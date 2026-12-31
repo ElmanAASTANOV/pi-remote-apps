@@ -17,7 +17,7 @@ export type Trip = { is: 'going'; since: number } | { is: 'here'; answer: Answer
 
 export function useKarvan() {
   const [collections, setCollections] = useState<Collection[]>(SAMPLE)
-  const [now, setNow] = useState<Req>(SAMPLE[0]!.requests[0]!)
+  const [now, setNow] = useState<Req>(() => newRequest())
   /** What somebody changed and did not save yet, by the id of the request. */
   const [drafts, setDrafts] = useState<Record<string, Req>>({})
   const [trips, setTrips] = useState<Record<string, Trip>>({})
