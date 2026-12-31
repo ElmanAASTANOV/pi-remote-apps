@@ -125,14 +125,14 @@ const CHIPS = ['arm', 'arm64']
 
 /** Gives what the list says about the app. */
 export async function buildApp(id) {
-  const { from, wrong, changes, pictures, ...app } = readApp(id)
+  const { from, wrong, changes, texts, pictures, ...app } = readApp(id)
   if (wrong.length) throw new Error(`${id}: ${wrong.join('; ')}`)
   const entry = { id, name: app.name, about: app.about, version: app.version, type: app.type, 'pi-remote': app['pi-remote'], needs: app.needs, may: app.may, ...(app.window && { window: app.window }), ...(app.opens && { opens: app.opens }), ...(app.service && { service: app.service }), icon: app.icon }
   // Only the Store needs these, so they are not on the Pi. Pi Remote gets a picture when somebody looks at the app.
   const shown = { color: app.color, points: app.points, pictures: Object.fromEntries(Object.entries(pictures).map(([look, bytes]) => [look, keep(`${id}-${app.version}-${look}`, bytes, '.webp')])) }
   if (app.type === 'system') {
     const files = Object.fromEntries(CHIPS.map((chip) => [chip, keep(`${id}-${app.version}-${chip}`, programOf(id, from, chip))]))
-    return { ...entry, ...shown, changes, files }
+    return { ...entry, ...shown, changes, texts, files }
   }
   const files = await windowFiles(path.join(from, 'window'))
   for (const [name, bytes] of files) {
@@ -150,7 +150,7 @@ export async function buildApp(id) {
   const packed = hasProgram(app)
     ? Object.fromEntries(CHIPS.map((chip) => [chip, pack(`${id}-${app.version}-${chip}`, new Map([...all, [PROGRAM, programOf(id, from, chip)]]))]))
     : { all: pack(`${id}-${app.version}`, all) }
-  return { ...entry, ...shown, sum, changes, files: packed }
+  return { ...entry, ...shown, sum, changes, texts, files: packed }
 }
 
 if (process.argv[1] === import.meta.filename) {

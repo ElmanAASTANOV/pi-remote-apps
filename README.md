@@ -25,6 +25,10 @@ pnpm install
 ./try shopping-list
 ```
 
+## Languages
+
+The apps speak English, German and Azerbaijani. They take the language that you chose in Pi Remote, from version 0.26.0 of it.
+
 ## What is where
 
 | Folder | What is in it |

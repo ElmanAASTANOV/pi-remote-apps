@@ -1,0 +1,24 @@
+# What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
+version = "0.2.2"
+
+[de]
+about = "Hält deine eigenen Apps am Laufen, auch nach Neustart"
+points = [
+  "Startet deine Programme mit dem Gerät, und noch einmal, wenn sie stoppen",
+  "Zeigt, was jedes verbraucht und was es in sein Protokoll schreibt",
+  "Startet bis zu 20 Kopien einer App, die viel zu tun hat",
+]
+changes = [
+  "Kommt jetzt aus dem Store. Sonst ist nichts neu",
+]
+
+[az]
+about = "Öz proqramlarınızı işlək saxlayır, yenidən başlayanda da"
+points = [
+  "Proqramlarınızı cihazla birlikdə başladır, dayansalar yenidən işə salır",
+  "Hər birinin nə qədər işlətdiyini və jurnalına nə yazdığını göstərir",
+  "İşi çox olan proqramın 20-yə qədər nüsxəsini işlədir",
+]
+changes = [
+  "İndi Mağazadan gəlir. Başqa yenilik yoxdur",
+]

@@ -22,6 +22,8 @@ const CATEGORIES = ['services', 'productivity', 'developer']
 export const hasWindow = (app) => app.type !== 'system'
 export const hasProgram = (app) => app.type !== 'window'
 const MAY = /^(?:(?:read|change):~?\/[^\n]*|people|status)$/
+/** The languages of Pi Remote besides English. The Store shows an app in the one that somebody chose there. */
+export const LANGUAGES = ['de', 'az']
 export const LIMITS = { window: 3_000_000, files: 60, icon: 20_000, picture: 90_000, program: 8_000_000 }
 
 /** A link can look up a name, and so carry data out of the box. The same rule stands in src-tauri/src/closed.rs of Pi Remote. */
@@ -51,7 +53,9 @@ export function readApp(id, from = path.join(APPS, id)) {
   need(!TAKEN.includes(id) && !/^g\d+$/.test(id), `Pi Remote has something called ${id} already, so the folder needs another name`)
   need(app.id === id, 'id in app.toml has to be the name of the folder')
   need(typeof app.name === 'string' && app.name.length > 0 && app.name.length <= 24, 'name has to have 1 to 24 letters')
-  need(typeof app.about === 'string' && app.about.length > 0 && app.about.length <= 60, 'about has to be one sentence of up to 60 letters')
+  const aboutOk = (about) => typeof about === 'string' && about.length > 0 && about.length <= 60
+  const pointsOk = (points) => Array.isArray(points) && points.length >= 1 && points.length <= 4 && points.every((p) => typeof p === 'string' && p.length > 0 && p.length <= 90)
+  need(aboutOk(app.about), 'about has to be one sentence of up to 60 letters')
   need(CATEGORIES.includes(app.category), `category has to be one of: ${CATEGORIES.join(', ')}`)
   need(VERSION.test(app.version ?? ''), 'version has to look like 0.1.0')
   need(VERSION.test(app['pi-remote'] ?? ''), 'pi-remote has to be the oldest version of Pi Remote it works with, such as 0.20.0')
@@ -60,7 +64,7 @@ export function readApp(id, from = path.join(APPS, id)) {
   need(Array.isArray(app.needs) && app.needs.every((n) => SYSTEM.includes(n)), `needs may list only ${SYSTEM.join(' and ')}`)
   need(Array.isArray(app.may) && app.may.every((m) => typeof m === 'string' && MAY.test(m) && !m.split('/').includes('..')), 'may has something in it that nobody knows. See GUIDE.md')
   need(/^#[0-9a-f]{6}$/.test(app.color ?? ''), 'color has to be the colour of the app, such as #4d5bd1. The Store shows the app on it')
-  need(Array.isArray(app.points) && app.points.length >= 1 && app.points.length <= 4 && app.points.every((p) => typeof p === 'string' && p.length > 0 && p.length <= 90), 'points has to have 1 to 4 lines of up to 90 letters that say what the app is good for')
+  need(pointsOk(app.points), 'points has to have 1 to 4 lines of up to 90 letters that say what the app is good for')
   if (app.opens !== undefined) need(hasWindow(app) && Array.isArray(app.opens) && app.opens.length >= 1 && app.opens.length <= 10 && app.opens.every((e) => /^[a-z0-9]{1,12}$/.test(e)), 'opens has to list the endings of files that Files opens with the app, such as ["db", "sqlite"]')
   if (app.type === 'service') {
     const { port, memory_limit_mb: most, ...more } = app.service ?? {}
@@ -93,7 +97,24 @@ export function readApp(id, from = path.join(APPS, id)) {
   text('README.md')
   const changes = changesOf(text('CHANGES.md'), app.version)
   need(changes?.length, `CHANGES.md needs a part “## ${app.version}” that says what is new`)
-  return { ...app, icon, pictures, changes: changes ?? [], from, wrong }
+  const texts = {}
+  if (fs.existsSync(path.join(from, 'texts.toml'))) {
+    let said = {}
+    try { said = parse(text('texts.toml')) } catch (e) { wrong.push(`texts.toml can't be read: ${e.message.split('\n')[0]}`) }
+    const { version, ...all } = said
+    need(version === app.version, `texts.toml is for ${version ?? 'no version'}. Translate there what CHANGES.md says about ${app.version}, and raise its version too`)
+    for (const [language, it] of Object.entries(all)) {
+      const where = `[${language}] in texts.toml`
+      if (!LANGUAGES.includes(language)) { wrong.push(`${where} is no language of Pi Remote besides English: ${LANGUAGES.join(', ')}`); continue }
+      const extra = Object.keys(it).find((key) => !['about', 'points', 'changes'].includes(key))
+      need(!extra, `${where} has “${extra}”, which nobody knows`)
+      need(aboutOk(it.about), `about of ${where} has to be one sentence of up to 60 letters`)
+      need(pointsOk(it.points) && it.points.length === app.points?.length, `points of ${where} has to have as many lines as in app.toml, of up to 90 letters`)
+      need(Array.isArray(it.changes) && it.changes.length === changes?.length && it.changes.every((c) => typeof c === 'string' && c.length > 0), `changes of ${where} has to have as many lines as CHANGES.md for ${app.version}`)
+      texts[language] = { about: it.about, points: it.points, changes: it.changes }
+    }
+  }
+  return { ...app, icon, pictures, changes: changes ?? [], texts, from, wrong }
 }
 
 export const allApps = () => fs.readdirSync(APPS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort()

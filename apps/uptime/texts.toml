@@ -1,0 +1,28 @@
+# What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
+version = "0.4.0"
+
+[de]
+about = "Beobachtet deine Dienste und meldet, wenn einer ausfällt"
+points = [
+  "Beobachtet Websites, Mailserver, Ports und Geräte, zu Hause und im Internet",
+  "Schickt Nachrichten über ntfy, Discord oder Slack, für jeden Dienst an eine eigene Adresse",
+  "Zeigt, wie schnell jeder antwortet, und jeden Ausfall",
+  "Hat eine Statusseite für andere, wenn du sie einschaltest",
+]
+changes = [
+  "Neu: Deutsch und Aserbaidschanisch. Uptime spricht die Sprache, die du in Pi Remote gewählt hast. Das braucht Pi Remote 0.26.0",
+  "Neu: Auch die Nachrichten von Uptime und seine Statusseite sind in dieser Sprache",
+]
+
+[az]
+about = "Xidmətlərinizi izləyir və biri dayananda xəbər verir"
+points = [
+  "Saytları, poçt serverlərini, portları və cihazları izləyir, evdə və internetdə",
+  "ntfy, Discord və ya Slack ilə mesaj göndərir, istəsəniz hər xidmət üçün ayrı ünvana",
+  "Hər birinin nə qədər tez cavab verdiyini və hər fasiləni göstərir",
+  "Yandırsanız, başqaları üçün status səhifəsi var",
+]
+changes = [
+  "Yeni: alman və Azərbaycan dilləri. Uptime Pi Remote-da seçdiyiniz dildə danışır. Bunun üçün Pi Remote 0.26.0 lazımdır",
+  "Yeni: Uptime-ın mesajları və status səhifəsi də bu dildədir",
+]

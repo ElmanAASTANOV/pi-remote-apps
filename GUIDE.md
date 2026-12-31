@@ -7,7 +7,7 @@ You write a window in HTML, CSS and JavaScript, and a small program for the Pi i
 1. [Choose a type](#1-choose-a-type)
 2. [Copy the starter app](#2-start)
 3. [Fill in `app.toml`](#3-describe-it-in-apptoml)
-4. [Build the window](#4-build-the-window)
+4. [Build the window](#4-build-the-window), also [in other languages](#speak-the-language-of-the-user)
 5. [Add a program, if you need one](#5-add-a-program)
 6. [Try it](#6-try-it)
 7. [Open a pull request](#7-bring-it-to-the-store)
@@ -47,6 +47,7 @@ apps/shopping-list/
   picture-dark.webp  the same on a dark screen. You may leave it out
   README.md          what it does, and what it can't do
   CHANGES.md         one part for each version
+  texts.toml         what the Store says about it in other languages. You may leave it out
   window/index.html  the window
   pi/                the program, if it has one
 ```
@@ -104,6 +105,26 @@ The page of your app in the Store shows its colour, its icon, your `points` and 
 - Take a colour from your icon. White text has to be easy to read on it.
 - Take the picture of the whole window with sample data, about 1100 points wide. Up to 90 kB.
 - On a Mac: ⇧⌘4, then the space bar, then click the window. Then `cwebp -q 80 -resize 1100 0 window.png -o picture.webp`.
+
+### Say it in other languages
+
+Pi Remote speaks English, German (`de`) and Azerbaijani (`az`). `texts.toml` holds what the Store says about your app in the other two. A language that you leave out shows in English.
+
+```toml
+version = "0.1.0"                     # the version these texts belong to, the same as in app.toml
+
+[de]
+about = "Was zu kaufen ist, für alle zu Hause"
+points = [                            # as many as in app.toml, in the same order
+  "Alle zu Hause schreiben auf dieselbe Liste",
+  "Geht auch im Laden, am Handy",
+]
+changes = ["Die erste Version"]       # as many lines as CHANGES.md has for this version
+```
+
+The limits are those of `app.toml`. If you change only `texts.toml`, the version of your app stays as it is. The name of the app is the same everywhere.
+
+### The picture
 
 The picture is not on the Pi. Pi Remote gets it from GitHub once, when somebody opens the page of your app.
 
@@ -187,7 +208,9 @@ show()
 |---|---|
 | `pi.tell(text, { bad, button, run })` | Shows a short message, with a button if you like, such as "Undo" |
 | `pi.menu(items, { x, y, title })` | Opens a menu, or a sheet on a phone. Gives the number of the choice, or `null` |
-| `pi.question(title, text, answers)` | Asks with up to three answers. Gives the number of the answer, or `null` |
+| `pi.question(title, text, answers, safe)` | Asks with up to three answers. `safe` is the number of the one that changes nothing, such as "Cancel", counted from 0. Gives the number of the answer, or `null` |
+| `pi.language` | `en`, `de` or `az`, as chosen in Pi Remote |
+| `pi.speak(en, { de, az })` | Gives `say`, for texts in that language. See [below](#speak-the-language-of-the-user) |
 | `pi.keep(key, value)`, `pi.kept(key)` | Remembers a choice on this computer or phone |
 | `pi.unsaved(true)` | Pi Remote waits with closing the window. Say `false` once all is saved |
 | `pi.onFront(run)` | Runs when the window comes to the front. Read your files again here |
@@ -205,6 +228,33 @@ Each error has a `message` that you can show as it is, and a `kind`: `missing`, 
 | `pi.save(title, name, data, file)` | Saves what it writes as a file on the computer or phone |
 | `pi.service.state()`, `start()`, `stop()` | How the service is: `{ running, problem, addresses }` |
 | `pi.service.address()` | Opens the form that gives it a web address |
+
+### Speak the language of the user
+
+The user chooses the language in Pi Remote, and your app takes the same one. **So don't add a setting for it.** When it changes, Pi Remote loads your window again. A Pi Remote before 0.26.0 does not tell the language, and then your app is in English.
+
+Give each text a name, and write it down once for each language:
+
+```js
+const { say } = pi.speak(
+  { empty: 'Nothing to buy', things: { one: '{n} thing', other: '{n} things' }, from: '{name} wrote this' },
+  {
+    de: { empty: 'Nichts zu kaufen', things: { one: '{n} Ding', other: '{n} Dinge' }, from: '{name} hat das geschrieben' },
+    az: { empty: 'Alınası heç nə yoxdur', things: '{n} şey', from: 'Yazan: {name}' },
+  },
+)
+list.textContent = say('things', { n: 3 })
+```
+
+- **Always a whole sentence.** Never put one together from parts, since the order of words differs.
+- **`{n}` picks the form** for one or many, and is written as a number of that language.
+- **Leave room.** German is often a third longer than English.
+- **Errors from Pi Remote** come in the right language already.
+- **What people wrote stays as it is,** and so do the names of files and what the Pi itself says.
+
+With TypeScript, keep one file for each language and take `speak` from `kit/language`. It tells you about a missing text or value before anybody sees it. There are also `count`, `bytes`, `list` and `dates` for numbers, sizes, lists and dates, and `kit/rich` for texts with elements in them. [apps/karvan/window/texts](apps/karvan/window/texts) shows all of it.
+
+If you leave out a language, put the English texts in its place: `pi.speak(en, { de: en, az: en })`.
 
 ### Go easy on the Pi
 
@@ -269,6 +319,20 @@ or    {"error":{"kind":"missing","message":"The file is gone"}}
 
 An answer has up to 2 MB. Send only what shows.
 
+### What the program says
+
+**The program speaks English, and the window translates.** So its logs stay easy to search, and it needs no memory for languages.
+
+Put the sentences of its errors into a table, just as they stand in the source, with the values in braces:
+
+```json
+{ "{host} has no name": { "de": "{host} hat keinen Namen", "az": "{host} üçün ad yoxdur" } }
+```
+
+`pi.learn(table)` teaches them to the window. From then on, errors arrive in the language of the user, and a sentence that nobody taught stays in English. If another field of an answer holds a sentence, show it with `pi.said(text)`.
+
+Each question also has a `language`, beside `do`. You need it only if your program reaches people without the window. Uptime keeps the last one for its [messages](apps/uptime/pi/src/said.rs), and Ulduz for its page in the browser. Only the user who got the app chooses it.
+
 ### Who it runs as
 
 - A `tool` runs as whoever uses the window, so it can do all that they can. It has no other limit, and we read it with care for that reason.
@@ -292,11 +356,12 @@ The first Zero has one slow core and 512 MB for everything.
 
 An app with a program needs Rust. `./try` builds the program for your computer and runs the real one. A `sample.mjs` in the folder of the app can make files to try it with.
 
-The page of `./try` has links for the size of a phone, for a Pi without your files, and for a file that may only be read. "Somebody else saves" changes the file behind your back.
+The page of `./try` has links for the size of a phone, for German and Azerbaijani, for a Pi without your files, and for a file that may only be read. "Somebody else saves" changes the file behind your back.
 
 Before you send it, go through this list:
 
 - [ ] Light and dark, computer and phone
+- [ ] German and Azerbaijani, above all on the phone, where long words may not fit
 - [ ] Only the keyboard
 - [ ] The file is missing, empty, very large, or may not be changed
 - [ ] Somebody else saves while the window is open
@@ -320,7 +385,7 @@ We take only source, never finished programs. Your app gets the [license](LICENS
 
 ### Send an update
 
-Raise `version` in `app.toml`, write in `CHANGES.md` what is new, and open a pull request. A version that is out never changes.
+Raise `version` in `app.toml`, write in `CHANGES.md` what is new, translate that in `texts.toml` if you have one, and open a pull request. A version that is out never changes.
 
 | Change | Example |
 |---|---|
