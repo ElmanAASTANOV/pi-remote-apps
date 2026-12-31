@@ -1,7 +1,7 @@
 /** What the numbers of a test mean. All speeds are in Mbit/s, those of disks in MB/s, and all times in ms. */
 
 export type Kind = 'card' | 'chip' | 'usb' | 'nvme' | 'disk'
-export interface Internet { download: number; upload: number; delay: number }
+export interface Internet { download: number; upload: number; delay: number; /** The id of the server. Speeds of two servers can't be compared. */ server?: string }
 export interface Home { speed: number; delay: number | null; /** cable, wifi, vpn or other */ way: string | null; /** The processor had no moment of rest, so the network can do more. */ busy: boolean }
 export interface DiskResult { at: string; kind: Kind; name: string | null; write: number; read: number; /** Small files in a second. */ smallWrite: number; smallRead: number }
 export interface Wifi { /** In dBm. */ signal: number | null; /** What both sides agreed on. */ rate: number | null }

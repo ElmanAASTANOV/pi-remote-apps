@@ -5,7 +5,7 @@ type Says = Record<string, unknown>
 const on = vi.hoisted(() => ({
   text: null as string | null, version: 0, writable: true, asked: [] as string[], told: [] as { text: string; more?: { run?: () => void } | undefined }[], unsaved: false,
   /** What the program says, or an error. */ says: {} as Record<string, unknown>, /** Runs before the file is written. */ before: null as (() => void) | null, /** Runs when this is asked. */ when: {} as Record<string, () => void>,
-  gone: false, silent: '', again: '',
+  gone: false, silent: '', again: '', kept: {} as Record<string, unknown>,
 }))
 const refuse = vi.hoisted(() => (kind: string, message = kind) => Object.assign(new Error(message), { kind }))
 vi.mock('kit', () => {
@@ -16,15 +16,15 @@ vi.mock('kit', () => {
     toPiError: (e: unknown) => e,
     pi: {
       device: { home: '/home/pi' }, unsaved: (is: boolean) => { on.unsaved = is }, tell: (text: string, more?: { run?: () => void }) => { on.told.push({ text, more }) },
-      kept: () => undefined, keep: () => {},
-      ask: async (name: string, data: Says) => { on.asked.push(data?.at ? `${name} ${data.at}` : name); on.when[name]?.(); reach(); const says = on.says[name]; if (says instanceof Error) throw says; return says },
+      kept: (name: string) => on.kept[name], keep: (name: string, value: unknown) => { on.kept[name] = value },
+      ask: async (name: string, data: Says) => { on.asked.push(data?.at || data?.server ? `${name} ${data.at ?? data.server}` : name); on.when[name]?.(); reach(); const says = on.says[name]; if (says instanceof Error) throw says; return says },
       // Two lines on the way, and then the answer. What is `silent` never says more than its first line.
       follow: (name: string, data: Says, hear: (line: Says) => void, fail: (e: unknown) => void) => {
         let over = false
         const tell = (line: Says) => { if (!over) hear(line) }
         void (async () => {
           await null
-          on.asked.push(data.at ? `${name} ${data.at}` : name)
+          on.asked.push(data.at || data.server ? `${name} ${data.at ?? data.server}` : name)
           try { reach() } catch (e) { return fail(e) }
           tell({ id: 7 })
           on.when[name]?.()
@@ -49,8 +49,8 @@ vi.mock('./texts', () => ({ say: (name: string) => name }))
 const card = { at: '/', name: 'SC32G', kind: 'card', size: 1, free: 1, locked: false, writable: true }
 const link = { kind: 'wifi', signal: -50, rate: 65 }
 const SAYS = {
-  about: { disks: [card, { ...card, at: '/boot/old', locked: true }, { ...card, at: '/media/usb', kind: 'usb' }], link, server: 's', most: { down: 1, up: 1, disk: 1 } },
-  delay: { ms: 14.26 }, down: { bits: 43.4e6 }, up: { bits: 9.27e6 }, home: { written: 2e6, bits: 39e6, delay: 3.2, busy: 0.95, link }, disk: { write: 17.4e6, read: 22e6, smallWrite: 604.4, smallRead: 1833 },
+  about: { disks: [card, { ...card, at: '/boot/old', locked: true }, { ...card, at: '/media/usb', kind: 'usb' }], link, servers: [{ id: 'near', host: 'n.example', by: 'N' }, { id: 'far', host: 'f.example', by: 'F' }], most: { down: 1, up: 1, disk: 1 } },
+  near: { id: 'near' }, delay: { ms: 14.26 }, down: { bits: 43.4e6 }, up: { bits: 9.27e6 }, home: { written: 2e6, bits: 39e6, delay: 3.2, busy: 0.95, link }, disk: { write: 17.4e6, read: 22e6, smallWrite: 604.4, smallRead: 1833 },
 }
 const fresh = async () => { vi.resetModules(); const mine = { ...(await import('./tests')), ...(await import('./run')) }; mine.pace.rest = 0; return mine }
 type Mine = Awaited<ReturnType<typeof fresh>>
@@ -58,7 +58,7 @@ const settled = async ({ getBook }: Mine) => { for (let i = 0; i < 50 && (getBoo
 const later = () => new Promise((done) => setTimeout(done, 5))
 const inFile = () => (JSON.parse(on.text!) as { tests: Test[] }).tests
 const one = (at: string, note = ''): Test => ({ at: `2026-03-0${at}T10:00:00.000Z`, note })
-beforeEach(() => Object.assign(on, { text: null, version: 0, writable: true, asked: [], told: [], unsaved: false, says: { ...SAYS }, before: null, when: {}, gone: false, silent: '', again: '' }))
+beforeEach(() => Object.assign(on, { text: null, version: 0, writable: true, asked: [], told: [], unsaved: false, says: { ...SAYS }, before: null, when: {}, gone: false, silent: '', again: '', kept: {} }))
 
 // ---- the test itself
 
@@ -66,10 +66,25 @@ test('measures one part after the other and keeps the result', async () => {
   const mine = await fresh()
   const test = await mine.start()
   await settled(mine)
-  expect(on.asked).toEqual(['about', 'delay', 'down', 'up', 'home', 'home', 'home', 'disk /', 'disk /media/usb'])
-  expect(test).toMatchObject({ internet: { download: 43, upload: 9.3, delay: 14 }, home: { speed: 39, delay: 3.2, way: 'wifi', busy: true }, wifi: { signal: -50, rate: 65 }, disks: [{ at: '/', write: 17, smallWrite: 604 }, { at: '/media/usb', kind: 'usb' }] })
+  expect(on.asked).toEqual(['about', 'near', 'delay near', 'down near', 'up near', 'home', 'home', 'home', 'disk /', 'disk /media/usb'])
+  expect(test).toMatchObject({ internet: { download: 43, upload: 9.3, delay: 14, server: 'near' }, home: { speed: 39, delay: 3.2, way: 'wifi', busy: true }, wifi: { signal: -50, rate: 65 }, disks: [{ at: '/', write: 17, smallWrite: 604 }, { at: '/media/usb', kind: 'usb' }] })
   expect(inFile()).toEqual([test])
   expect(mine.getRun().step).toBeNull()
+})
+test('uses the server that somebody chose, also the next time, and asks no other one', async () => {
+  const first = await fresh()
+  first.choose('far')
+  const mine = await fresh()
+  const test = await mine.start()
+  expect(on.asked.slice(0, 4)).toEqual(['about', 'delay far', 'down far', 'up far'])
+  expect(test!.internet!.server).toBe('far')
+  mine.choose(null)
+  expect(on.kept.server).toBeUndefined()
+})
+test('takes the nearest if the chosen server is not there any more', async () => {
+  on.kept.server = 'closed'
+  await (await fresh()).start()
+  expect(on.asked.slice(0, 3)).toEqual(['about', 'near', 'delay near'])
 })
 test('shows each step, and what came of those before', async () => {
   const mine = await fresh()
@@ -91,7 +106,7 @@ test.each(['silent', 'again'] as const)('a step whose connection is %s ends and 
   vi.useRealTimers()
   expect((await test)?.home?.speed).toBe(39)
   expect(mine.getRun().problems).toEqual({ internet: 'brokeOff' })
-  expect(on.asked.filter((a) => a === 'down')).toHaveLength(1)
+  expect(on.asked.filter((a) => a === 'down near')).toHaveLength(1)
 })
 test('leaves out what nobody wants to test', async () => {
   const mine = await fresh()
@@ -128,7 +143,7 @@ test('stopping saves nothing', async () => {
   const mine = await fresh()
   on.when.down = mine.stop
   expect(await mine.start()).toBeNull()
-  expect(on.asked).toEqual(['about', 'delay', 'down'])
+  expect(on.asked).toEqual(['about', 'near', 'delay near', 'down near'])
   expect([on.text, mine.getRun().now, mine.getRun().stopping]).toEqual([null, {}, false])
 })
 test('stopping counts in the last part too', async () => {

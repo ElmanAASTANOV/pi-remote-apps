@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { Icon } from 'kit/parts'
-import { Choices, hintOf, diskOf, FEW, headlineOf, Results, mbits, mbs, moreOf, Note, Privacy, StartButton, Trouble, useSpeed, whenOf, type Speed } from './Parts'
+import { Choices, hintOf, diskOf, FEW, headlineOf, Results, mbits, mbs, moreOf, Note, ServerChoice, StartButton, Trouble, useSpeed, whenOf, type Speed } from './Parts'
 import { say } from './texts'
 
 export function Desk() {
@@ -14,7 +14,7 @@ export function Desk() {
       <Trouble s={s} />
       <div className="body">
         <Choices s={s} />
-        <Privacy s={s} />
+        <ServerChoice s={s} />
         <Results s={s} />
         <Earlier s={s} />
       </div>

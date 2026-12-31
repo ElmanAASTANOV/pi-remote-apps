@@ -31,7 +31,7 @@ fn why(says: &Value) -> &str {
     says["error"]["message"].as_str().unwrap_or_else(|| panic!("no error: {says}"))
 }
 
-/// A server like the one of Cloudflare. `how` changes what it does.
+/// A server like the one of Cloudflare, or like LibreSpeed. `how` changes what it does.
 struct Site {
     at: String,
     got: &'static AtomicU64,
@@ -51,9 +51,14 @@ impl Site {
 }
 fn serve(mut to: TcpStream, how: &str, got: &AtomicU64) -> std::io::Result<()> {
     let mut from = BufReader::new(to.try_clone()?);
+    while one(&mut to, &mut from, how, got)? {}
+    Ok(())
+}
+/// One question and its answer. False if no other one follows.
+fn one(to: &mut TcpStream, from: &mut BufReader<TcpStream>, how: &str, got: &AtomicU64) -> std::io::Result<bool> {
     let (mut first, mut length) = (String::new(), 0u64);
     if from.read_line(&mut first)? == 0 {
-        return Ok(());
+        return Ok(false);
     }
     loop {
         let mut line = String::new();
@@ -68,13 +73,14 @@ fn serve(mut to: TcpStream, how: &str, got: &AtomicU64) -> std::io::Result<()> {
     if how == "tired" {
         to.write_all(b"HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\n\r\n")?;
         std::thread::sleep(Duration::from_millis(500));
-        return Ok(());
+        return Ok(false);
     }
     // 100 kB each 0.1 s on each of three lines: 24 Mbit/s.
     let pause = || if how == "slow" { std::thread::sleep(Duration::from_millis(100)) };
     let mut some = vec![7; 100_000];
-    if let Some(n) = first.strip_prefix("GET /__down?bytes=") {
-        let mut left: usize = n.split(' ').next().unwrap().parse().unwrap();
+    let libre = first.strip_prefix("GET /garbage.php?ckSize=");
+    if let Some(n) = libre.or(first.strip_prefix("GET /__down?bytes=")) {
+        let mut left: usize = n.split(' ').next().unwrap().parse::<usize>().unwrap() * if libre.is_some() { 1 << 20 } else { 1 };
         write!(to, "HTTP/1.1 200 OK\r\nContent-Length: {left}\r\n\r\n")?;
         while left > 0 {
             let n = left.min(some.len());
@@ -82,20 +88,26 @@ fn serve(mut to: TcpStream, how: &str, got: &AtomicU64) -> std::io::Result<()> {
             left -= n;
             if how == "breaks" {
                 std::thread::sleep(Duration::from_millis(300));
-                return Ok(());
+                return Ok(false);
             }
             if how == "stands" {
                 std::thread::sleep(Duration::from_secs(30));
             }
             pause();
         }
-        return Ok(());
+        return Ok(false);
     }
-    assert!(first.starts_with("POST /__up?bytes="), "{first}");
+    let libre = first.starts_with("POST /empty.php ");
+    assert!(libre || first.starts_with("POST /__up?bytes="), "{first}");
+    // As some of them do.
+    if libre && length > 5_000_000 {
+        to.write_all(b"HTTP/1.1 413 Too Large\r\nContent-Length: 0\r\n\r\n")?;
+        return Ok(false);
+    }
     while length > 0 {
         let n = from.read(&mut some)? as u64;
         if n == 0 {
-            return Ok(());
+            return Ok(false);
         }
         got.fetch_add(n, Ordering::Relaxed);
         length -= n;
@@ -103,7 +115,8 @@ fn serve(mut to: TcpStream, how: &str, got: &AtomicU64) -> std::io::Result<()> {
             std::thread::sleep(Duration::from_secs_f64(n as f64 / 1e6));
         }
     }
-    to.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+    to.write_all(if libre { b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n" } else { b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n" })?;
+    Ok(true)
 }
 
 #[test]
@@ -126,7 +139,8 @@ fn answers_what_it_does_not_understand() {
 fn tells_what_there_is() {
     let says = ask(&json!({ "do": "about" }), "");
     let about = &says["ok"];
-    assert_eq!((&about["server"], &about["most"]["down"], &about["most"]["up"]), (&json!("speed.cloudflare.com"), &json!(60_000_000), &json!(24_000_000)));
+    assert_eq!((&about["servers"][0]["host"], &about["most"]["down"], &about["most"]["up"]), (&json!("speed.cloudflare.com"), &json!(60_000_000), &json!(24_000_000)));
+    assert_eq!(about["servers"].as_array().unwrap().len(), 12);
     assert!(about["disks"].is_array() && about["link"]["kind"].is_string(), "{says}");
 }
 
@@ -155,6 +169,34 @@ fn ends_early_on_a_fast_line() {
     let up = ask(&json!({ "do": "up" }), &site.at);
     assert!(down["ok"]["bytes"].as_u64().unwrap() <= 60_000_000 && down["ok"]["bits"].as_f64().unwrap() > 32e6, "{down}");
     assert!(up["ok"]["bytes"].as_u64().unwrap() <= 24_010_000 && up["ok"]["bits"].as_f64().unwrap() > 32e6, "{up}");
+}
+
+#[test]
+fn measures_with_the_server_that_was_chosen() {
+    let _turn = TURN.lock();
+    let (other, libre) = (Site::new("tired"), Site::new("fast"));
+    let all = format!("{},{}/", other.at, libre.at);
+    for way in ["down", "up"] {
+        let says = ask(&json!({ "do": way, "server": "1" }), &all);
+        assert!(says["ok"]["bits"].as_f64().is_some_and(|b| b > 32e6), "{says}");
+    }
+    // All of it came, although it takes no more than 5 MB at once.
+    assert_eq!(libre.got.load(Ordering::Relaxed), 24_000_000);
+    assert!(why(&ask(&json!({ "do": "down", "server": "0" }), &all)).contains("wants a break"));
+    assert_eq!(ask(&json!({ "do": "delay", "server": "9" }), &all)["error"]["kind"], "missing");
+}
+
+#[test]
+fn finds_the_nearest_server() {
+    let _turn = TURN.lock();
+    let site = Site::new("fast");
+    // One that nobody finds, one that refuses, and two that are there.
+    let all = format!("no.such.name.invalid:80,127.0.0.1:1,{0},{0}/", site.at);
+    let begun = Instant::now();
+    assert_eq!(ask(&json!({ "do": "near" }), &all)["ok"]["id"], "2");
+    assert!(begun.elapsed() < Duration::from_secs(4));
+    assert_eq!(ask(&json!({ "do": "near" }), "no.such.name.invalid:80")["error"]["kind"], "missing");
+    assert_eq!(why(&ask(&json!({ "do": "near" }), "127.0.0.1:1")), "None of the servers answered in time");
 }
 
 #[test]
@@ -201,7 +243,9 @@ fn measures_the_way_home() {
     assert_eq!(ok["fill"].as_str().unwrap().len() as u64, written);
     assert!(written > 1_500_000);
     // Without a word from the kernel, the window measures. That is so in qemu.
-    let Some(bits) = ok["bits"].as_f64() else { return println!("the kernel says nothing about connections here") };
+    let Some(bits) = ok["bits"].as_f64() else {
+        return println!("the kernel says nothing about connections here");
+    };
     assert!((20e6..34e6).contains(&bits), "{bits}");
     assert_eq!(ok["link"]["kind"], "other");
 }
@@ -220,7 +264,9 @@ fn ends_when_nobody_reads() {
 fn reads_and_writes_a_disk_and_leaves_nothing() {
     let _turn = TURN.lock();
     let about = ask(&json!({ "do": "about" }), "");
-    let Some(disk) = about["ok"]["disks"].as_array().unwrap().iter().find(|d| d["writable"] == true) else { return println!("no disk to write to here: {about}") };
+    let Some(disk) = about["ok"]["disks"].as_array().unwrap().iter().find(|d| d["writable"] == true) else {
+        return println!("no disk to write to here: {about}");
+    };
     let room = std::env::var("HOME").unwrap();
     let count = || fs::read_dir(&room).unwrap().count();
     let before = count();
@@ -262,7 +308,9 @@ fn tells_how_it_goes_on_the_way() {
 fn tells_each_step_of_a_disk() {
     let _turn = TURN.lock();
     let about = ask(&json!({ "do": "about" }), "");
-    let Some(disk) = about["ok"]["disks"].as_array().unwrap().iter().find(|d| d["writable"] == true) else { return println!("no disk to write to here: {about}") };
+    let Some(disk) = about["ok"]["disks"].as_array().unwrap().iter().find(|d| d["writable"] == true) else {
+        return println!("no disk to write to here: {about}");
+    };
     let (all, last) = hear(&json!({ "do": "disk", "at": disk["at"], "live": true }), "");
     let mut steps: Vec<_> = all.iter().filter_map(|l| l["ok"]["step"].as_str()).collect();
     steps.dedup();
@@ -302,7 +350,7 @@ fn needs_little_memory() {
     let _turn = TURN.lock();
     let site = Site::new("fast");
     let at = &ask(&json!({ "do": "about" }), "")["ok"]["disks"][0]["at"];
-    for name in ["about", "down", "up", "disk", "home"] {
+    for name in ["about", "near", "down", "up", "disk", "home"] {
         let mut child = start(&json!({ "do": name, "at": at }), &site.at);
         let mut out = child.stdout.take().unwrap();
         std::thread::spawn(move || std::io::copy(&mut out, &mut std::io::sink()));

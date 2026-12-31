@@ -6,8 +6,10 @@ mod here;
 mod home;
 mod internet;
 mod live;
+mod servers;
 mod tcp;
 
+use internet::Way;
 use serde_json::{Value, json};
 use std::io::{BufRead, Read, Write};
 use std::process::ExitCode;
@@ -64,9 +66,10 @@ fn answer(out: &mut impl Write) -> Result<Option<Value>, Failure> {
     // Two tests at the same time would only measure each other.
     let _mine = turn()?;
     let done = match name {
-        "delay" => internet::delay().map(Some),
-        "down" => internet::down().map(Some),
-        "up" => internet::up().map(Some),
+        "near" => servers::nearest().map(Some),
+        "delay" => internet::delay(&servers::named(&question)?).map(Some),
+        "down" => internet::run(Way::Down, servers::named(&question)?).map(Some),
+        "up" => internet::run(Way::Up, servers::named(&question)?).map(Some),
         "home" => home::measure(out).map(|()| None).map_err(|e| Failure::other(e.to_string())),
         "disk" => disk::measure(question["at"].as_str().unwrap_or_default()).map(Some),
         _ => Err(Failure::new("invalid", format!("The question can't be read: nobody knows “{name}”"))),
@@ -79,7 +82,7 @@ fn about() -> Value {
     json!({
         "disks": here::disks().iter().map(here::Disk::says).collect::<Vec<_>>(),
         "link": here::way_out(),
-        "server": internet::server(),
+        "servers": servers::say(),
         "most": { "down": internet::MOST_DOWN, "up": internet::MOST_UP, "disk": disk::MOST_WRITTEN },
     })
 }
@@ -94,8 +97,12 @@ fn turn() -> Result<std::os::unix::net::UnixListener, Failure> {
     loop {
         match UnixListener::bind_addr(&name) {
             Ok(mine) => return Ok(mine),
-            Err(e) if e.kind() != std::io::ErrorKind::AddrInUse => return Err(Failure::other(e.to_string())),
-            Err(_) if begun.elapsed() > TO_WAIT => return Err(Failure::other("Somebody else is testing this device right now. Try again in a minute")),
+            Err(e) if e.kind() != std::io::ErrorKind::AddrInUse => {
+                return Err(Failure::other(e.to_string()));
+            }
+            Err(_) if begun.elapsed() > TO_WAIT => {
+                return Err(Failure::other("Somebody else is testing this device right now. Try again in a minute"));
+            }
             Err(_) => std::thread::sleep(Duration::from_millis(100)),
         }
     }

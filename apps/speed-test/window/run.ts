@@ -7,18 +7,24 @@ import { say } from './texts'
 
 export interface Disk { at: string; name: string | null; kind: Kind; size: number; free: number; locked: boolean; writable: boolean }
 interface Link { kind: 'wifi' | 'cable' | 'vpn' | 'other'; signal: number | null; rate: number | null }
-export interface About { disks: Disk[]; link: Link | null; server: string; most: { down: number; up: number; disk: number } }
+/** Its place is a text of the window, by its id. */
+export interface Server { id: string; host: string; by: string }
+export interface About { disks: Disk[]; link: Link | null; servers: Server[]; most: { down: number; up: number; disk: number } }
 
 /** internet, home, or the place of a disk. */
 export type Part = string
 type Measure = 'down' | 'up' | 'home' | 'write' | 'read' | 'smallWrite' | 'smallRead'
-export type Step = { part: Part; is: 'about' | 'delay' | Measure }
+export type Step = { part: Part; is: 'about' | 'near' | 'delay' | Measure }
 export const keyOf = (part: Part, is: Step['is']) => `${part} ${is}`
 interface State {
   about: About | null
   trouble: string | null
   /** What to leave out. New disks are in, until somebody says no. */
   off: Part[]
+  /** The server that somebody chose for the internet test, or null for the nearest. */
+  chosen: string | null
+  /** The one that this test uses. */
+  server: string | null
   step: Step | null
   /** Where the needle stands: in Mbit/s, MB/s, or small files in a second. */
   speed: number | null
@@ -29,7 +35,7 @@ interface State {
   problems: Record<Part, string>
   stopping: boolean
 }
-let state: State = { about: null, trouble: null, off: pi.kept<Part[]>('off') ?? [], step: null, speed: null, reached: {}, now: {}, problems: {}, stopping: false }
+let state: State = { about: null, trouble: null, off: pi.kept<Part[]>('off') ?? [], chosen: pi.kept<string>('server') ?? null, server: null, step: null, speed: null, reached: {}, now: {}, problems: {}, stopping: false }
 const watchers = new Set<() => void>()
 const put = (more: Partial<State>) => { state = { ...state, ...more }; watchers.forEach((run) => run()) }
 export const getRun = () => state
@@ -42,6 +48,12 @@ export function flip(part: Part) {
   put({ off })
   pi.keep('off', off.length ? off : undefined)
 }
+export function choose(server: string | null) {
+  put({ chosen: server })
+  pi.keep('server', server ?? undefined)
+}
+/** Null for the nearest, also if the chosen one is not in the list any more. */
+export const serverOf = ({ about, chosen }: Pick<State, 'about' | 'chosen'>) => about?.servers.find((s) => s.id === chosen) ?? null
 
 const timed = async <T,>(name: string, data = {}): Promise<[T, number]> => { const begun = performance.now(); const says = await pi.ask<T>(name, data); return [says, performance.now() - begun] }
 export async function look() {
@@ -83,7 +95,7 @@ function save(): Test | null {
 }
 export async function start(): Promise<Test | null> {
   if (state.step) return null
-  put({ step: { part: '', is: 'about' }, speed: null, reached: {}, now: {}, problems: {}, stopping: false })
+  put({ step: { part: '', is: 'about' }, server: null, speed: null, reached: {}, now: {}, problems: {}, stopping: false })
   const step = (part: Part, is: Step['is']) => { if (state.stopping) throw new Stopped(); put({ step: { part, is }, speed: null }) }
   const reach = (part: Part, is: Measure, speed: number) => put({ reached: { ...state.reached, [keyOf(part, is)]: speed } })
   /** The step is done. Its result stays for a moment, so that people can read it. */
@@ -104,16 +116,19 @@ export async function start(): Promise<Test | null> {
     put({ about, trouble: null })
     if (about.link?.kind === 'wifi') put({ now: { ...state.now, wifi: { signal: about.link.signal, rate: about.link.rate } } })
     await attempt('internet', async () => {
+      let server = serverOf(state)?.id
+      if (!server) { step('internet', 'near'); server = (await pi.ask<{ id: string }>('near')).id }
+      put({ server })
       step('internet', 'delay')
-      const { ms } = await pi.ask<{ ms: number }>('delay')
+      const { ms } = await pi.ask<{ ms: number }>('delay', { server })
       const speeds: number[] = []
       for (const way of ['down', 'up'] as const) {
         step('internet', way)
-        const { bits } = await listen<{ bits: number }>(way, {}, (_, speed) => { if (speed !== null) put({ speed: speed / 1e6 }) })
+        const { bits } = await listen<{ bits: number }>(way, { server }, (_, speed) => { if (speed !== null) put({ speed: speed / 1e6 }) })
         speeds.push(rounded(bits / 1e6))
         await rest('internet', way, speeds.at(-1)!)
       }
-      put({ now: { ...state.now, internet: { download: speeds[0]!, upload: speeds[1]!, delay: rounded(ms) } } })
+      put({ now: { ...state.now, internet: { download: speeds[0]!, upload: speeds[1]!, delay: rounded(ms), server } } })
     })
     await attempt('home', async () => {
       const speeds: number[] = [], works: number[] = [], delays: number[] = []

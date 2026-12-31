@@ -1,4 +1,6 @@
 {
+  "This server is not there any more. Choose another one": {"de": "Diesen Server gibt es nicht mehr. Wähl einen anderen", "az": "Bu server artıq yoxdur. Başqasını seçin"},
+  "None of the servers answered in time": {"de": "Keiner der Server hat rechtzeitig geantwortet", "az": "Heç bir server vaxtında cavab vermədi"},
   "The question can't be read: {e}": {"de": "Die Frage lässt sich nicht lesen: {e}", "az": "Sorğunu oxumaq olmur: {e}"},
   "Somebody else is testing this device right now. Try again in a minute": {"de": "Gerade testet jemand anderes dieses Gerät. Versuch es in einer Minute noch einmal", "az": "Bu cihazı indi başqası yoxlayır. Bir dəqiqədən sonra yenidən cəhd edin"},
   "The Pi has no internet at the moment": {"de": "Der Pi hat gerade kein Internet", "az": "Pi-nin hazırda interneti yoxdur"},

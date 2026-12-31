@@ -1,8 +1,9 @@
-//! How fast the Pi reaches the internet: with the test server of Cloudflare, which is near almost everywhere. It sees the
-//! address of the network, as each website does. Nothing else goes there, only bytes without a meaning.
+//! How fast the Pi reaches the internet: with a server that is there for such tests. It sees the address of the network,
+//! as each website does. Nothing else goes there, only bytes without a meaning.
 
 use crate::here::Busy;
 use crate::home::Noise;
+use crate::servers::{Kind, Server};
 use crate::{Failure, live, tcp};
 use rustls::pki_types::ServerName;
 use rustls::{CertificateError, ClientConfig, ClientConnection, RootCertStore, StreamOwned};
@@ -28,26 +29,13 @@ const TO_PAUSE: Duration = Duration::from_secs(4);
 const TO_GROW: f64 = 0.25;
 const TRIES: usize = 7;
 
-struct Server {
-    host: String,
-    port: u16,
-    safe: bool,
-}
 impl Server {
-    /// The tests bring one of their own.
-    fn get() -> Self {
-        let own = std::env::var("SPEED_TEST_SERVER").ok();
-        match own.as_deref().and_then(|o| o.rsplit_once(':')).and_then(|(host, port)| Some((host, port.parse().ok()?))) {
-            Some((host, port)) => Server { host: host.into(), port, safe: false },
-            None => Server { host: "speed.cloudflare.com".into(), port: 443, safe: true },
-        }
-    }
-    fn find(&self) -> Result<Vec<SocketAddr>, Failure> {
+    pub fn find(&self) -> Result<Vec<SocketAddr>, Failure> {
         let all: Vec<_> = (self.host.as_str(), self.port).to_socket_addrs().map(Iterator::collect).unwrap_or_default();
         if all.is_empty() { Err(Failure::new("missing", "The Pi has no internet at the moment")) } else { Ok(all) }
     }
     /// The first address that answers. If the network has only the old or only the new kind, the others say nothing.
-    fn reach(&self, all: &[SocketAddr]) -> Result<(TcpStream, SocketAddr), Failure> {
+    pub fn reach(&self, all: &[SocketAddr]) -> Result<(TcpStream, SocketAddr), Failure> {
         let mut why = io::Error::from(ErrorKind::TimedOut);
         for to in all.iter().take(4) {
             match TcpStream::connect_timeout(to, TO_REACH) {
@@ -56,6 +44,12 @@ impl Server {
             }
         }
         Err(self.why(&why))
+    }
+    /// How long the way there and back takes, by the first packet of a connection.
+    pub fn greet(&self, to: SocketAddr) -> io::Result<f64> {
+        let begun = Instant::now();
+        drop(TcpStream::connect_timeout(&to, TO_REACH)?);
+        Ok(begun.elapsed().as_secs_f64() * 1000.0)
     }
     fn why(&self, e: &io::Error) -> Failure {
         let host = &self.host;
@@ -103,34 +97,18 @@ impl Server {
 trait Both: Read + Write + Send {}
 impl<T: Read + Write + Send> Both for T {}
 
-pub fn server() -> String {
-    Server::get().host
-}
-
-/// How long the way there and back takes, by the first packet of a connection. The one in the middle, so that a single slow one says nothing.
-pub fn delay() -> Result<Value, Failure> {
-    let server = Server::get();
+/// The one in the middle, so that a single slow one says nothing.
+pub fn delay(server: &Server) -> Result<Value, Failure> {
     let to = server.reach(&server.find()?)?.1;
-    let mut all = Vec::new();
-    for _ in 0..TRIES {
-        let begun = Instant::now();
-        drop(TcpStream::connect_timeout(&to, TO_REACH).map_err(|e| server.why(&e))?);
-        all.push(begun.elapsed().as_secs_f64() * 1000.0);
-    }
+    let mut all = (0..TRIES).map(|_| server.greet(to)).collect::<io::Result<Vec<_>>>().map_err(|e| server.why(&e))?;
     all.sort_by(f64::total_cmp);
     Ok(json!({ "ms": (all[TRIES / 2] * 10.0).round() / 10.0 }))
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Way {
+pub enum Way {
     Down,
     Up,
-}
-pub fn down() -> Result<Value, Failure> {
-    run(Way::Down)
-}
-pub fn up() -> Result<Value, Failure> {
-    run(Way::Up)
 }
 
 /// What the lines tell the one who measures.
@@ -143,8 +121,8 @@ struct Shared {
     lines: Mutex<Vec<TcpStream>>,
 }
 
-fn run(way: Way) -> Result<Value, Failure> {
-    let server = Arc::new(Server::get());
+pub fn run(way: Way, server: Server) -> Result<Value, Failure> {
+    let server = Arc::new(server);
     let to = server.reach(&server.find()?)?.1;
     let how = server.how()?;
     let shared = Arc::new(Shared { begin: Barrier::new(LINES + 1), bytes: AtomicU64::new(0), ended: AtomicBool::new(false), trouble: Mutex::new(None), lines: Mutex::default() });
@@ -229,31 +207,66 @@ fn lately(marks: &[(f64, u64)]) -> f64 {
 }
 
 fn head(server: &Server, first: &str, more: &str) -> String {
-    format!("{first} HTTP/1.1\r\nHost: {}\r\nUser-Agent: PiRemoteSpeedTest/{}\r\nAccept: */*\r\n{more}Connection: close\r\n\r\n", server.host, env!("CARGO_PKG_VERSION"))
+    format!("{first} HTTP/1.1\r\nHost: {}\r\nUser-Agent: PiRemoteSpeedTest/{}\r\nAccept: */*\r\n{more}\r\n", server.host, env!("CARGO_PKG_VERSION"))
 }
-/// Reads what comes before the body. Gives why the server does not want to, if so.
-fn heard(server: &Server, from: &mut impl BufRead) -> io::Result<Option<Failure>> {
+/// How the body comes, or why the server does not want to.
+enum Heard {
+    /// Its length, or none if it comes in pieces that each say their own.
+    Yes(Option<u64>),
+    No(Failure),
+}
+/// Reads what comes before the body.
+fn heard(server: &Server, from: &mut impl BufRead) -> io::Result<Heard> {
     let mut from = from.take(32 * 1024);
     let mut line = String::new();
     from.read_line(&mut line)?;
     let status = line.split(' ').nth(1).unwrap_or_default().to_string();
+    let mut length = Some(0);
     while !line.trim_end().is_empty() {
         line.clear();
         from.read_line(&mut line)?;
+        let small = line.to_ascii_lowercase();
+        match small.split_once(':') {
+            Some(("content-length", n)) => length = n.trim().parse().ok(),
+            Some(("transfer-encoding", _)) => length = None,
+            _ => {}
+        }
     }
     Ok(match status.as_str() {
-        "200" => None,
+        "200" => Heard::Yes(length),
         "" => return Err(ErrorKind::UnexpectedEof.into()),
-        "429" | "403" => Some(Failure::other(format!("{} wants a break from tests. Try again in an hour", server.host))),
-        _ => Some(Failure::other(format!("{} refused the test: {status}", server.host))),
+        "429" | "403" => Heard::No(Failure::other(format!("{} wants a break from tests. Try again in an hour", server.host))),
+        _ => Heard::No(Failure::other(format!("{} refused the test: {status}", server.host))),
     })
+}
+/// Reads the few bytes of an answer, so that the connection can take the next question.
+fn skip(from: &mut impl BufRead, length: Option<u64>) -> io::Result<()> {
+    if let Some(n) = length {
+        io::copy(&mut from.take(n), &mut io::sink())?;
+        return Ok(());
+    }
+    loop {
+        let mut line = String::new();
+        from.take(1024).read_line(&mut line)?;
+        let n = u64::from_str_radix(line.split(';').next().unwrap_or_default().trim(), 16).map_err(io::Error::other)?;
+        // Behind each piece stands an empty line.
+        io::copy(&mut from.take(n + 2), &mut io::sink())?;
+        if n == 0 {
+            return Ok(());
+        }
+    }
 }
 
 fn load(server: &Server, line: &mut dyn Both, bytes: &AtomicU64) -> io::Result<Option<Failure>> {
-    line.write_all(head(server, &format!("GET /__down?bytes={DOWN}"), "").as_bytes())?;
+    let what = match server.kind {
+        Kind::Cloudflare => format!("GET /__down?bytes={DOWN}"),
+        // It counts in units of 1,048,576 bytes, so there is always enough.
+        Kind::Libre(at) => format!("GET {at}garbage.php?ckSize={}", DOWN / 1_000_000),
+    };
+    line.write_all(head(server, &what, "Connection: close\r\n").as_bytes())?;
     line.flush()?;
     let mut line = BufReader::with_capacity(16 * 1024, line);
-    if let Some(why) = heard(server, &mut line)? {
+    if let Heard::No(why) = heard(server, &mut line)? {
         return Ok(Some(why));
     }
     let mut left = DOWN;
@@ -269,23 +282,36 @@ fn load(server: &Server, line: &mut dyn Both, bytes: &AtomicU64) -> io::Result<O
     Ok(None)
 }
 fn give(server: &Server, line: &mut dyn Both, bytes: &AtomicU64) -> io::Result<Option<Failure>> {
-    let more = format!("Content-Type: application/octet-stream\r\nContent-Length: {UP}\r\n");
-    line.write_all(head(server, &format!("POST /__up?bytes={UP}"), &more).as_bytes())?;
+    let (what, piece) = match server.kind {
+        Kind::Cloudflare => (format!("POST /__up?bytes={UP}"), UP),
+        Kind::Libre(at) => (format!("POST {at}empty.php"), UP / 2),
+    };
     let mut some = [0; 16 * 1024];
     let mut noise = Noise(0x9e37_79b9_7f4a_7c15 ^ u64::from(std::process::id()));
     noise.bytes(&mut some);
-    let mut left = UP;
-    while left > 0 {
-        let n = some.len().min(usize::try_from(left).unwrap_or(usize::MAX));
-        if line.write_all(&some[..n]).is_err() {
-            // It may have hung up with a word about why.
-            return heard(server, &mut BufReader::new(line)).and_then(|why| if why.is_some() { Ok(why) } else { Err(ErrorKind::BrokenPipe.into()) });
+    let mut line = BufReader::with_capacity(4 * 1024, line);
+    for _ in 0..UP / piece {
+        line.get_mut().write_all(head(server, &what, &format!("Content-Type: application/octet-stream\r\nContent-Length: {piece}\r\n")).as_bytes())?;
+        let mut left = piece;
+        while left > 0 {
+            let n = some.len().min(usize::try_from(left).unwrap_or(usize::MAX));
+            if line.get_mut().write_all(&some[..n]).is_err() {
+                // It may have hung up with a word about why.
+                return match heard(server, &mut line)? {
+                    Heard::No(why) => Ok(Some(why)),
+                    Heard::Yes(_) => Err(ErrorKind::BrokenPipe.into()),
+                };
+            }
+            bytes.fetch_add(n as u64, Ordering::Relaxed);
+            left -= n as u64;
         }
-        bytes.fetch_add(n as u64, Ordering::Relaxed);
-        left -= n as u64;
+        line.get_mut().flush()?;
+        match heard(server, &mut line)? {
+            Heard::No(why) => return Ok(Some(why)),
+            Heard::Yes(length) => skip(&mut line, length)?,
+        }
     }
-    line.flush()?;
-    heard(server, &mut BufReader::new(line))
+    Ok(None)
 }
 
 #[cfg(test)]
@@ -306,11 +332,26 @@ mod tests {
 
     #[test]
     fn hears_why_not() {
-        let server = Server { host: "x".into(), port: 1, safe: false };
+        let server = Server { id: "x".into(), host: "x".into(), by: "x".into(), port: 1, safe: false, kind: Kind::Cloudflare };
         let hear = |text: &str| heard(&server, &mut text.as_bytes());
-        assert!(hear("HTTP/1.1 200 OK\r\nA: b\r\n\r\nbody").unwrap().is_none());
-        assert!(hear("HTTP/1.1 429 Slow\r\n\r\n").unwrap().unwrap().message.contains("wants a break"));
-        assert!(hear("HTTP/1.1 500 Oh\r\n\r\n").unwrap().unwrap().message.contains("500"));
+        let no = |text: &str| match hear(text).unwrap() {
+            Heard::No(why) => why.message,
+            Heard::Yes(_) => String::new(),
+        };
+        assert!(matches!(hear("HTTP/1.1 200 OK\r\nA: b\r\ncontent-length: 4\r\n\r\nbody").unwrap(), Heard::Yes(Some(4))));
+        assert!(matches!(hear("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n").unwrap(), Heard::Yes(None)));
+        assert!(no("HTTP/1.1 429 Slow\r\n\r\n").contains("wants a break"));
+        assert!(no("HTTP/1.1 500 Oh\r\n\r\n").contains("500"));
         assert!(hear("").is_err());
+    }
+
+    #[test]
+    fn finds_the_end_of_an_answer() {
+        for (text, length) in [("bodynext", Some(4)), ("4\r\nbody\r\n0\r\n\r\nnext", None), ("0\r\n\r\nnext", None), ("next", Some(0))] {
+            let mut from = text.as_bytes();
+            skip(&mut from, length).unwrap();
+            assert_eq!(from, b"next", "{text}");
+        }
+        assert!(skip(&mut "zz\r\n".as_bytes(), None).is_err());
     }
 }

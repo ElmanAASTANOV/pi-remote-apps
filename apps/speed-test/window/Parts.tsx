@@ -4,7 +4,7 @@ import { bytes, count, dates, digits } from 'kit/language'
 import { Icon } from 'kit/parts'
 import { diskLevel, ENOUGH, levelOf, mbit, NEEDS, placeOf, placeOfSmall, signalOf, slowPart, type DiskResult, type Kind, type Test } from './facts'
 import { Count, Gauge, type Mark } from './Gauge'
-import { flip, keyOf, look, partsOf, start, stop, useRun, type Part, type Step } from './run'
+import { choose as chooseServer, flip, keyOf, look, partsOf, serverOf, start, stop, useRun, type Part, type Step } from './run'
 import { load, PATH, remove, rename, useBook } from './tests'
 import { say } from './texts'
 
@@ -74,7 +74,26 @@ export function Choices({ s }: { s: Speed }) {
     </div>
   )
 }
-export const Privacy = ({ s }: { s: Speed }) => (s.about ? <p className="privacy"><Icon name="shield" size={14} /><span>{say('privacy', { server: s.about.server })}</span></p> : null)
+/** Where it stands. Cloudflare has servers in most large cities, and the nearest one answers. */
+const CITIES = ['amsterdam', 'atlanta', 'belgrade', 'chicago', 'frankfurt', 'london', 'losAngeles', 'newYork', 'prague', 'rome', 'tokyo'] as const
+const cityOf = (id: string) => { const city = CITIES.find((c) => c === id); return city ? say(`city.${city}`) : id === 'cloudflare' ? 'Cloudflare' : id }
+/** Which server the internet test uses, who sees the address of the user, and a menu to choose another one. */
+export function ServerChoice({ s }: { s: Speed }) {
+  if (!s.about || s.off.includes('internet')) return null
+  const { servers } = s.about, chosen = serverOf(s)
+  const open = async (e: MouseEvent) => {
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    const n = await pi.menu([{ label: say('nearest'), on: !chosen }, null, ...servers.map((x) => ({ label: x.id === 'cloudflare' ? say('city.many', { by: x.by }) : `${cityOf(x.id)} · ${x.by}`, on: x === chosen }))], { x: box.left, y: box.bottom + 4, title: say('server') })
+    // The line in the menu counts too.
+    if (n !== null) chooseServer(n === 0 ? null : (servers[n - 2]?.id ?? null))
+  }
+  return (
+    <div className="server">
+      <button className="pick" aria-haspopup="menu" disabled={s.running} onClick={(e) => void open(e)}><small>{say('server')}</small><b>{chosen ? cityOf(chosen.id) : say('nearest')}</b><Icon name="chevron" size={12} /></button>
+      <p><Icon name="shield" size={14} /><span>{chosen ? say('privacy', { server: chosen.host, by: chosen.by }) : say('privacy.nearest', { n: servers.length })}</span></p>
+    </div>
+  )
+}
 /** Two of the same kind go by the name of their folder. */
 const diskName = (at: string, kind: Kind, all: { at: string; kind: Kind }[]) => (all.filter((d) => d.kind === kind).length > 1 && at !== '/' ? (at.split('/').at(-1) ?? at) : nameOf(kind))
 
@@ -95,11 +114,11 @@ const DIALS: Record<string, { name: string; unit: (n: number) => string; place: 
 /** One large gauge, and beside it what comes and what is done. It is there while a test runs, and before the first one. */
 export function Stage({ s }: { s: Speed }) {
   const now = s.running && s.step!.part ? s.step! : null
-  const nameOfPart = (part: Part) => (part === 'internet' || part === 'home' ? say(part) : ((d) => (d ? diskName(d.at, d.kind, s.about!.disks) : part))(s.about?.disks.find((d) => d.at === part)))
+  const nameOfPart = (part: Part) => (part === 'internet' && s.server ? `${say(part)} · ${cityOf(s.server)}` : part === 'internet' || part === 'home' ? say(part) : ((d) => (d ? diskName(d.at, d.kind, s.about!.disks) : part))(s.about?.disks.find((d) => d.at === part)))
   const steps = s.parts.flatMap((part): Step[] => (part === 'internet' ? (['down', 'up'] as const) : part === 'home' ? (['home'] as const) : (['write', 'read', 'smallRead'] as const)).map((is) => ({ part, is })))
-  const same = (step: Step) => !!now && now.part === step.part && (now.is === step.is || (now.is === 'delay' && step.is === 'down') || (now.is === 'smallWrite' && step.is === 'smallRead'))
+  const same = (step: Step) => !!now && now.part === step.part && (now.is === step.is || ((now.is === 'near' || now.is === 'delay') && step.is === 'down') || (now.is === 'smallWrite' && step.is === 'smallRead'))
   const at = steps.findIndex(same)
-  const dial = DIALS[now && now.is !== 'delay' ? now.is : (steps[0]?.is ?? 'down')]!
+  const dial = DIALS[now?.is ?? ''] ?? DIALS[steps[0]?.is ?? 'down']!
   const [wakes, wake] = useState(false)
   useEffect(() => {
     if (!s.running) return
@@ -152,7 +171,7 @@ export function Results({ s }: { s: Speed }) {
   if (s.running || (!s.shown && !Object.keys(s.problems).length)) return <Stage s={s} />
   const slow = s.shown ? slowPart(s.shown) : { is: 'nothing' as const }
   const past = {
-    internet: s.older.find((t) => t.internet)?.internet, home: s.older.find((t) => t.home)?.home,
+    internet: s.older.find((t) => t.internet && t.internet.server === internet?.server)?.internet, home: s.older.find((t) => t.home)?.home,
     disk: (at: string) => s.older.flatMap((t) => t.disks ?? []).find((d) => d.at === at),
   }
   const shows = (part: Part, has: unknown) => !!has || part in s.problems
@@ -163,7 +182,7 @@ export function Results({ s }: { s: Speed }) {
   const signal = wifi && wifi.signal !== null ? say(`signal.${signalOf(wifi.signal)}`) : null
   return (
     <div className="parts">
-      {shows('internet', internet) && <Card nth={0} s={s} part="internet" title={say('internet')} slow={slow.is === 'internet' || (slow.is === 'wifi' && !home)} verdict={internet ? say(`level.${levelOf(internet.download)}`) : null}
+      {shows('internet', internet) && <Card nth={0} s={s} part="internet" title={say('internet')} note={internet?.server && cityOf(internet.server)} slow={slow.is === 'internet' || (slow.is === 'wifi' && !home)} verdict={internet ? say(`level.${levelOf(internet.download)}`) : null}
         hints={[internet && say('delay', { ms: short(internet.delay) }), internet && internet.delay > 100 && say('hint.delay'), !shows('home', home) && signal]}
         ways={[{ is: 'down', value: internet?.download, before: past.internet?.download }, { is: 'up', value: internet?.upload, before: past.internet?.upload }]} />}
       {shows('home', home) && <Card nth={2} s={s} part="home" title={say('home')} slow={slow.is === 'home' || slow.is === 'wifi'} verdict={home ? say(`level.${levelOf(home.speed)}`) : null}
