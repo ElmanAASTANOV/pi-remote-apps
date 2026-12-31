@@ -1,6 +1,7 @@
 id = "uptime"
 name = "Uptime"
 about = "Watches your services, and tells you when one stops"
+category = "services"
 color = "#17805a"
 points = [
   "Watches websites, mail servers, ports and devices, at home and on the internet",

@@ -1,6 +1,7 @@
 id = "stoker"
 name = "Stoker"
 about = "Keeps your own apps running, also after a restart"
+category = "services"
 color = "#a33a26"
 points = [
   "Starts your programs with the device, and again if they stop",

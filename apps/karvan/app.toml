@@ -1,6 +1,7 @@
 id = "karvan"
 name = "Karvan"
 about = "Sends requests from your Pi and shows the answer"
+category = "developer"
 color = "#1f4fa8"
 points = [
   "Pick a running app or type any address. The request starts on the Pi",

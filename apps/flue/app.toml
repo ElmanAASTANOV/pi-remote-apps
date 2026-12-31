@@ -1,6 +1,7 @@
 id = "flue"
 name = "Flue"
 about = "Gives your apps web addresses and https"
+category = "services"
 color = "#2f7480"
 points = [
   "Opens your apps under names such as weather.local",
