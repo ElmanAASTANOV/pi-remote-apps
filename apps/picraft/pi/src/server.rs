@@ -95,7 +95,7 @@ impl App {
             let id = p.id;
             world.leave(id);
         }
-        let kept = known(&file)?.unwrap_or_else(|| Kept { name: name.clone(), at: None, turn: [0; 2], bag: BTreeMap::new(), health: 100.0, food: 100.0, worn: [0; 4] });
+        let kept = known(&file)?.unwrap_or_else(|| Kept { name: name.clone(), at: None, turn: [0; 2], bag: BTreeMap::new(), health: 100.0, food: 100.0, worn: vec![0; 5], home: None });
         lock(&place.people).insert(kept.name.clone());
         let id = world.join(kept, file, hex(&random().map_err(|e| e.to_string())?), line.clone());
         drop(live);

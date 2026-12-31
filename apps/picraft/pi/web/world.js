@@ -6,7 +6,10 @@ const lands = new Map(), asked = new Set(), sky = 1, glow = 0, spot = (x, z) => 
 let sight = 8, worker = null, landReady = false
 const landAt = (x, z) => lands.get(spot(Math.floor(x) >> 4, Math.floor(z) >> 4)), cell = (x, y, z) => y << 8 | (z & 15) << 4 | x & 15
 const get = (x, y, z) => { x = Math.floor(x); y = Math.floor(y); z = Math.floor(z); if (y < 0) return ID.slate; if (y >= HIGH) return 0; const l = landAt(x, z); return l ? l.blocks[cell(x, y, z)] : ID.slate }
-const solid = b => (b > 0 && b < ID.tuft && b !== ID.lava) || b >= ID.bench
+const THROUGH = new Set([0, ID.lava, ID.water, ID.pole, ID.torch, ID.lantern, ID.sprout, ID.treelet]), NOTHING = []
+const nearOf = (x, y, z) => (a, c) => get(x + a, y, z + c)
+/** The boxes that stop you. Nobody jumps over a fence. */
+function stops(b, x, y, z) { if (THROUGH.has(b) || BLOCK[b].kind === 'cross') return NOTHING; if (BLOCK[b].kind !== 'shape') return WHOLE; const l = shapeOf(b, nearOf(x, y, z)); return b === ID.fence ? l.map(p => [p[0], p[1], p[2], p[3], 1.5, p[5]]) : l }
 const lit = (which, x, y, z) => { y = Math.floor(y); const l = landAt(x, z)?.light; if (!l || y >= HIGH || y < 0) return which ? 1 : 0; const v = l[cell(Math.floor(x), y, Math.floor(z))]; return (which ? v >> 4 : v & 15) / 15 }
 function startLand(seed, ready) {
   landReady = false; worker?.terminate(); for (const l of lands.values()) dropMesh(l); lands.clear(); asked.clear()

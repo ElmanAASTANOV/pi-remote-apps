@@ -40,12 +40,39 @@ pub mod block {
     /// The workbench. Blocks from here on came later, so they stand after the water.
     pub const BENCH: u8 = 45;
     pub const FURNACE: u8 = 46;
-    pub const LAST: u8 = 46;
+    pub const GLASS: u8 = 47;
+    /// A door is two blocks high. A and B are its two positions, so opening it swaps one for the other.
+    pub const DOOR_A: u8 = 48;
+    pub const DOOR_B: u8 = 49;
+    pub const DOOR_A_TOP: u8 = 50;
+    pub const DOOR_B_TOP: u8 = 51;
+    pub const POLE: u8 = 52;
+    pub const FENCE: u8 = 53;
+    pub const BED: u8 = 54;
+    pub const TORCH: u8 = 55;
+    pub const LANTERN: u8 = 56;
+    pub const HALF_PLANKS: u8 = 57;
+    pub const HALF_SLATE: u8 = 58;
+    pub const HALF_BRICK: u8 = 59;
+    pub const HALF_LIME: u8 = 60;
+    pub const SPROUT: u8 = 61;
+    pub const TREELET: u8 = 62;
+    pub const WHEAT: u8 = 40;
+    pub const SOIL: u8 = 31;
+    pub const CHEST: u8 = 32;
+    pub const LAMP: u8 = 30;
+    pub const LAST: u8 = 62;
 }
 use block::*;
 
 /// Nobody can stand in it.
-pub fn solid(b: u8) -> bool { (b != AIR && b < TUFT && b != LAVA) || (BENCH..=LAST).contains(&b) }
+pub fn solid(b: u8) -> bool { (b != AIR && b < TUFT && b != LAVA) || ((BENCH..=LAST).contains(&b) && !matches!(b, POLE | TORCH | LANTERN | SPROUT | TREELET)) }
+/// It takes all of its place, so nobody fits in beside it.
+pub fn full(b: u8) -> bool { solid(b) && b <= GLASS }
+/// Grows on something, and goes when that goes.
+pub fn plant(b: u8) -> bool { (TUFT..WATER).contains(&b) || b == SPROUT || b == TREELET }
+/// Monsters keep away from it.
+pub fn shines(b: u8) -> bool { matches!(b, LAMP | TORCH | LANTERN | FURNACE | BURNING) }
 /// Somebody can dig it and carry it.
 pub fn loose(b: u8) -> bool { b != AIR && b != LAVA && b != WATER && b <= LAST }
 pub fn place(x: i32, y: i32, z: i32) -> usize { ((y as usize) << 8) | ((z as usize & 15) << 4) | (x as usize & 15) }

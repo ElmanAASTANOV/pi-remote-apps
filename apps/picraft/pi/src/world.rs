@@ -1,11 +1,11 @@
 //! One world while somebody plays in it: what players changed, who is there, the animals and the time. The land itself comes
 //! from land.rs, so the memory card holds only the changes, six bytes each, one after the other.
-use crate::{land::{self, Chunk, EDGE, HIGH, SEA, block, loose, place, solid}, line::Line, things};
+use crate::{land::{self, Chunk, EDGE, HIGH, SEA, block, loose, full, place, plant, shines, solid}, line::Line, things};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     fs::{self, File, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
@@ -30,17 +30,29 @@ pub struct About { pub name: String, pub seed: u32, #[serde(default)] pub clock:
 
 /// What is kept of a player.
 #[derive(Clone, Serialize, Deserialize)]
-pub struct Kept { pub name: String, pub at: Option<[f32; 3]>, #[serde(default)] pub turn: [i8; 2], #[serde(default)] pub bag: BTreeMap<u8, u32>, #[serde(default = "full")] pub health: f32, #[serde(default = "full")] pub food: f32, #[serde(default)] pub worn: [u8; 4] }
-fn full() -> f32 { 100.0 }
+pub struct Kept { pub name: String, pub at: Option<[f32; 3]>, #[serde(default)] pub turn: [i8; 2], #[serde(default)] pub bag: BTreeMap<u8, u32>, #[serde(default = "hundred")] pub health: f32, #[serde(default = "hundred")] pub food: f32, #[serde(default)] pub worn: Vec<u8>, /** Where somebody rested last. They wake here. */ #[serde(default)] pub home: Option<[f32; 3]> }
+fn hundred() -> f32 { 100.0 }
 
-pub struct Player { pub id: u16, pub kept: Kept, /** With it the same browser may come back at once. */ pub ticket: String, file: PathBuf, line: Arc<Line>, at: [f32; 3], turn: [i8; 2], does: u8, /** What is in the hand. */ held: u8, moved: bool, dirty: bool, /** The highest point since the feet last touched something. */ peak: f32, air: f32, /** What the browser shows now. */ told: [u8; 3] }
-struct Animal { id: u16, kind: u8, at: [f32; 3], way: u8, walks: u16, moved: bool, /** A sheep has no wool until this step. */ bare: u32 }
+pub struct Player { pub id: u16, pub kept: Kept, /** With it the same browser may come back at once. */ pub ticket: String, file: PathBuf, line: Arc<Line>, at: [f32; 3], turn: [i8; 2], does: u8, /** What monsters did since the last step, and which. */ blow: f32, by: &'static str, /** Lies down until they move. */ rests: bool, chest: Option<Spot>, /** When the net comes up, and where it is. */ net: Option<(u32, Spot)>, ready: u32, /** What is in the hand. */ held: u8, moved: bool, dirty: bool, /** The highest point since the feet last touched something. */ peak: f32, air: f32, /** What the browser shows now. */ told: [u8; 3] }
+struct Animal { id: u16, kind: u8, at: [f32; 3], way: u8, walks: u16, moved: bool, /** A sheep has no wool until this step. A monster strikes again after it. */ bare: u32, health: f32, /** Runs until this step, because somebody struck it. */ flees: u32 }
+type Spot = (i32, i32, i32);
+/// Kinds of monsters begin here: smoke, mud, shadow, and the one of the deep.
+const SMOKE: u8 = 10;
+const MUD: u8 = 11;
+const SHADOW: u8 = 12;
+const DEEP: u8 = 13;
+/// Seconds of the world until grain is ripe or a small tree is tall.
+const RIPE: f64 = 480.0;
+
+/// What stands in blocks: chests, and what was planted when.
+#[derive(Default, Serialize, Deserialize)]
+struct Stock { chests: Vec<(Spot, BTreeMap<u8, u32>)>, crops: Vec<(Spot, f64)> }
 
 pub struct World {
     folder: PathBuf, pub about: About, start: (i32, i32, i32),
     changes: HashMap<(i16, i16), Vec<(u16, u8)>>, log: File, unsaved: Vec<u8>,
     near: HashMap<(i32, i32), (Box<Chunk>, u32)>,
-    pub players: Vec<Player>, animals: Vec<Animal>, flows: VecDeque<(i32, i32, i32)>,
+    pub players: Vec<Player>, animals: Vec<Animal>, flows: VecDeque<Spot>, chests: BTreeMap<Spot, BTreeMap<u8, u32>>, crops: BTreeMap<Spot, f64>, stock_changed: bool, lights: HashSet<Spot>,
     ticks: u32, last: u16, dice: u32,
 }
 
@@ -74,8 +86,11 @@ impl World {
         }
         for list in changes.values_mut() { list.shrink_to_fit() }
         let log = OpenOptions::new().create(true).append(true).open(&at).with_context(|| format!("cannot open {}", at.display()))?;
+        let mut lights = HashSet::new();
+        for ((cx, cz), list) in &changes { for (p, b) in list { if shines(*b) { lights.insert((*cx as i32 * 16 + (p & 15) as i32, (p >> 8) as i32, *cz as i32 * 16 + (p >> 4 & 15) as i32)); } } }
+        let stock: Stock = match fs::read(folder.join("stock.json")) { Ok(b) => serde_json::from_slice(&b).context("cannot read the chests")?, Err(_) => Stock::default() };
         let dice = about.seed | 1;
-        Ok(World { start: land::start(about.seed), folder: folder.into(), about, changes, log, unsaved: Vec::new(), near: HashMap::new(), players: Vec::new(), animals: Vec::new(), flows: VecDeque::new(), ticks: 0, last: 0, dice })
+        Ok(World { start: land::start(about.seed), folder: folder.into(), about, changes, log, unsaved: Vec::new(), near: HashMap::new(), players: Vec::new(), animals: Vec::new(), flows: VecDeque::new(), chests: stock.chests.into_iter().collect(), crops: stock.crops.into_iter().collect(), stock_changed: false, lights, ticks: 0, last: 0, dice })
     }
 
     fn roll(&mut self, n: u32) -> u32 { self.dice ^= self.dice << 13; self.dice ^= self.dice >> 17; self.dice ^= self.dice << 5; self.dice % n }
@@ -98,6 +113,7 @@ impl World {
     }
     fn set(&mut self, x: i32, y: i32, z: i32, b: u8) {
         self.chunk(x >> 4, z >> 4)[place(x, y, z)] = b;
+        if shines(b) { self.lights.insert((x, y, z)); } else { self.lights.remove(&(x, y, z)); }
         note(&mut self.changes, x, y, z, b);
         self.unsaved.extend(entry(x, y, z, b));
         let mut news = vec![2];
@@ -109,17 +125,18 @@ impl World {
     pub fn names(&self) -> Vec<&str> { self.players.iter().map(|p| p.kept.name.as_str()).collect() }
     fn tell(&self, what: serde_json::Value) { let text = what.to_string(); for p in &self.players { p.line.text(&text) } }
 
-    pub fn join(&mut self, kept: Kept, file: PathBuf, ticket: String, line: Arc<Line>) -> u16 {
+    pub fn join(&mut self, mut kept: Kept, file: PathBuf, ticket: String, line: Arc<Line>) -> u16 {
         loop { self.last = self.last.wrapping_add(1).max(1); if !self.players.iter().any(|p| p.id == self.last) { break } }
         let id = self.last;
+        kept.worn.resize(5, 0);
         let (x, y, z) = self.start;
         let mut at = kept.at.unwrap_or([x as f32 + 0.5, y as f32, z as f32 + 0.5]);
         // somebody may have built there in the meantime
-        while at[1] < HIGH as f32 && (0..2).any(|h| solid(self.get(at[0].floor() as i32, at[1].floor() as i32 + h, at[2].floor() as i32))) { at[1] = at[1].floor() + 1.0 }
+        while at[1] < HIGH as f32 && (0..2).any(|h| full(self.get(at[0].floor() as i32, at[1].floor() as i32 + h, at[2].floor() as i32))) { at[1] = at[1].floor() + 1.0 }
         let who: Vec<_> = self.players.iter().map(|p| json!([p.id, p.kept.name, p.kept.worn])).collect();
         line.text(&json!({ "hello": { "version": crate::server::VERSION, "id": id, "ticket": ticket, "world": self.about.name, "seed": self.about.seed, "at": at, "turn": kept.turn, "book": things::for_page(), "bag": kept.bag, "worn": kept.worn, "clock": self.about.clock, "day": DAY, "players": who } }).to_string());
         self.tell(json!({ "came": [id, kept.name, kept.worn] }));
-        let mut new = Player { id, turn: kept.turn, kept, ticket, file, line, at, does: 0, held: 0, moved: true, dirty: true, peak: at[1], air: 100.0, told: [255; 3] };
+        let mut new = Player { id, turn: kept.turn, kept, ticket, file, line, at, does: 0, blow: 0.0, by: "", rests: false, chest: None, net: None, ready: 0, held: 0, moved: true, dirty: true, peak: at[1], air: 100.0, told: [255; 3] };
         // at once, so that the name is there after a power cut too
         if let Err(e) = keep(&mut new) { eprintln!("{e:#}") }
         self.players.push(new);
@@ -137,6 +154,7 @@ impl World {
     pub fn wish(&mut self, id: u16, w: &serde_json::Value) {
         let Some(i) = self.players.iter().position(|p| p.id == id) else { return };
         if let Some(text) = w["say"].as_str() { return self.chat(id, text) }
+        if self.act(i, w).is_some() { return }
         let number = |k: &str| w[k].as_u64().and_then(|n| u8::try_from(n).ok());
         let place = number("make").and_then(|n| things::RECIPES.get(n as usize)).and_then(|r| things::station(r.3));
         if let Some(b) = place && !self.is_near(self.players[i].at, b) { return self.show_bag(i) }
@@ -159,8 +177,125 @@ impl World {
             *self.players[i].kept.bag.entry(29).or_default() += 2;
         } else { return }
         self.players[i].dirty = true;
-        if dressed { let worn = self.players[i].kept.worn; self.tell(json!({ "wears": [id, worn] })) }
+        if dressed { let worn = self.players[i].kept.worn.clone(); self.tell(json!({ "wears": [id, worn] })) }
         self.show_bag(i);
+    }
+
+    /// All that has to do with a place or a creature. None if it is something else.
+    fn act(&mut self, i: usize, w: &serde_json::Value) -> Option<()> {
+        let spot = |k: &str| -> Option<Spot> { let a = w[k].as_array()?; let n = |i: usize| a.get(i)?.as_i64().and_then(|v| i32::try_from(v).ok()); Some((n(0)?, n(1)?, n(2)?)) };
+        let at = self.players[i].at;
+        let close = |s: &Spot| (s.0 as f32 + 0.5 - at[0]).abs() < 7.0 && (s.1 as f32 - at[1]).abs() < 7.0 && (s.2 as f32 + 0.5 - at[2]).abs() < 7.0;
+        let held = if self.players[i].kept.bag.contains_key(&self.players[i].held) { self.players[i].held } else { 0 };
+        if let Some(s) = spot("use") {
+            if !close(&s) { return Some(()) }
+            match self.get(s.0, s.1, s.2) {
+                b @ block::DOOR_A..=block::DOOR_B_TOP => {
+                    let low = if b >= block::DOOR_A_TOP { s.1 - 1 } else { s.1 };
+                    let to = if (b - block::DOOR_A).is_multiple_of(2) { 1 } else { 0 };
+                    self.set(s.0, low, s.2, block::DOOR_A + to);
+                    self.set(s.0, low + 1, s.2, block::DOOR_A_TOP + to);
+                }
+                block::CHEST => { self.players[i].chest = Some(s); self.show_chest(s) }
+                block::BED => {
+                    let p = &mut self.players[i];
+                    (p.kept.home, p.rests, p.dirty) = (Some([s.0 as f32 + 0.5, s.1 as f32 + 0.4, s.2 as f32 + 0.5]), true, true);
+                    let text = if self.dark() { "You rest. When everybody rests, morning comes" } else { "You wake here from now on. Rest at night, and morning comes" };
+                    self.players[i].line.text(&json!({ "note": text }).to_string());
+                }
+                block::TURF | block::CLAY if (128..132).contains(&held) => { let above = self.get(s.0, s.1 + 1, s.2); if above == block::AIR || plant(above) { if above != block::AIR { self.set(s.0, s.1 + 1, s.2, block::AIR) } self.set(s.0, s.1, s.2, block::SOIL) } }
+                block::SOIL if (held == things::GRAIN || held == things::POMEGRANATE) && self.get(s.0, s.1 + 1, s.2) == block::AIR => {
+                    if !take(&mut self.players[i].kept.bag, held, 1) { return Some(()) }
+                    self.set(s.0, s.1 + 1, s.2, if held == things::GRAIN { block::SPROUT } else { block::TREELET });
+                    self.crops.insert((s.0, s.1 + 1, s.2), self.about.clock);
+                    (self.stock_changed, self.players[i].dirty) = (true, true);
+                    self.show_bag(i);
+                }
+                _ => {}
+            }
+        } else if w["shut"].is_boolean() { self.players[i].chest = None }
+        else if let Some(what) = w["put"].as_u64().or(w["take"].as_u64()).and_then(|n| u8::try_from(n).ok()) {
+            let s = self.players[i].chest?;
+            if !close(&s) || self.get(s.0, s.1, s.2) != block::CHEST { self.players[i].chest = None; return Some(()) }
+            let many = w["many"].as_u64().and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0)?;
+            let (bag, chest) = (&mut self.players[i].kept.bag, self.chests.entry(s).or_default());
+            let (from, to) = if w["put"].is_u64() { (bag, chest) } else { (chest, bag) };
+            if take(from, what, many) { *to.entry(what).or_default() += many }
+            (self.stock_changed, self.players[i].dirty) = (true, true);
+            self.show_bag(i);
+            self.show_chest(s);
+        } else if let Some(beast) = w["hit"].as_u64().or(w["shoot"].as_u64()) {
+            let shot = w["shoot"].is_u64();
+            if self.players[i].ready > self.ticks { return Some(()) }
+            if shot && (held != things::BOW || !take(&mut self.players[i].kept.bag, things::ARROW, 1)) { return Some(()) }
+            self.players[i].ready = self.ticks + if shot { 8 } else { 4 };
+            if shot { self.players[i].dirty = true; self.show_bag(i) }
+            let (hard, reach) = if shot { (32.0, 45.0) } else { things::blow(held) };
+            let ticks = self.ticks;
+            let a = self.animals.iter_mut().find(|a| a.id as u64 == beast && far(&a.at, &at) < reach + 1.0 && (a.at[1] - at[1]).abs() < reach + 2.0)?;
+            a.health -= hard;
+            // a hit throws it back, and it needs a moment
+            let (dx, dz) = (a.at[0] - at[0], a.at[2] - at[2]);
+            let d = dx.hypot(dz).max(0.1);
+            let (to, kind, health) = ([a.at[0] + dx / d * 0.8, a.at[1], a.at[2] + dz / d * 0.8], a.kind, a.health);
+            a.moved = true;
+            let shorn = a.bare > ticks;
+            if kind >= SMOKE { a.bare = ticks + PACE } else { (a.flees, a.walks, a.way) = (ticks + 6 * PACE, 30, (dx.atan2(dz) / std::f32::consts::TAU * 256.0) as i32 as u8) }
+            let free = self.fits(kind, to);
+            if let Some(a) = self.animals.iter_mut().find(|a| a.id as u64 == beast) && let Some(h) = free { a.at = [to[0], h, to[2]] }
+            self.tell(json!({ "struck": [beast, health.max(0.0)] }));
+            if health <= 0.0 {
+                self.animals.retain(|a| a.id as u64 != beast);
+                let luck = self.roll(3);
+                let gifts: &[(u8, u32)] = match (kind, luck) { (1 | 2, _) if !shorn => &[(things::MEAT, 2), (things::WOOL, 2)], (0..=2, _) => &[(things::MEAT, 2)], (3, _) => &[(things::MEAT, 4)], (4, _) => &[(things::MEAT, 3)], (5, _) => &[(things::MEAT, 1)], (SMOKE, 0) => &[(block::SULPHUR, 1)], (SMOKE, _) => &[(block::COAL, 2)], (MUD, 0) => &[(block::CLAY, 3), (block::COPPER, 2)], (MUD, _) => &[(block::CLAY, 3)], (SHADOW, 0) => &[(block::CRYSTAL, 1)], (SHADOW, _) => &[(things::CORD, 3)], _ => &[(block::EMBER, 2), (things::FISH, 2)] };
+                for (b, n) in gifts { *self.players[i].kept.bag.entry(*b).or_default() += n }
+                self.players[i].dirty = true;
+                self.show_bag(i);
+            }
+        } else if let Some(s) = spot("fish") {
+            if held == things::NET && close(&s) && self.get(s.0, s.1, s.2) == block::WATER && self.players[i].net.is_none() { let wait = 25 + self.roll(50); self.players[i].net = Some((self.ticks + wait, s)) }
+        } else { return None }
+        Some(())
+    }
+    fn show_chest(&self, s: Spot) { let text = json!({ "chest": self.chests.get(&s).cloned().unwrap_or_default() }).to_string(); for p in &self.players { if p.chest == Some(s) { p.line.text(&text) } } }
+    fn dark(&self) -> bool { (0.69..0.97).contains(&(self.about.clock / DAY).fract()) }
+
+    /// Nets come up, plants grow, and morning comes when all rest.
+    fn slow_things(&mut self) {
+        for i in 0..self.players.len() {
+            let Some((when, s)) = self.players[i].net else { continue };
+            let p = &self.players[i];
+            if p.held != things::NET || (p.at[0] - s.0 as f32).abs().max((p.at[2] - s.2 as f32).abs()) > 9.0 { self.players[i].net = None; continue }
+            if when > self.ticks { continue }
+            self.players[i].net = None;
+            let luck = self.roll(100);
+            if luck < 70 { *self.players[i].kept.bag.entry(things::FISH).or_default() += 1; self.players[i].dirty = true; self.show_bag(i) }
+            self.players[i].line.text(&json!({ "note": if luck < 70 { "A fish!" } else { "The net is empty" }, "net": true }).to_string());
+        }
+        if self.ticks.is_multiple_of(5 * PACE) {
+            let now = self.about.clock;
+            let ripe: Vec<_> = self.crops.iter().filter(|(_, t)| now - **t > RIPE || now < **t).map(|(s, _)| *s).collect();
+            for s in ripe {
+                self.crops.remove(&s);
+                self.stock_changed = true;
+                match self.get(s.0, s.1, s.2) { block::SPROUT => self.set(s.0, s.1, s.2, block::WHEAT), block::TREELET => self.grow(s), _ => {} }
+            }
+        }
+        if self.dark() && self.players.iter().all(|p| p.rests) {
+            self.about.clock = ((self.about.clock / DAY).floor() + 1.0) * DAY + DAY * 0.04;
+            for p in &mut self.players { p.rests = false }
+            self.animals.retain(|a| a.kind < SMOKE);
+            self.tell(json!({ "clock": self.about.clock, "note": "Good morning" }));
+        }
+    }
+    /// A small tree becomes a tall one, where there is room.
+    fn grow(&mut self, (x, y, z): Spot) {
+        for i in 0..6 { for a in -2..=2i32 { for b in -2..=2i32 {
+            let trunk = a == 0 && b == 0 && i < 4;
+            let leaf = i >= 3 && a * a + b * b <= if i == 5 { 2 } else { 5 };
+            let now = self.get(x + a, y + i, z + b);
+            if (trunk || leaf) && y + i < HIGH as i32 - 1 && (now == block::AIR || plant(now)) { self.set(x + a, y + i, z + b, if trunk { block::JUNIPER } else { block::POM_LEAF }) }
+        } } }
     }
 
     fn is_near(&mut self, at: [f32; 3], what: u8) -> bool {
@@ -179,15 +314,16 @@ impl World {
             // the feet are wider than one column
             let stands = [(-0.28, -0.28), (0.28, -0.28), (-0.28, 0.28), (0.28, 0.28)].iter().any(|(a, b)| solid(self.get((x + a).floor() as i32, (y - 0.1).floor() as i32, (z + b).floor() as i32)));
             let p = &mut self.players[i];
-            let (mut hurt, mut why) = (0.0, "");
+            let (mut hurt, mut why) = (std::mem::take(&mut p.blow), p.by);
+            if moved && p.does & 128 == 0 { p.rests = false }
             p.peak = p.peak.max(y);
-            if feet == block::WATER { p.peak = y } else if stands {
+            if feet == block::WATER || feet == block::POLE { p.peak = y } else if stands {
                 let fell = p.peak - y - 3.5;
                 if fell > 0.0 { hurt = fell * 7.0 * if p.kept.worn[3] != 0 { 0.7 } else { 1.0 }; why = "You fell too far" }
                 p.peak = y;
             }
             if feet == block::LAVA { hurt += 25.0 * dt; why = "The lava was too hot" }
-            hurt *= 1.0 - things::guard(&p.kept.worn);
+            hurt *= 1.0 - things::guard(&p.kept.worn).min(0.8);
             p.air = if head == block::WATER { p.air - 6.5 * dt } else { (p.air + 40.0 * dt).min(100.0) };
             if p.air < 0.0 { p.air = 0.0; hurt += 10.0 * dt; why = "You had no air left" }
             let k = &mut p.kept;
@@ -196,8 +332,9 @@ impl World {
             k.health -= hurt;
             if k.health <= 0.0 {
                 let s = self.start;
+                let home = k.home.unwrap_or([s.0 as f32 + 0.5, s.1 as f32, s.2 as f32 + 0.5]);
                 (k.health, k.food, p.air) = (100.0, k.food.max(50.0), 100.0);
-                p.at = [s.0 as f32 + 0.5, s.1 as f32, s.2 as f32 + 0.5];
+                p.at = home;
                 (p.peak, p.moved, p.dirty) = (p.at[1], true, true);
                 p.line.text(&json!({ "woke": why, "back": p.at }).to_string());
             }
@@ -259,9 +396,17 @@ impl World {
         if b == block::AIR {
             if !loose(old) { return false }
             self.set(x, y, z, block::AIR);
+            match old {
+                block::DOOR_A | block::DOOR_B => self.set(x, y + 1, z, block::AIR),
+                block::DOOR_A_TOP | block::DOOR_B_TOP => self.set(x, y - 1, z, block::AIR),
+                block::CHEST => { for (b, n) in self.chests.remove(&(x, y, z)).unwrap_or_default() { *self.players[i].kept.bag.entry(b).or_default() += n } self.stock_changed = true }
+                _ => {}
+            }
+            if self.crops.remove(&(x, y, z)).is_some() { self.stock_changed = true }
+            for (from, what, many) in [(block::WHEAT, things::GRAIN, 3), (block::WHEAT, things::STRAW, 1), (block::SPROUT, things::GRAIN, 1), (block::TREELET, things::POMEGRANATE, 1)] { if old == from { *self.players[i].kept.bag.entry(what).or_default() += many } }
             let held = self.players[i].held;
             let held = if self.players[i].kept.bag.contains_key(&held) { held } else { 0 };
-            if solid(old) && things::yields(old, held) { *self.players[i].kept.bag.entry(old).or_default() += 1 }
+            if (solid(old) || matches!(old, block::POLE | block::TORCH | block::LANTERN)) && things::yields(old, held) { *self.players[i].kept.bag.entry(things::leaves(old)).or_default() += 1 }
             if old == block::TUFT || old == block::REED {
                 *self.players[i].kept.bag.entry(things::STRAW).or_default() += 1;
                 if self.roll(100) < 35 { *self.players[i].kept.bag.entry(things::GRAIN).or_default() += 1 }
@@ -269,15 +414,19 @@ impl World {
             if old == block::POM_LEAF && self.roll(100) < 45 { *self.players[i].kept.bag.entry(things::POMEGRANATE).or_default() += 1 }
             // a plant can't stand on nothing
             let above = self.get(x, y + 1, z);
-            if (block::TUFT..block::WATER).contains(&above) { self.set(x, y + 1, z, block::AIR) }
+            if plant(above) { self.crops.remove(&(x, y + 1, z)); self.set(x, y + 1, z, block::AIR) }
             self.flows.push_back((x, y, z));
         } else {
             let beside = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)];
-            if solid(old) || !solid(b) || !beside.iter().any(|(a, c, e)| { let n = self.get(x + a, y + c, z + e); solid(n) }) { return false }
+            let door = b == block::DOOR_A || b == block::DOOR_B;
+            if door { let top = self.get(x, y + 1, z); if y + 2 >= HIGH as i32 || !(top == block::AIR || plant(top)) { return false } }
+            if solid(old) || matches!(old, block::POLE | block::TORCH | block::LANTERN) || !(solid(b) || matches!(b, block::POLE | block::TORCH | block::LANTERN)) || matches!(b, block::DOOR_A_TOP | block::DOOR_B_TOP) || !beside.iter().any(|(a, c, e)| { let n = self.get(x + a, y + c, z + e); solid(n) || n == block::POLE }) { return false }
             let inside = |p: &[f32; 3]| (p[0] - x as f32 - 0.5).abs() < 0.78 && (p[2] - z as f32 - 0.5).abs() < 0.78 && p[1] < y as f32 + 0.95 && p[1] + 1.75 > y as f32;
-            if self.players.iter().any(|p| inside(&p.at)) { return false }
-            if !take(&mut self.players[i].kept.bag, b, 1) { return false }
+            if full(b) && self.players.iter().any(|p| inside(&p.at)) { return false }
+            if !take(&mut self.players[i].kept.bag, things::leaves(b), 1) { return false }
+            self.crops.remove(&(x, y, z));
             self.set(x, y, z, b);
+            if door { self.set(x, y + 1, z, b + 2) }
         }
         self.players[i].dirty = true;
         true
@@ -299,6 +448,63 @@ impl World {
     fn stand(&mut self, x: i32, y: i32, z: i32) -> Option<i32> {
         (y - 2..=y + 1).rev().find(|h| solid(self.get(x, h - 1, z)) && !solid(self.get(x, *h, z)) && !solid(self.get(x, h + 1, z)) && !matches!(self.get(x, *h, z), block::WATER | block::LAVA))
     }
+    /// Whether a creature of this kind can be there, and how high it stands then.
+    fn fits(&mut self, kind: u8, at: [f32; 3]) -> Option<f32> {
+        let [x, y, z] = at.map(|v| v.floor() as i32);
+        if kind == DEEP { return (self.get(x, y, z) == block::WATER && self.get(x, y + 1, z) == block::WATER).then_some(at[1]) }
+        self.stand(x, y, z).map(|h| h as f32)
+    }
+    /// At night they come out of the dark, in caves always. Light keeps them away.
+    fn monsters(&mut self) {
+        let dark = self.dark();
+        let many = self.animals.iter().filter(|a| a.kind >= SMOKE).count();
+        if self.ticks.is_multiple_of(3 * PACE) && many < self.players.len() * 5 && self.animals.len() < MOST_ANIMALS {
+            let n = self.roll(self.players.len() as u32) as usize;
+            let p = self.players[n].at;
+            let (r, d) = (self.roll(628) as f32 / 100.0, 16.0 + self.roll(14) as f32);
+            let (x, z) = ((p[0] + r.sin() * d) as i32, (p[2] + r.cos() * d) as i32);
+            let top = land::ground(self.about.seed, x, z);
+            let below = p[1] < land::ground(self.about.seed, p[0] as i32, p[2] as i32) as f32 - 6.0;
+            let wet = self.get(p[0] as i32, p[1] as i32, p[2] as i32) == block::WATER;
+            let found = if wet && dark && top < SEA - 6 { Some((DEEP, [x as f32 + 0.5, (top + 2) as f32, z as f32 + 0.5])) }
+                else if below { let y = p[1] as i32 + self.roll(9) as i32 - 4; self.stand(x, y, z).map(|h| (if self.dice & 64 == 0 { SHADOW } else { MUD }, [x as f32 + 0.5, h as f32, z as f32 + 0.5])) }
+                else if dark && top > SEA { self.stand(x, top, z).map(|h| ([SMOKE, SHADOW, SMOKE, MUD][(self.dice >> 7) as usize & 3], [x as f32 + 0.5, h as f32, z as f32 + 0.5])) } else { None };
+            if let Some((kind, at)) = found && !self.lit(at, 13) {
+                self.last = self.last.wrapping_add(1).max(1);
+                self.animals.push(Animal { id: self.last, kind, at, way: 0, walks: 0, moved: true, bare: 0, health: match kind { SMOKE => 40.0, MUD => 90.0, SHADOW => 60.0, _ => 110.0 }, flees: 0 });
+            }
+        }
+        for i in 0..self.animals.len() {
+            let (kind, at, bare) = { let a = &self.animals[i]; if a.kind < SMOKE { continue } (a.kind, a.at, a.bare) };
+            // the sun dries mud and blows smoke away
+            if !dark && kind != DEEP && at[1] > land::ground(self.about.seed, at[0] as i32, at[2] as i32) as f32 - 4.0 { self.animals[i].health = -1.0; continue }
+            let Some((n, d)) = self.players.iter().enumerate().map(|(n, p)| (n, far(&p.at, &at))).filter(|(n, d)| *d < 24.0 && (self.players[*n].at[1] - at[1]).abs() < 9.0).min_by(|a, b| a.1.total_cmp(&b.1)) else { continue };
+            let p = self.players[n].at;
+            let (dx, dz) = (p[0] - at[0], p[2] - at[2]);
+            let way = dx.atan2(dz);
+            self.animals[i].way = (way / std::f32::consts::TAU * 256.0) as i32 as u8;
+            self.animals[i].moved = true;
+            if d < 1.7 && (p[1] - at[1]).abs() < 2.2 {
+                if bare <= self.ticks {
+                    self.animals[i].bare = self.ticks + 14;
+                    let q = &mut self.players[n];
+                    let (blow, by) = match kind { SMOKE => (9.0, "The smoke took your breath"), MUD => (16.0, "The mud buried you"), SHADOW => (12.0, "The shadow caught you"), _ => (18.0, "The one of the deep pulled you down") };
+                    (q.blow, q.by) = (q.blow + blow, by);
+                }
+                continue;
+            }
+            if bare > self.ticks + 4 { continue }
+            let speed = match kind { SMOKE => 0.46, MUD => 0.3, SHADOW => 0.58, _ => 0.62 };
+            // around what stands in the way
+            for turn in [0.0, 0.8, -0.8, 1.6, -1.6] {
+                let to = [at[0] + (way + turn).sin() * speed, if kind == DEEP { at[1] + (p[1] - at[1]).clamp(-0.3, 0.3) } else { at[1] }, at[2] + (way + turn).cos() * speed];
+                if kind == SMOKE && self.lit(to, 6) { continue }
+                if let Some(h) = self.fits(kind, to) { self.animals[i].at = [to[0], h, to[2]]; break }
+            }
+        }
+        self.animals.retain(|a| a.health > 0.0);
+    }
+    fn lit(&self, at: [f32; 3], wide: i32) -> bool { let [x, y, z] = at.map(|v| v.floor() as i32); self.lights.iter().any(|l| (l.0 - x).abs().max((l.1 - y).abs()).max((l.2 - z).abs()) < wide) }
     fn animals(&mut self) {
         let at: Vec<_> = self.players.iter().map(|p| p.at).collect();
         self.animals.retain(|a| at.iter().any(|p| far(p, &a.at) < 90.0));
@@ -311,16 +517,18 @@ impl World {
                 self.last = self.last.wrapping_add(1).max(1);
                 let kind = self.roll(KINDS as u32) as u8;
                 let way = self.roll(256) as u8;
-                self.animals.push(Animal { id: self.last, kind, at: [x as f32 + 0.5, y as f32, z as f32 + 0.5], way, walks: 0, moved: true, bare: 0 });
+                self.animals.push(Animal { id: self.last, kind, at: [x as f32 + 0.5, y as f32, z as f32 + 0.5], way, walks: 0, moved: true, bare: 0, health: [30.0, 25.0, 25.0, 70.0, 45.0, 12.0][kind as usize % 6], flees: 0 });
             }
         }
         for i in 0..self.animals.len() {
+            if self.animals[i].kind >= SMOKE { continue }
             let luck = self.roll(100);
             let a = &mut self.animals[i];
             if a.walks == 0 { if luck < 3 { a.walks = 10 + luck as u16 * 12; a.way = a.way.wrapping_add((self.dice >> 9) as u8); a.moved = true } continue }
             a.walks -= 1;
             let (r, [x, y, z]) = (a.way as f32 / 256.0 * std::f32::consts::TAU, a.at);
-            let (x, z) = (x + r.sin() * 0.26, z + r.cos() * 0.26);
+            let pace = if a.flees > self.ticks { 0.62 } else { 0.26 };
+            let (x, z) = (x + r.sin() * pace, z + r.cos() * pace);
             // a step up needs room ahead, so it looks a little further than it goes
             let (fx, fz) = ((x + r.sin() * 0.5).floor() as i32, (z + r.cos() * 0.5).floor() as i32);
             let fits = self.stand(fx, y as i32, fz).and_then(|_| self.stand(x.floor() as i32, y as i32, z.floor() as i32));
@@ -337,8 +545,9 @@ impl World {
         self.about.clock = (self.about.clock + 1.0 / PACE as f64) % (DAY * 100_000.0);
         self.flow();
         self.bodies();
+        self.slow_things();
         let creatures = self.ticks.is_multiple_of(2);
-        if creatures { self.animals() }
+        if creatures { self.animals(); self.monsters() }
         // Now and then all that is near, so that a browser finds out who went too far away
         let all = self.ticks.is_multiple_of(2 * PACE);
         for p in &self.players {
@@ -347,7 +556,7 @@ impl World {
             if news.len() > 1 { p.line.bytes(&news) } else { p.line.flush() }
             if creatures {
                 let mut news = vec![4];
-                for a in &self.animals { if (a.moved || all) && far(&p.at, &a.at) < 100.0 { news.extend(a.id.to_be_bytes()); news.push(a.kind | if a.bare > self.ticks { 128 } else { 0 }); for v in a.at { news.extend(small(v)) } news.push(a.way) } }
+                for a in &self.animals { if (a.moved || all) && far(&p.at, &a.at) < 100.0 { news.extend(a.id.to_be_bytes()); news.push(a.kind | if a.kind < SMOKE && a.bare > self.ticks { 128 } else { 0 }); for v in a.at { news.extend(small(v)) } news.push(a.way) } }
                 if news.len() > 1 { p.line.bytes(&news) }
             }
         }
@@ -361,6 +570,11 @@ impl World {
     pub fn save(&mut self) -> Result<()> {
         if !self.unsaved.is_empty() { self.log.write_all(&self.unsaved).and_then(|()| self.log.sync_data()).context("cannot keep the changes")?; self.unsaved = Vec::new() }
         for p in &mut self.players { if p.dirty { keep(p)? } }
+        if self.stock_changed {
+            let stock = Stock { chests: self.chests.iter().filter(|(_, c)| !c.is_empty()).map(|(s, c)| (*s, c.clone())).collect(), crops: self.crops.iter().map(|(s, t)| (*s, *t)).collect() };
+            write_whole(&self.folder.join("stock.json"), &serde_json::to_vec(&stock)?)?;
+            self.stock_changed = false;
+        }
         write_whole(&self.folder.join("world.json"), &serde_json::to_vec(&self.about)?)
     }
 }
@@ -395,7 +609,7 @@ mod tests {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let end = TcpStream::connect(l.local_addr().unwrap()).unwrap();
         let mut w = World::open(&dir, About { name: name.into(), seed: 7, clock: 0.0 }).unwrap();
-        let kept = Kept { name: "Anna".into(), at: None, turn: [0; 2], bag: BTreeMap::new(), health: 100.0, food: 100.0, worn: [0; 4] };
+        let kept = Kept { name: "Anna".into(), at: None, turn: [0; 2], bag: BTreeMap::new(), health: 100.0, food: 100.0, worn: vec![0; 5], home: None };
         w.join(kept, dir.join("players/a.json"), String::new(), Arc::new(Line::new(l.accept().unwrap().0)));
         (w, end, dir)
     }
@@ -429,7 +643,7 @@ mod tests {
         assert!(w.players[0].kept.bag.is_empty(), "no wool, no cloak");
         w.players[0].kept.bag = BTreeMap::from([(29, 6), (things::POMEGRANATE, 1)]);
         w.wish(id, &json!({ "make": 9 })); w.wish(id, &json!({ "wear": things::CLOAK }));
-        assert_eq!((w.players[0].kept.worn, w.players[0].kept.bag.get(&29)), ([0, things::CLOAK, 0, 0], Some(&1)));
+        assert_eq!((w.players[0].kept.worn.clone(), w.players[0].kept.bag.get(&29)), (vec![0, things::CLOAK, 0, 0, 0], Some(&1)));
         w.wish(id, &json!({ "eat": things::POMEGRANATE }));
         assert_eq!(w.players[0].kept.bag.get(&things::POMEGRANATE), Some(&1), "nobody eats when full");
         w.players[0].kept.food = 40.0; w.wish(id, &json!({ "eat": things::POMEGRANATE }));
@@ -470,7 +684,7 @@ mod tests {
     #[test]
     fn somebody_from_an_older_version_is_well_and_fed() {
         let k: Kept = serde_json::from_str(r#"{"name":"A","salt":"","code":"","at":null,"bag":{"2":3}}"#).unwrap();
-        assert_eq!((k.health, k.food, k.worn, k.bag[&2]), (100.0, 100.0, [0; 4], 3));
+        assert_eq!((k.health, k.food, k.worn.len(), k.bag[&2]), (100.0, 100.0, 0, 3));
     }
 
     #[test]
@@ -480,6 +694,114 @@ mod tests {
         walk(&mut w, 1);
         w.players[0].at[1] += 20.0; walk(&mut w, 1); w.players[0].at[1] -= 20.0; walk(&mut w, 1);
         assert_eq!((w.players[0].kept.health, w.players[0].at[1]), (100.0, w.start.1 as f32));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn spot(w: &World) -> (i32, i32, i32) { let [x, y, z] = w.players[0].at.map(|v| v.floor() as i32); (x, y, z) }
+    fn has(w: &World, b: u8) -> u32 { w.players[0].kept.bag.get(&b).copied().unwrap_or(0) }
+
+    #[test]
+    fn a_chest_keeps_things_and_gives_them_back() {
+        let (mut w, _end, dir) = world("chest");
+        let (id, (x, y, z)) = (w.players[0].id, spot(&w));
+        w.players[0].kept.bag = BTreeMap::from([(block::CHEST, 1), (2, 10)]);
+        w.set(x + 2, y, z, block::AIR);
+        assert!(w.change(0, x + 2, y, z, block::CHEST));
+        w.wish(id, &json!({ "put": 2, "many": 4 }));
+        assert_eq!(has(&w, 2), 10, "a chest has to be open first");
+        w.wish(id, &json!({ "use": [x + 2, y, z] }));
+        w.wish(id, &json!({ "put": 2, "many": 7 })); w.wish(id, &json!({ "put": 2, "many": 7 })); w.wish(id, &json!({ "take": 2, "many": 2 })); w.wish(id, &json!({ "take": 2, "many": 0 }));
+        assert_eq!((has(&w, 2), w.chests[&(x + 2, y, z)][&2]), (5, 5), "nobody can put more than they have");
+        w.save().unwrap();
+        let mut again = World::open(&dir, w.about.clone()).unwrap();
+        assert_eq!(again.chests[&(x + 2, y, z)][&2], 5);
+        assert_eq!(again.get(x + 2, y, z), block::CHEST);
+        assert!(w.change(0, x + 2, y, z, block::AIR));
+        assert_eq!((has(&w, 2), has(&w, block::CHEST), w.chests.len()), (10, 1, 0));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_door_has_two_halves() {
+        let (mut w, _end, dir) = world("door");
+        let (id, (x, y, z)) = (w.players[0].id, spot(&w));
+        for h in 0..3 { w.set(x + 2, y + h, z, block::AIR) }
+        w.players[0].kept.bag = BTreeMap::from([(block::DOOR_A, 1)]);
+        assert!(w.change(0, x + 2, y, z, block::DOOR_B) && has(&w, block::DOOR_A) == 0);
+        w.wish(id, &json!({ "use": [x + 2, y + 1, z] }));
+        assert_eq!((w.get(x + 2, y, z), w.get(x + 2, y + 1, z)), (block::DOOR_A, block::DOOR_A_TOP));
+        assert!(w.change(0, x + 2, y + 1, z, block::AIR));
+        assert_eq!((w.get(x + 2, y, z), w.get(x + 2, y + 1, z), has(&w, block::DOOR_A)), (0, 0, 1));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn grain_grows_and_a_net_brings_fish() {
+        let (mut w, _end, dir) = world("farm");
+        let (id, (x, y, z)) = (w.players[0].id, spot(&w));
+        w.set(x + 2, y - 1, z, block::TURF); w.set(x + 2, y, z, block::AIR);
+        w.players[0].kept.bag = BTreeMap::from([(128, 1), (things::GRAIN, 1), (things::NET, 1)]);
+        w.players[0].held = 128; w.wish(id, &json!({ "use": [x + 2, y - 1, z] }));
+        w.players[0].held = things::GRAIN; w.wish(id, &json!({ "use": [x + 2, y - 1, z] }));
+        assert_eq!((w.get(x + 2, y - 1, z), w.get(x + 2, y, z), has(&w, things::GRAIN)), (block::SOIL, block::SPROUT, 0));
+        w.about.clock += RIPE + 1.0; walk(&mut w, 5 * PACE);
+        assert_eq!(w.get(x + 2, y, z), block::WHEAT);
+        assert!(w.change(0, x + 2, y, z, block::AIR));
+        assert_eq!(has(&w, things::GRAIN), 3);
+        w.set(x + 3, y, z, block::WATER); w.players[0].held = things::NET;
+        for _ in 0..12 { w.wish(id, &json!({ "fish": [x + 3, y, z] })); walk(&mut w, 80) }
+        assert!(has(&w, things::FISH) > 2);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn monsters_come_at_night_strike_and_can_be_beaten() {
+        let (mut w, _end, dir) = world("night");
+        let id = w.players[0].id;
+        walk(&mut w, 200);
+        assert!(w.animals.iter().all(|a| a.kind < SMOKE), "none by day");
+        w.about.clock = DAY * 0.75;
+        for _ in 0..3000 { w.players[0].kept.health = 100.0; w.step(); if w.animals.iter().any(|a| a.kind >= SMOKE && far(&a.at, &w.players[0].at) < 1.7) { break } }
+        assert!(w.animals.iter().any(|a| a.kind >= SMOKE), "somebody came");
+        w.players[0].kept.health = 100.0; w.players[0].kept.food = 0.0; walk(&mut w, 30);
+        let (bare, beast) = (w.players[0].kept.health, w.animals.iter().find(|a| a.kind >= SMOKE).map(|a| (a.id, a.kind)));
+        assert!(bare < 95.0, "it struck: {bare}");
+        w.players[0].kept.bag = BTreeMap::from([(things::SPEAR + 3, 1)]); w.players[0].held = things::SPEAR + 3;
+        let (beast, _) = beast.unwrap();
+        for _ in 0..8 { let at = w.players[0].at; if let Some(a) = w.animals.iter_mut().find(|a| a.id == beast) { a.at = [at[0] + 1.0, at[1], at[2]] } w.wish(id, &json!({ "hit": beast })); w.players[0].kept.health = 100.0; walk(&mut w, 5) }
+        assert!(!w.animals.iter().any(|a| a.id == beast) && w.players[0].kept.bag.len() > 1, "it left something");
+        w.about.clock = DAY * 1.2; walk(&mut w, 4);
+        assert!(w.animals.iter().all(|a| a.kind < SMOKE), "the sun ends them");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_struck_sheep_runs_and_leaves_meat_and_wool() {
+        let (mut w, _end, dir) = world("meat");
+        let (id, at) = (w.players[0].id, w.players[0].at);
+        w.animals = vec![Animal { id: 900, kind: 1, at: [at[0] + 1.0, at[1], at[2]], way: 0, walks: 0, moved: true, bare: 0, health: 25.0, flees: 0 }];
+        w.wish(id, &json!({ "hit": 900 }));
+        assert!(w.animals[0].flees > 0 && w.animals[0].health < 25.0);
+        for _ in 0..5 { if let Some(a) = w.animals.iter_mut().find(|a| a.id == 900) { a.at = [at[0] + 1.0, at[1], at[2]] } walk(&mut w, 5); w.players[0].at = at; if let Some(a) = w.animals.iter_mut().find(|a| a.id == 900) { a.at = [at[0] + 1.0, at[1], at[2]] } w.wish(id, &json!({ "hit": 900 })) }
+        assert_eq!((has(&w, things::MEAT), has(&w, things::WOOL)), (2, 2));
+        w.players[0].kept.food = 50.0;
+        w.wish(id, &json!({ "eat": things::MEAT }));
+        assert!(w.players[0].kept.food > 61.0 && has(&w, things::MEAT) == 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn light_keeps_monsters_away_and_rest_brings_the_morning() {
+        let (mut w, _end, dir) = world("rest");
+        let (id, (x, y, z)) = (w.players[0].id, spot(&w));
+        for a in -4..=4 { for b in -4..=4 { w.lights.insert((x + a * 8, y, z + b * 8)); } }
+        w.about.clock = DAY * 0.72;
+        for _ in 0..600 { w.step(); }
+        assert!(w.animals.iter().all(|a| a.kind < SMOKE));
+        w.set(x + 1, y, z, block::BED);
+        w.wish(id, &json!({ "use": [x + 1, y, z] }));
+        w.players[0].moved = false; walk(&mut w, 2);
+        assert!(!w.dark() && w.players[0].kept.home.is_some());
         fs::remove_dir_all(dir).unwrap();
     }
 }

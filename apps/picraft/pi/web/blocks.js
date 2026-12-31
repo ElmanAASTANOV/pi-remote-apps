@@ -68,6 +68,14 @@ tile('wheat', blades(9, 62, ['#9c8a35', '#c8a544', '#e2bd55'], 11, (i, y) => rgb
 tile('saffron', blades(6, 64, ['#55702f', '#6f8a3a'], 7, (i, y) => rgb(y % 5 === 2 ? '#ff8a2a' : (i + y) % 2 ? '#8d5bc4' : '#b184e0')))
 tile('poppy', blades(5, 65, ['#5d7433', '#7a8f40'], 7, (i, y) => rgb((i + y) % 3 ? '#e23b2e' : '#ff6a4d')))
 
+// For the house, the light and the field
+tile('glass', (x, y) => x === 0 || y === 0 || x === 15 || y === 15 ? rgb(hash(x, y, 190) < .5 ? '#a9bdb9' : '#93aaa8') : (x + y === 9 || x + y === 10) && x > 1 && x < 8 ? rgb('#dfeae6') : x + y === 22 && x > 8 && x < 13 ? rgb('#cfdedb') : NONE)
+tile('doorLow', (x, y) => x < 2 || x > 13 || y > 13 || y === 0 ? rgb('#4b2c1c') : x === 7 || x === 8 ? rgb('#3a2116') : Math.abs((x < 7 ? x - 4.5 : x - 10.5)) + Math.abs(y - 7) < 3 ? rgb('#8f5c36') : pal('#6d4429', '#7a4e30', '#855738')(hash(x, y >> 2, 191)))
+tile('doorHigh', (x, y) => { const d = Math.hypot(x - 7.5, y - 8); return x < 2 || x > 13 || y < 2 ? rgb('#4b2c1c') : d < 4.6 ? (x + y) % 4 === 0 || (x - y + 16) % 4 === 0 ? rgb('#4b2c1c') : rgb('#2e6f78') : d < 5.6 ? rgb('#b98a4a') : y === 14 && x === 12 ? rgb('#d6c7a4') : pal('#6d4429', '#7a4e30', '#855738')(hash(x, y >> 2, 192)) })
+tile('bedTop', (x, y) => x === 0 || x === 15 ? rgb('#d6c7a4') : y % 5 === 0 ? rgb('#d6c7a4') : y % 5 === 2 && (x + (y > 7 ? 2 : 0)) % 4 < 2 ? rgb('#b98a4a') : rgb(y % 10 < 5 ? '#6c3136' : '#33415f'))
+tile('torchFire', (x, y) => pal('#fff0b8', '#ffd070', '#f2a040')(hash(x >> 1, y >> 1, 193) * .6 + y / 40))
+tile('sprout', blades(8, 194, ['#5f7a35', '#789143', '#93a855'], 4)); tile('treelet', (x, y) => y > 8 && (x === 7 || x === 8) ? rgb('#6d472d') : y < 11 && Math.hypot(x - 7.5, (y - 5) * 1.1) + hash(x, y, 195) * 2 < 6 ? pal('#4b6a2a', '#5d7f33', '#71953d')(hash(x, y, 196)) : NONE)
+
 const BLOCK = [null], ID = {}
 const block = (id, name, top, side = top, bottom = side, more = {}) => { ID[id] = BLOCK.length; BLOCK.push({ id, name, top: TILE[top], side: TILE[side], bottom: TILE[bottom], kind: 'cube', light: 0, emi: 0, ...more }) }
 block('turf', 'Steppe turf', 'turf', 'turfSide', 'clay'); block('clay', 'Red clay', 'clay'); block('slate', 'Slate', 'slate'); block('lime', 'Limestone', 'lime'); block('sand', 'Shore sand', 'sand'); block('salt', 'Salt', 'salt')
@@ -81,3 +89,27 @@ for (const id of ['tuft', 'reed', 'wheat', 'kelp', 'saffron', 'poppy']) block(id
 block('water', 'Sea', 'white', 'white', 'white', { kind: 'water' })
 block('bench', 'Workbench', 'benchTop', 'benchSide', 'darkPlanks')
 block('furnace', 'Furnace', 'furnaceTop', 'furnaceSide', 'lime', { light: 9, emi: .7 })
+// The numbers go on as in src/land.rs. A `shape` does not fill its place
+const shaped = (id, name, pic, more) => block(id, name, pic, pic, pic, { kind: 'shape', ...more })
+block('glass', 'Glass', 'glass', 'glass', 'glass', { kind: 'cut' })
+shaped('doorA', 'Door', 'doorLow'); shaped('doorB', 'Door', 'doorLow'); shaped('doorATop', 'Door', 'doorHigh'); shaped('doorBTop', 'Door', 'doorHigh'); shaped('pole', 'Climbing pole', 'juniperSide'); shaped('fence', 'Fence', 'planks'); shaped('bed', 'Bed', 'bedTop')
+shaped('torch', 'Torch', 'juniperSide', { light: 13 }); shaped('lantern', 'Lantern', 'darkPlanks', { light: 14 })
+shaped('halfPlanks', 'Half planks', 'planks'); shaped('halfSlate', 'Half slate', 'slate'); shaped('halfBrick', 'Half mud brick', 'brick'); shaped('halfLime', 'Half limestone', 'lime')
+block('sprout', 'Young grain', 'sprout', 'sprout', 'sprout', { kind: 'cross' }); block('treelet', 'Young tree', 'treelet', 'treelet', 'treelet', { kind: 'cross' })
+const WHOLE = [[0, 0, 0, 1, 1, 1]], HALF = [[0, 0, 0, 1, .5, 1]], EDGE_Z = [[0, 0, 0, 1, 1, .1875]], EDGE_X = [[0, 0, 0, .1875, 1, 1]]
+const BED = [[.03, 0, .03, .97, .12, .97, TILE.darkPlanks], [.06, .12, .06, .94, .3, .94, TILE.bedTop], [.14, .3, .1, .86, .4, .36, TILE.wool]]
+const TORCH = [[.44, 0, .44, .56, .56, .56], [.41, .5, .41, .59, .72, .59, TILE.torchFire, 1]], LANTERN = [[.3, 0, .3, .7, .08, .7], [.35, .08, .35, .65, .46, .65, TILE.lamp, 1], [.3, .46, .3, .7, .55, .7], [.46, .55, .46, .54, .7, .54]]
+const POLE = [[.42, 0, .42, .58, 1, .58], [.2, .18, .45, .8, .27, .55, TILE.planks], [.45, .43, .2, .55, .52, .8, TILE.planks], [.2, .68, .45, .8, .77, .55, TILE.planks]]
+/** The boxes of a shape: from, to, picture, own light. A fence reaches out to what stands beside it. */
+function shapeOf(id, near) {
+  switch (id) {
+    case ID.doorA: case ID.doorATop: return EDGE_Z
+    case ID.doorB: case ID.doorBTop: return EDGE_X
+    case ID.pole: return POLE
+    case ID.bed: return BED
+    case ID.torch: return TORCH
+    case ID.lantern: return LANTERN
+    case ID.fence: { const l = [[.375, 0, .375, .625, 1, .625, TILE.juniperSide]]; for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const b = near(a, c); if (b === ID.fence || BLOCK[b]?.kind === 'cube') for (const y of [.36, .74]) l.push(a ? [a > 0 ? .6 : 0, y, .44, a > 0 ? 1 : .4, y + .16, .56] : [.44, y, c > 0 ? .6 : 0, .56, y + .16, c > 0 ? 1 : .4]) } return l }
+    default: return HALF
+  }
+}

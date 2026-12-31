@@ -10,7 +10,7 @@ precision highp float;precision highp int;layout(location=0)in vec3 p;layout(loc
 void main(){P=p+shift;N=n;T_=uvt;C=c;L_=l;S=sunM*vec4(P+n*.09,1);gl_Position=cam*vec4(P,1);}`
 const LAND = VERT.slice(0, VERT.indexOf('layout')) + `layout(location=0)in vec4 a;layout(location=1)in vec4 b;layout(location=2)in vec4 c;uniform mat4 cam,sunM;uniform vec3 shift;out vec3 P,N,T_,C;out vec4 L_,S;
 const vec3 side[6]=vec3[](vec3(1,0,0),vec3(-1,0,0),vec3(0,1,0),vec3(0,-1,0),vec3(0,0,1),vec3(0,0,-1));
-void main(){P=a.xyz/256.+shift;N=side[int(b.z+.5)];T_=vec3(b.xy,a.w);C=vec3(1);L_=vec4(b.w/255.,c.x/255.,c.y/255.,c.z/100.);S=sunM*vec4(P+N*.09,1);gl_Position=cam*vec4(P,1);}`
+void main(){P=a.xyz/256.+shift;N=side[int(b.z+.5)];T_=vec3(b.xy/16.,a.w);C=vec3(1);L_=vec4(b.w/255.,c.x/255.,c.y/255.,c.z/100.);S=sunM*vec4(P+N*.09,1);gl_Position=cam*vec4(P,1);}`
 const FRAG = `#version 300 es
 precision highp float;precision highp int;precision highp sampler2DArray;precision highp sampler2DShadow;in vec3 P,N,T_,C;in vec4 L_,S;uniform sampler2DArray tiles;uniform sampler2DShadow shade;uniform vec3 eye,amb;uniform float mode,fog,under,alpha,gain;out vec4 o;${SKY}
 float shadow(){vec3 s=S.xyz*.5+.5;if(max(abs(s.x-.5),abs(s.y-.5))>.498||s.z>1.)return 1.;float a=0.;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)a+=texture(shade,vec3(s.xy+vec2(i,j)/2048.,s.z-.0007));a/=9.;float e=max(abs(s.x-.5),abs(s.y-.5));return mix(a,1.,smoothstep(.42,.498,e));}
@@ -29,7 +29,7 @@ o=vec4(c,alpha);}`
 const SHADOW_V = `#version 300 es
 precision highp float;layout(location=0)in vec3 p;layout(location=1)in vec3 uvt;uniform mat4 cam;out vec3 T;void main(){T=uvt;gl_Position=cam*vec4(p,1);}`
 const SHADOW_L = `#version 300 es
-precision highp float;layout(location=0)in vec4 a;layout(location=1)in vec4 b;uniform mat4 cam;uniform vec3 shift;out vec3 T;void main(){T=vec3(b.xy,a.w);gl_Position=cam*vec4(a.xyz/256.+shift,1);}`
+precision highp float;layout(location=0)in vec4 a;layout(location=1)in vec4 b;uniform mat4 cam;uniform vec3 shift;out vec3 T;void main(){T=vec3(b.xy/16.,a.w);gl_Position=cam*vec4(a.xyz/256.+shift,1);}`
 const SHADOW_F = `#version 300 es
 precision highp float;precision highp sampler2DArray;in vec3 T;uniform sampler2DArray tiles;void main(){if(texture(tiles,T).a<.5)discard;}`
 const FULL = `#version 300 es
