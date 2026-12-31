@@ -1,8 +1,9 @@
 import { useState } from 'preact/hooks'
 import { pi } from 'kit'
-import { bytes, CopyButton, Icon } from 'kit/parts'
-import { addressesOf, ago, ANSWERS, kindOf, left, useCatcher, useClock, useWhole, wordOf, type Brief, type Catcher } from './data'
+import { CopyButton, Icon } from 'kit/parts'
+import { addressesOf, ago, ANSWERS, left, sizeOf, useCatcher, useClock, useWhole, wordOf, type Brief, type Catcher } from './data'
 import { Again, Body, Head, Headers, Method, Rings } from './Parts'
+import { rich, say } from './texts'
 
 export function Desk() {
   const c = useCatcher()
@@ -10,18 +11,18 @@ export function Desk() {
   return <Live c={c} />
 }
 
-const STEPS = [['Start', 'You get an address that nobody can guess'], ['Hand it out', 'Put it into GitHub, a shop, or a board of your own'], ['Watch', 'Each request shows here at once, and you can send it again']] as const
+const STEPS = [[say('step.start'), say('step.startText')], [say('step.hand'), say('step.handText')], [say('step.watch'), say('step.watchText')]] as const
 function Rest({ c }: { c: Catcher }) {
   const waits = !c.service && !c.problem
   return (
     <div className="rest">
       <Rings size={190} live={c.busy === 'start'} />
-      <h1>See what others send you</h1>
-      <p>GitHub, a shop or a door bell can send a message when something happens. Catch it here and look at all of it.</p>
-      <button className="main large" disabled={waits || !!c.busy || c.service?.running} onClick={c.start}>{waits || c.busy || c.service?.running ? <i className="spinner" /> : <Icon name="play" />}{c.busy === 'start' || c.service?.running ? 'Starting…' : 'Start catching'}</button>
-      {(c.problem || c.service?.problem) && <p className="strip bad"><Icon name="warning" size={16} />{c.problem?.message ?? c.service!.problem}<button className="ghost" onClick={c.look}>Look again</button></p>}
+      <h1>{say('rest.title')}</h1>
+      <p>{say('rest.why')} {say('rest.catchAll')}</p>
+      <button className="main large" disabled={waits || !!c.busy || c.service?.running} onClick={c.start}>{waits || c.busy || c.service?.running ? <i className="spinner" /> : <Icon name="play" />}{say(c.busy === 'start' || c.service?.running ? 'rest.starting' : 'rest.start')}</button>
+      {(c.problem || c.service?.problem) && <p className="strip bad"><Icon name="warning" size={16} />{c.problem?.message ?? c.service!.problem}<button className="ghost" onClick={c.look}>{say('lookAgain')}</button></p>}
       <ol>{STEPS.map(([title, text], i) => <li key={title} style={{ '--i': i }}><em>{i + 1}</em><b>{title}</b><small>{text}</small></li>)}</ol>
-      <footer><Icon name="shield" size={14} />It stops by itself after 8 hours, and keeps nothing on the card but its address</footer>
+      <footer><Icon name="shield" size={14} />{say('rest.stops')}</footer>
     </div>
   )
 }
@@ -38,7 +39,7 @@ function Live({ c }: { c: Catcher }) {
   const at = address.lastIndexOf('/') + 1
   const more = async (e: MouseEvent) => {
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    const n = await pi.menu([...all.map((a, i) => ({ label: a.slice(0, a.lastIndexOf('/')), on: i === which })), null, { label: 'Give it a web address…', icon: 'plus' as const }, { label: 'Make a new secret part…', icon: 'refresh' as const }], { x: box.left, y: box.bottom + 6 })
+    const n = await pi.menu([...all.map((a, i) => ({ label: a.slice(0, a.lastIndexOf('/')), on: i === which })), null, { label: say('address.web'), icon: 'plus' as const }, { label: say('address.renew'), icon: 'refresh' as const }], { x: box.left, y: box.bottom + 6 })
     if (n === null) return
     if (n < all.length) setWhich(n)
     else if (n === all.length + 1) void pi.service.address()
@@ -59,18 +60,18 @@ function Live({ c }: { c: Catcher }) {
   return (
     <div className="live">
       <header className="top">
-        <div className="top-row"><span className="pulse"><i /></span><h1>Catching</h1><span className="glass"><Icon name="clock" size={14} />{left(now.until, time)} left</span><span className="space" />
-          <button className="glass" onClick={answer} title="What each request gets as its answer">Answers <b>{now.status} {wordOf(now.status)}</b><i className="turn"><Icon name="chevron" size={13} /></i></button>
-          <button className="glass stop" disabled={!!c.busy} onClick={c.stop}>{c.busy === 'stop' ? <i className="spinner" /> : <Icon name="stop" size={14} />}Stop</button></div>
-        <div className="address"><button className="address-more" aria-label="Other addresses" onClick={more}><Icon name="link" size={17} /><i className="turn"><Icon name="chevron" size={12} /></i></button><code title={address}>{address.slice(0, at)}<b>{address.slice(at)}</b></code><CopyButton text={address} label="Copy address" name="address-copy" /></div>
+        <div className="top-row"><span className="pulse"><i /></span><h1>{say('catching')}</h1><span className="glass"><Icon name="clock" size={14} />{left(now.until, time)}</span><span className="space" />
+          <button className="glass" onClick={answer} title={say('answers.hint')}>{rich('answers', { what: <b>{now.status} {wordOf(now.status)}</b> })}<i className="turn"><Icon name="chevron" size={13} /></i></button>
+          <button className="glass stop" disabled={!!c.busy} onClick={c.stop}>{c.busy === 'stop' ? <i className="spinner" /> : <Icon name="stop" size={14} />}{say('stop')}</button></div>
+        <div className="address"><button className="address-more" aria-label={say('address.others')} onClick={more}><Icon name="link" size={17} /><i className="turn"><Icon name="chevron" size={12} /></i></button><code title={address}>{address.slice(0, at)}<b>{address.slice(at)}</b></code><CopyButton text={address} label={say('address.copy')} name="address-copy" /></div>
       </header>
-      {c.problem && <p className="strip bad"><Icon name="warning" size={16} />{c.problem.message}<button className="ghost" onClick={c.look}>Try again</button></p>}
+      {c.problem && <p className="strip bad"><Icon name="warning" size={16} />{c.problem.message}<button className="ghost" onClick={c.look}>{say('tryAgain')}</button></p>}
       {now.all.length === 0 ? <Waiting address={address} /> : (
         <div className="two">
           <nav>
-            <header><h3>Requests<span>{now.all.length}</span></h3><button className="quiet" onClick={() => { setChosen(null); void c.clear() }}><Icon name="trash" size={14} />Clear</button></header>
-            <ul role="listbox" aria-label="Requests" onKeyDown={move}>{now.all.map((r) => <Row key={r.id} r={r} on={r === brief} fresh={c.fresh.has(r.id)} time={time} choose={() => setChosen(r.id)} />)}</ul>
-            {now.refused > 0 && <p className="note"><Icon name="warning" size={14} />{now.refused} more came too fast and were turned away</p>}
+            <header><h3>{say('requests')}<span>{now.all.length}</span></h3><button className="quiet" onClick={() => { setChosen(null); void c.clear() }}><Icon name="trash" size={14} />{say('clear')}</button></header>
+            <ul role="listbox" aria-label={say('requests')} onKeyDown={move}>{now.all.map((r) => <Row key={r.id} r={r} on={r === brief} fresh={c.fresh.has(r.id)} time={time} choose={() => setChosen(r.id)} />)}</ul>
+            {now.refused > 0 && <p className="note"><Icon name="warning" size={14} />{say('refused', { n: now.refused })}</p>}
           </nav>
           {brief && <One key={brief.id} brief={brief} />}
         </div>
@@ -80,7 +81,7 @@ function Live({ c }: { c: Catcher }) {
 }
 
 const Row = ({ r, on, fresh, time, choose }: { r: Brief; on: boolean; fresh: boolean; time: number; choose: () => void }) => (
-  <li><button id={`r${r.id}`} role="option" aria-selected={on} tabIndex={on ? 0 : -1} className={fresh ? 'fresh' : ''} onClick={choose}><Method method={r.method} /><span><b>{r.path}</b><small>{kindOf(r)}{r.bytes > 0 && `, ${bytes(r.bytes)}`}</small></span><small className="when">{ago(r.at, time)}</small></button></li>
+  <li><button id={`r${r.id}`} role="option" aria-selected={on} tabIndex={on ? 0 : -1} className={fresh ? 'fresh' : ''} onClick={choose}><Method method={r.method} /><span><b>{r.path}</b><small>{sizeOf(r)}</small></span><small className="when">{ago(r.at, time)}</small></button></li>
 )
 
 function One({ brief }: { brief: Brief }) {
@@ -93,7 +94,7 @@ function One({ brief }: { brief: Brief }) {
 function Waiting({ address }: { address: string }) {
   const line = `curl -d '{"hello":"${pi.device.name || 'device'}"}' -H 'Content-Type: application/json' ${address}/test`
   return (
-    <div className="waiting"><Rings size={170} live /><h2>Waiting for the first request</h2><p>Hand out the address above. Or try it from a terminal:</p>
+    <div className="waiting"><Rings size={170} live /><h2>{say('wait.title')}</h2><p>{say('wait.desk')}</p>
       <div className="try-line"><code>{line}</code><CopyButton text={line} /></div></div>
   )
 }
