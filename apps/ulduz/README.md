@@ -45,7 +45,7 @@ Ulduz never converts a film on the device, because a small Pi is too slow for th
 
 | | |
 |---|---|
-| Memory | 3 to 10 MB with 400 films, measured on 64-bit Linux and not yet on a Pi |
+| Memory | About 3 MB with 400 films, also after thousands of visits. Measured on 64-bit Linux and not yet on a Pi |
 | Making small covers | Up to 100 MB for a moment, one after the other |
 | Disk | 200 MB always stay free |
 
