@@ -1,11 +1,10 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { pi } from 'kit'
 import { bytes, copy, CopyButton, Icon, Json, jsonIn, type IconName } from 'kit/parts'
 import { appOf, device, span, sumOf, toneOf, useSince, wordOf, type Karvan } from './data'
 import { APPS, PORTS, type Answer } from './pretend'
-import { Walkers } from './Scene'
-import { addressOf, fill, METHODS, pair, queryOf, rowsOf, takesBody, tidy, toCurl, withRows, type BodyKind, type Pair, type Req } from './request'
+import { addressOf, METHODS, pair, queryOf, rowsOf, takesBody, tidy, toCurl, withRows, type BodyKind, type Pair, type Req } from './request'
 
 export const Method = ({ method }: { method: string }) => <span className={`method m-${method}`}>{method === 'DELETE' ? 'DEL' : method === 'OPTIONS' ? 'OPT' : method}</span>
 export const Status = ({ status }: { status: number }) => <span className={`status ${toneOf(status)}`}><b>{status}</b>{wordOf(status)}</span>
@@ -33,8 +32,9 @@ export async function chooseMethod(k: Karvan, e: MouseEvent) {
 export function Targets({ k, close }: { k: Karvan; close: () => void }) {
   const [find, setFind] = useState('')
   const box = useRef<HTMLDivElement>(null)
+  // At once, so that nothing typed right after the click gets lost.
+  useLayoutEffect(() => { if (!pi.device.phone) box.current?.querySelector('input')?.focus() }, [])
   useEffect(() => {
-    if (!pi.device.phone) box.current?.querySelector('input')?.focus()
     const away = (e: Event) => { if (!box.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.target')) close() }
     if (!pi.device.phone) addEventListener('pointerdown', away)
     return () => removeEventListener('pointerdown', away)
@@ -76,7 +76,7 @@ export const Address = ({ k }: { k: Karvan }) => (
 )
 /** Says in words from where to where it goes. */
 export const Route = ({ k }: { k: Karvan }) => {
-  const url = fill(addressOf(k.now), k.values)
+  const url = addressOf(k.now)
   return <p className="route">{url ? <><b>{device}</b><Icon name="send" size={12} /><span>{url}</span></> : <span className="plain">Type any address. The request starts on <b>{device}</b>.</span>}</p>
 }
 
@@ -91,7 +91,7 @@ export function Rows({ all, change, name, value, hint }: { all: Pair[]; change: 
         <div key={i} className={`row${p.on ? '' : ' off'}${i === all.length ? ' blank' : ''}`}>
           <button type="button" className="tick" role="checkbox" aria-checked={p.on} aria-label={`Send ${p.name || 'this one'}`} disabled={i === all.length} onClick={() => set(i, { on: !p.on })}><Icon name="check" size={12} /></button>
           <input value={p.name} placeholder={i === all.length ? name : ''} aria-label={name} spellcheck={false} autocapitalize="off" onInput={(e) => set(i, { name: e.currentTarget.value })} />
-          <input value={p.value} className={/\{\{.*\}\}/.test(p.value) ? 'has-value' : ''} placeholder={i === all.length ? value : ''} aria-label={value} spellcheck={false} autocapitalize="off" onInput={(e) => set(i, { value: e.currentTarget.value })} />
+          <input value={p.value} placeholder={i === all.length ? value : ''} aria-label={value} spellcheck={false} autocapitalize="off" onInput={(e) => set(i, { value: e.currentTarget.value })} />
           <button type="button" className="drop" aria-label={`Remove ${p.name}`} disabled={i === all.length} onClick={() => change(all.filter((_, n) => n !== i))}><Icon name="close" size={13} /></button>
         </div>
       ))}
@@ -99,43 +99,36 @@ export function Rows({ all, change, name, value, hint }: { all: Pair[]; change: 
     </div>
   )
 }
-export type Part = 'query' | 'headers' | 'body' | 'auth' | 'values'
+export type Part = 'query' | 'headers' | 'body'
 export function partsOf(k: Karvan) {
   const { now } = k
   return [
     { id: 'query' as const, name: 'Query', note: queryOf(now.url).length },
     { id: 'headers' as const, name: 'Headers', note: now.headers.filter((h) => h.on && h.name).length },
     { id: 'body' as const, name: 'Body', note: now.body.kind !== 'none' && takesBody(now.method) && now.body.kind.toUpperCase().replace('NONE', '') },
-    { id: 'auth' as const, name: 'Sign-in', note: now.auth.kind !== 'none' && '•' },
-    { id: 'values' as const, name: 'Values', note: k.missing.length ? '!' : k.values.length },
   ]
 }
 export function Editor({ k, part }: { k: Karvan; part: Part }) {
   const { now, change } = k
   if (part === 'query') return <Rows all={rowsOf(now)} change={(all) => change(withRows(now.url, all))} name="Name" value="Value" hint="These stand behind the ? in the address." />
   if (part === 'headers') return <Rows all={now.headers} change={(headers) => change({ headers })} name="Header" value="Value" hint="Host, length and type of the body are added by themselves." />
-  if (part === 'body') return <BodyEditor k={k} />
-  if (part === 'auth') return <SignIn k={k} />
-  return <Values k={k} />
+  return <BodyEditor k={k} />
 }
-const TOKENS = /(\{\{[^{}]*\}\})|("(?:[^"\\\n]|\\.)*")(\s*:)?|(-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|\b(true|false|null)\b/g
+const TOKENS = /("(?:[^"\\\n]|\\.)*")(\s*:)?|(-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|\b(true|false|null)\b/g
 /** The text in colour, for below the field that somebody types in. */
-function inColour(text: string, json: boolean): ComponentChildren[] {
+function inColour(text: string): ComponentChildren[] {
   const out: ComponentChildren[] = []
-  const values = (part: string) => part.split(/(\{\{[^{}]*\}\})/).map((t, i) => (i % 2 ? <span className="c-value">{t}</span> : t))
-  if (!json) return values(text)
   let from = 0
   for (const m of text.matchAll(TOKENS)) {
     out.push(text.slice(from, m.index))
     from = m.index + m[0].length
-    if (m[1]) out.push(<span className="c-value">{m[1]}</span>)
-    else if (m[2]) out.push(<span className={m[3] ? 'j-name' : 'j-string'}>{values(m[2])}</span>, m[3] ?? '')
-    else out.push(<span className={m[4] ? 'j-number' : 'j-boolean'}>{m[0]}</span>)
+    if (m[1]) out.push(<span className={m[2] ? 'j-name' : 'j-string'}>{m[1]}</span>, m[2] ?? '')
+    else out.push(<span className={m[3] ? 'j-number' : 'j-boolean'}>{m[0]}</span>)
   }
   return [...out, text.slice(from)]
 }
 const Code = ({ text, json, change }: { text: string; json: boolean; change: (text: string) => void }) => (
-  <div className="code"><div><pre aria-hidden="true">{inColour(text, json)}{'\n'}</pre><textarea value={text} aria-label="Body" spellcheck={false} autocapitalize="off" autocomplete="off" placeholder={json ? '{\n  "hello": "world"\n}' : 'Any text'} onInput={(e) => change(e.currentTarget.value)}
+  <div className="code"><div><pre aria-hidden="true">{json ? inColour(text) : text}{'\n'}</pre><textarea value={text} aria-label="Body" spellcheck={false} autocapitalize="off" autocomplete="off" placeholder={json ? '{\n  "hello": "world"\n}' : 'Any text'} onInput={(e) => change(e.currentTarget.value)}
     onKeyDown={(e) => { if (e.key === 'Enter' && json && !e.metaKey && !e.ctrlKey) { const at = e.currentTarget, line = at.value.slice(0, at.selectionStart).split('\n').at(-1)!; const space = /^\s*/.exec(line)![0] + (/[[{]\s*$/.test(line) ? '  ' : ''); if (space) { e.preventDefault(); at.setRangeText(`\n${space}`, at.selectionStart, at.selectionEnd, 'end'); change(at.value) } } }} /></div></div>
 )
 const KINDS: [BodyKind, string][] = [['none', 'None'], ['json', 'JSON'], ['form', 'Form'], ['text', 'Text'], ['file', 'File']]
@@ -158,43 +151,6 @@ function BodyEditor({ k }: { k: Karvan }) {
     </div>
   )
 }
-function SignIn({ k }: { k: Karvan }) {
-  const { auth } = k.now
-  const set = (more: Partial<Req['auth']>) => k.change({ auth: { ...auth, ...more } })
-  const field = (name: string, key: 'token' | 'user' | 'password', holder: string) => <label className="line"><span>{name}</span><input value={auth[key]} className={/\{\{.*\}\}/.test(auth[key]) ? 'has-value' : ''} placeholder={holder} spellcheck={false} autocapitalize="off" autocomplete="off" onInput={(e) => set({ [key]: e.currentTarget.value })} /></label>
-  const bare = [auth.kind === 'token' && auth.token, auth.kind === 'basic' && auth.password].some((t) => t && !t.includes('{{'))
-  return (
-    <div className="body-edit">
-      <header><Choice all={[['none', 'None'], ['token', 'Token'], ['basic', 'Name and password']]} now={auth.kind} choose={(kind) => set({ kind })} label="How to sign in" /></header>
-      {auth.kind === 'none' && <div className="quiet-note"><Icon name="key" size={22} /><p>It goes without a sign-in.</p></div>}
-      {auth.kind === 'token' && field('Token', 'token', '{{token}}')}
-      {auth.kind === 'basic' && <>{field('Name', 'user', 'lena')}{field('Password', 'password', '{{password}}')}</>}
-      {bare && <p className="hint warn"><Icon name="shield" size={13} />Better keep it as a secret value, such as {'{{token}}'}. Then it does not stand in your collection.</p>}
-      {!bare && auth.kind !== 'none' && <p className="hint">The value behind {'{{…}}'} is under Values.</p>}
-    </div>
-  )
-}
-export function Values({ k }: { k: Karvan }) {
-  if (!k.home) return <div className="quiet-note"><Icon name="key" size={22} /><p>Values belong to a collection. Save this request first.</p></div>
-  const all = k.values
-  const set = (i: number, more: Partial<(typeof all)[0]>) => k.setValues(all.map((v, n) => (n === i ? { ...v, ...more } : v)))
-  return (
-    <div className="rows values">
-      {all.map((v, i) => (
-        <div key={i} className="row">
-          <button type="button" className={`lock${v.secret ? ' on' : ''}`} aria-pressed={v.secret} title={v.secret ? 'Secret' : 'Not secret'} aria-label={`Keep ${v.name} secret`} onClick={() => set(i, { secret: !v.secret, value: '' })}><Icon name={v.secret ? 'shield' : 'eye'} size={14} /></button>
-          <input value={v.name} aria-label="Name" spellcheck={false} onInput={(e) => set(i, { name: e.currentTarget.value.replace(/[^\w.-]/g, '') })} />
-          <input value={v.value} type={v.secret ? 'password' : 'text'} placeholder={v.secret ? '••••••••' : 'Value'} title={v.secret ? 'It is set. Type to change it' : undefined} aria-label="Value" autocomplete="off" spellcheck={false} onInput={(e) => set(i, { value: e.currentTarget.value })} />
-          <button type="button" className="drop" aria-label={`Remove ${v.name}`} onClick={() => k.setValues(all.filter((_, n) => n !== i))}><Icon name="close" size={13} /></button>
-        </div>
-      ))}
-      {k.missing.map((name) => <button key={name} type="button" className="give" onClick={() => k.setValues([...all, { name, value: '', secret: /token|key|pass|secret/i.test(name) }])}><Icon name="warning" size={14} /><span><b>{`{{${name}}}`}</b> has no value yet</span><em>Give it one</em></button>)}
-      <button type="button" className="quiet add" onClick={() => k.setValues([...all, { name: `value${all.length + 1}`, value: '', secret: false }])}><Icon name="plus" size={14} />Add a value</button>
-      <p className="hint">Write {'{{name}}'} anywhere in a request of {k.home.name}. A secret one stays on {device}, in a file that only you can read.</p>
-    </div>
-  )
-}
-
 // ---- what came back
 
 const STEPS = [['find', 'Find the name'], ['reach', 'Connect'], ['safe', 'Secure it'], ['wait', 'The app works'], ['load', 'Download']] as const
@@ -212,11 +168,11 @@ export function AnswerView({ k }: { k: Karvan }) {
 }
 function Rest({ k }: { k: Karvan }) {
   const ready = !!(k.now.url || k.now.to)
-  return <div className="calm"><div className="camp"><Walkers /></div><h2>{ready ? 'Ready to go' : 'Where to?'}</h2><p>{ready ? 'Send it, and the answer shows here.' : 'Type an address, or paste a line for curl.'}</p>{ready && !pi.device.phone && <kbd>{/Mac/.test(navigator.userAgent) ? '⌘' : 'Ctrl'} ↵</kbd>}</div>
+  return <div className="calm"><i className="round go"><Icon name={ready ? 'send' : 'globe'} size={26} /></i><h2>{ready ? 'Ready to go' : 'Where to?'}</h2><p>{ready ? 'Send it, and the answer shows here.' : 'Type an address, or paste a line for curl.'}</p>{ready && !pi.device.phone && <kbd>{/Mac/.test(navigator.userAgent) ? '⌘' : 'Ctrl'} ↵</kbd>}</div>
 }
 function Going({ k, since }: { k: Karvan; since: number }) {
   const ms = useSince(since)
-  return <div className="calm going"><div className="camp"><Walkers /></div><h2>{ms < 2500 ? 'On its way' : `${appOf(k.now)?.title ?? 'The other side'} takes its time`}</h2><p className="count">{(ms / 1000).toFixed(1)} s</p><button className="ghost" onClick={k.stopWaiting}>Stop waiting</button></div>
+  return <div className="calm going"><i className="ring"><b>{(ms / 1000).toFixed(1)}</b><small>seconds</small></i><h2>{ms < 2500 ? 'On its way' : `${appOf(k.now)?.title ?? 'The other side'} takes its time`}</h2><button className="ghost" onClick={k.stopWaiting}>Stop waiting</button></div>
 }
 function Here({ k, answer }: { k: Karvan; answer: Answer }) {
   const [tab, setTab] = useState<'body' | 'headers'>('body')
@@ -245,7 +201,7 @@ function Here({ k, answer }: { k: Karvan; answer: Answer }) {
 
 export async function moreOf(k: Karvan, e: MouseEvent) {
   const n = await pi.menu([{ label: 'Copy as curl', icon: 'file' }, { label: 'Make a copy', icon: 'plus', disabled: !k.home }, { label: 'Undo the changes', icon: 'refresh', disabled: !k.saved || !k.changed }, null, { label: 'Delete', icon: 'trash', bad: true, disabled: !k.saved }], { ...at(e), title: k.now.name || 'Request' })
-  if (n === 0) pi.tell(copy(toCurl(k.now, k.values)) ? 'Copied as a line for curl' : 'This could not be copied', {})
+  if (n === 0) pi.tell(copy(toCurl(k.now)) ? 'Copied as a line for curl' : 'This could not be copied', {})
   if (n === 1) k.copy(k.now, k.home!.id)
   if (n === 2) k.undo()
   if (n === 4) { const id = k.now.id; k.start(); k.drop(id) }

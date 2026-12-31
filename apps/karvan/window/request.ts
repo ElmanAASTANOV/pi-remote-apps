@@ -1,10 +1,9 @@
-/** What a request is, and how it turns into an address, a list of values and a line for curl. Nothing here asks the Pi. */
+/** What a request is, and how it turns into an address, rows and a line for curl. Nothing here asks the Pi. */
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const
 
 export interface Pair { on: boolean; name: string; value: string }
 export type BodyKind = 'none' | 'json' | 'form' | 'text' | 'file'
 export interface Body { kind: BodyKind; text: string; form: Pair[]; file: string | null }
-export interface Auth { kind: 'none' | 'token' | 'basic'; token: string; user: string; password: string }
 export interface Target { app: string; port: number }
 export interface Req {
   id: string
@@ -17,16 +16,13 @@ export interface Req {
   off: (Pair & { at: number })[]
   headers: Pair[]
   body: Body
-  auth: Auth
 }
-/** What {{name}} stands for. The Pi keeps a secret one to itself, so its value is not known here. */
-export interface Value { name: string; value: string; secret: boolean }
-export interface Collection { id: string; name: string; requests: Req[]; values: Value[] }
+export interface Collection { id: string; name: string; requests: Req[] }
 
 export const newId = () => Math.random().toString(36).slice(2, 10)
 export const pair = (name = '', value = '', on = true): Pair => ({ on, name, value })
 export const newRequest = (more: Partial<Req> = {}): Req => ({
-  id: newId(), name: '', method: 'GET', to: null, url: '', off: [], headers: [], body: { kind: 'none', text: '', form: [], file: null }, auth: { kind: 'none', token: '', user: '', password: '' }, ...more,
+  id: newId(), name: '', method: 'GET', to: null, url: '', off: [], headers: [], body: { kind: 'none', text: '', form: [], file: null }, ...more,
 })
 export const takesBody = (method: string) => method !== 'GET' && method !== 'HEAD'
 export const titleOf = (r: Req) => r.name || r.url.replace(/^https?:\/\//, '').split('?')[0] || 'New request'
@@ -34,8 +30,8 @@ export const titleOf = (r: Req) => r.name || r.url.replace(/^https?:\/\//, '').s
 // ---- the address
 
 const decode = (text: string) => { try { return decodeURIComponent(text.replace(/\+/g, ' ')) } catch { return text } }
-/** Leaves {{name}} and what is easy to read as it is. */
-const encode = (text: string) => text.split(/(\{\{[^{}]*\}\})/).map((part, i) => (i % 2 ? part : encodeURIComponent(part).replace(/%(3A|2F|2C|40)/g, decodeURIComponent))).join('')
+/** Leaves what is easy to read as it is. */
+const encode = (text: string) => encodeURIComponent(text).replace(/%(3A|2F|2C|40)/g, decodeURIComponent)
 
 export function queryOf(url: string): Pair[] {
   const at = url.indexOf('?')
@@ -62,7 +58,7 @@ export function withQuery(url: string, all: Pair[]): string {
 export function addressOf(r: Req): string {
   if (r.to) return `http://localhost:${r.to.port}${r.url.startsWith('/') ? '' : '/'}${r.url}`
   const url = r.url.trim()
-  return !url || /^(https?:\/\/|\{\{)/i.test(url) ? url : `http://${url}`
+  return !url || /^https?:\/\//i.test(url) ? url : `http://${url}`
 }
 /** Says if a whole address leads to this Pi, and to which port. */
 export function hereOf(url: string): { port: number; rest: string } | null {
@@ -70,34 +66,21 @@ export function hereOf(url: string): { port: number; rest: string } | null {
   return m ? { port: Number(m[1] ?? 80), rest: m[2] || '/' } : null
 }
 
-// ---- values
-
-const NAME = /\{\{\s*([\w.-]+)\s*\}\}/g
-export const fill = (text: string, values: Value[]) => text.replace(NAME, (all, name) => { const v = values.find((v) => v.name === name); return v && !v.secret ? v.value : all })
-/** Names in the request that nobody gave a value. */
-export function missingIn(r: Req, values: Value[]): string[] {
-  const text = JSON.stringify([r.url, r.headers.filter((h) => h.on), r.auth, r.body.kind === 'form' ? r.body.form : r.body.text])
-  return [...new Set([...text.matchAll(NAME)].map((m) => m[1]!))].filter((name) => !values.some((v) => v.name === name))
-}
-
 // ---- curl
 
 const quote = (text: string) => (/^[\w./:@%+=,-]+$/.test(text) ? text : `'${text.replace(/'/g, `'\\''`)}'`)
-export function toCurl(r: Req, values: Value[]): string {
-  const f = (text: string) => fill(text, values)
+export function toCurl(r: Req): string {
   const line = ['curl']
   if (r.method !== (takesBody(r.method) && r.body.kind !== 'none' ? 'POST' : 'GET')) line.push(r.method === 'HEAD' ? '-I' : `-X ${r.method}`)
-  line.push(quote(f(addressOf(r))))
-  if (r.auth.kind === 'token') line.push(`-H ${quote(`Authorization: Bearer ${f(r.auth.token)}`)}`)
-  if (r.auth.kind === 'basic') line.push(`-u ${quote(`${f(r.auth.user)}:${f(r.auth.password)}`)}`)
+  line.push(quote(addressOf(r)))
   const own = r.headers.filter((h) => h.on && h.name)
-  for (const h of own) line.push(`-H ${quote(`${h.name}: ${f(h.value)}`)}`)
+  for (const h of own) line.push(`-H ${quote(`${h.name}: ${h.value}`)}`)
   if (takesBody(r.method)) {
     const { kind, text, form, file } = r.body
     const type = (is: string) => { if (!own.some((h) => h.name.toLowerCase() === 'content-type')) line.push(`-H ${quote(`Content-Type: ${is}`)}`) }
-    if (kind === 'json') { type('application/json'); line.push(`--data-raw ${quote(f(text))}`) }
-    if (kind === 'text') { type('text/plain'); line.push(`--data-raw ${quote(f(text))}`) }
-    if (kind === 'form') for (const p of form.filter((p) => p.on && p.name)) line.push(`--data-urlencode ${quote(`${p.name}=${f(p.value)}`)}`)
+    if (kind === 'json') { type('application/json'); line.push(`--data-raw ${quote(text)}`) }
+    if (kind === 'text') { type('text/plain'); line.push(`--data-raw ${quote(text)}`) }
+    if (kind === 'form') for (const p of form.filter((p) => p.on && p.name)) line.push(`--data-urlencode ${quote(`${p.name}=${p.value}`)}`)
     if (kind === 'file' && file) line.push(`--data-binary ${quote(`@${file}`)}`)
   }
   return line.join(' \\\n  ')
@@ -123,13 +106,13 @@ export function fromCurl(line: string): Partial<Req> | null {
   const [first, ...rest] = words(line.trim())
   if (first !== 'curl') return null
   let method = '', url = '', json = false, inQuery = false
-  const headers: Pair[] = [], data: string[] = [], auth: Auth = { kind: 'none', token: '', user: '', password: '' }
+  const headers: Pair[] = [], data: string[] = []
   let file: string | null = null
   const OPTIONS: Record<string, (value: string) => void> = {
     '-X': (v) => { method = v.toUpperCase() }, '--request': (v) => { method = v.toUpperCase() },
     '-H': (v) => { const at = v.indexOf(':'); if (at > 0) headers.push(pair(v.slice(0, at).trim(), v.slice(at + 1).trim())) },
     '-d': (v) => { data.push(v) }, '--json': (v) => { data.push(v); json = true }, '--data-binary': (v) => { if (v.startsWith('@')) file = v.slice(1); else data.push(v) },
-    '-u': (v) => { const [user = '', ...more] = v.split(':'); Object.assign(auth, { kind: 'basic', user, password: more.join(':') }) },
+    '-u': (v) => { headers.push(pair('Authorization', `Basic ${btoa(String.fromCharCode(...new TextEncoder().encode(v)))}`)) },
     '-A': (v) => { headers.push(pair('User-Agent', v)) }, '-b': (v) => { headers.push(pair('Cookie', v)) }, '-e': (v) => { headers.push(pair('Referer', v)) }, '--url': (v) => { url = v },
     '-o': () => {}, '-m': () => {}, '--max-time': () => {}, '--connect-timeout': () => {}, '-x': () => {}, '--proxy': () => {},
   }
@@ -146,8 +129,6 @@ export function fromCurl(line: string): Partial<Req> | null {
     else if (!word.startsWith('-')) url ||= word
   }
   if (!url) return null
-  const at = headers.findIndex((h) => h.name.toLowerCase() === 'authorization' && /^bearer /i.test(h.value))
-  if (at >= 0) Object.assign(auth, { kind: 'token', token: headers.splice(at, 1)[0]!.value.slice(7).trim() })
   let text = data.join('&')
   if (inQuery && text) { url += (url.includes('?') ? '&' : '?') + text; text = '' }
   const kind = headers.findIndex((h) => h.name.toLowerCase() === 'content-type')
@@ -159,10 +140,10 @@ export function fromCurl(line: string): Partial<Req> | null {
   else if (text) Object.assign(body, { kind: 'text', text })
   // The kind of body says this already.
   if (kind >= 0 && (body.kind === 'json' || body.kind === 'form')) headers.splice(kind, 1)
-  return { method: method || (text || file ? 'POST' : 'GET'), url: /^https?:\/\//i.test(url) ? url : `http://${url}`, to: null, off: [], headers, body, auth }
+  return { method: method || (text || file ? 'POST' : 'GET'), url: /^https?:\/\//i.test(url) ? url : `http://${url}`, to: null, off: [], headers, body }
 }
 
-/** The same JSON in good order, or null if it is none. {{name}} without quotes around it is none either. */
+/** The same JSON in good order, or null if it is none. */
 export function tidy(text: string): string | null {
   try { return JSON.stringify(JSON.parse(text), null, 2) } catch { return null }
 }

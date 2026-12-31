@@ -4,7 +4,6 @@ import { pi } from 'kit'
 import { ago, appOf, span, toneOf, useKarvan, type Karvan } from './data'
 import { Address, AnswerView, chooseMethod, Editor, Method, moreOf, partsOf, Route, saveTo, Tabs, TargetButton, Targets, type Part } from './Parts'
 import { titleOf, type Req } from './request'
-import { Scene } from './Scene'
 
 export function Phone() {
   const k = useKarvan()
@@ -19,7 +18,7 @@ function Home({ k, show }: { k: Karvan; show: (r: Req | null) => void }) {
   const groups = k.collections.map((c) => ({ c, all: c.requests.filter((r) => `${titleOf(r)} ${where(r)} ${c.name}`.toLowerCase().includes(needle)) })).filter((g) => g.all.length)
   return (
     <div className="phone-page">
-      <header className="hero"><Scene trip={null} /><div className="bar"><div className="bar-title"><h1>Karvan</h1><small>Requests from {pi.device.name}</small></div></div></header>
+      <header className="hero glow"><div className="bar"><div className="bar-title"><h1>Karvan</h1><small>Requests from {pi.device.name}</small></div></div></header>
       <div className="scroll home">
         <label className="find"><Icon name="search" size={20} /><input value={find} placeholder="Find a request" aria-label="Find a request" onInput={(e) => setFind(e.currentTarget.value)} /></label>
         {!needle && k.recent.length > 0 && <section><h2>Recent</h2><ul className="card">{k.recent.slice(0, 3).map((r) => <Line key={r.id} r={r.request} note={`${r.status === null ? 'did not arrive' : span(r.ms)}, ${ago(r.at)}`} end={<em className={r.status === null ? 'bad' : toneOf(r.status)}>{r.status ?? '–'}</em>} run={() => show(r.request)} />)}</ul></section>}
@@ -39,12 +38,12 @@ function One({ k, close }: { k: Karvan; close: () => void }) {
   const go = () => { setSide('answer'); void k.go() }
   return (
     <div className="phone-page">
-      <header className="hero one"><Scene trip={k.trip} /><button className="icon-button corner" aria-label="Back" onClick={close}><Icon name="back" size={24} /></button>
+      <header className={`hero one glow${k.trip?.is === 'going' ? ' going' : ''}`}><button className="icon-button corner" aria-label="Back" onClick={close}><Icon name="back" size={24} /></button>
         <div className="bar"><div className="bar-title"><h1>{titleOf(k.now)}</h1><small>{k.home?.name ?? 'Not saved yet'}</small></div>{k.changed && <button className="text-button" onClick={(e) => void saveTo(k, e)}>Save</button>}<button className="icon-button" aria-label="More" onClick={(e) => void moreOf(k, e)}><Icon name="dots" size={24} /></button></div></header>
       <div className="switch"><Tabs label="Request or answer" now={side} choose={setSide} all={[{ id: 'request', name: 'Request' }, { id: 'answer', name: 'Answer', note: k.trip?.is === 'here' && k.trip.answer.status }]} /></div>
       {side === 'answer' ? <div className="scroll answer" aria-live="polite"><AnswerView k={k} /></div> : (
         <div className="scroll">
-          <div className="address"><div><button type="button" className={`verb m-${k.now.method}`} aria-label={`Method: ${k.now.method}`} onClick={(e) => void chooseMethod(k, e)}>{k.now.method}<i className="turn"><Icon name="chevron" size={14} /></i></button><TargetButton r={k.now} open={picks} flip={() => setPicks(true)} /></div><Address k={k} /></div>
+          <div className="address"><i className="halo" /><div><button type="button" className={`verb m-${k.now.method}`} aria-label={`Method: ${k.now.method}`} onClick={(e) => void chooseMethod(k, e)}>{k.now.method}<i className="turn"><Icon name="chevron" size={14} /></i></button><TargetButton r={k.now} open={picks} flip={() => setPicks(true)} /></div><Address k={k} /></div>
           <Route k={k} />
           <div className="part-tabs"><Tabs label="Parts of the request" now={part} choose={setPart} all={partsOf(k)} /></div>
           <Editor k={k} part={part} />

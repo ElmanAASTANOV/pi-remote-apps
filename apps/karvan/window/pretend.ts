@@ -1,6 +1,6 @@
 /** Stands in for the Pi while the design is looked at. The program in Rust takes its place. */
 import { PiError } from 'kit'
-import { addressOf, fill, hereOf, newRequest, pair, type Collection, type Req, type Value } from './request'
+import { addressOf, hereOf, newRequest, pair, type Collection, type Req } from './request'
 
 export interface App { name: string; title: string; port: number; running: boolean; address: string | null }
 export interface Times { find: number; reach: number; safe: number; wait: number; load: number }
@@ -16,22 +16,22 @@ export const PORTS = [8095, 9090]
 
 const json = (value: unknown) => JSON.stringify(value, null, 2)
 const body = (kind: 'json' | 'form', text = '', form: Req['body']['form'] = []) => ({ kind, text, form, file: null })
-const token = { kind: 'token' as const, token: '{{token}}', user: '', password: '' }
+const key = pair('Authorization', 'Bearer demo-3f9a1c')
 const shop = { app: 'shop', port: 3000 }, weather = { app: 'weather', port: 8000 }
 export const SAMPLE: Collection[] = [
-  { id: 'c1', name: 'Shop', values: [{ name: 'token', value: '', secret: true }, { name: 'customer', value: 'lena', secret: false }], requests: [
-    newRequest({ id: 'orders', name: 'All orders', to: shop, url: '/api/orders?customer={{customer}}&limit=20', auth: token, headers: [pair('Accept', 'application/json')], off: [{ ...pair('status', 'open', false), at: 2 }] }),
-    newRequest({ id: 'order', name: 'New order', method: 'POST', to: shop, url: '/api/orders', auth: token, body: body('json', json({ customer: '{{customer}}', items: [{ sku: 'tea-green', count: 2 }], gift: true })) }),
-    newRequest({ id: 'price', name: 'Change a price', method: 'PATCH', to: shop, url: '/api/items/tea-green', auth: token, body: body('json', json({ price: 6.5 })) }),
-    newRequest({ id: 'cancel', name: 'Cancel an order', method: 'DELETE', to: shop, url: '/api/orders/1042', auth: token }),
+  { id: 'c1', name: 'Shop', requests: [
+    newRequest({ id: 'orders', name: 'All orders', to: shop, url: '/api/orders?customer=lena&limit=20', headers: [key, pair('Accept', 'application/json')], off: [{ ...pair('status', 'open', false), at: 2 }] }),
+    newRequest({ id: 'order', name: 'New order', method: 'POST', to: shop, url: '/api/orders', headers: [key], body: body('json', json({ customer: 'lena', items: [{ sku: 'tea-green', count: 2 }], gift: true })) }),
+    newRequest({ id: 'price', name: 'Change a price', method: 'PATCH', to: shop, url: '/api/items/tea-green', headers: [key], body: body('json', json({ price: 6.5 })) }),
+    newRequest({ id: 'cancel', name: 'Cancel an order', method: 'DELETE', to: shop, url: '/api/orders/1042', headers: [key] }),
     newRequest({ id: 'picture', name: 'Picture of an item', to: shop, url: '/img/tea-green.svg' }),
   ] },
-  { id: 'c2', name: 'Weather', values: [], requests: [
+  { id: 'c2', name: 'Weather', requests: [
     newRequest({ id: 'now', name: 'Right now', to: weather, url: '/now' }),
     newRequest({ id: 'old', name: 'Old address', to: weather, url: '/v1/now' }),
     newRequest({ id: 'slow', name: 'Whole year', to: weather, url: '/history?days=365' }),
   ] },
-  { id: 'c3', name: 'Outside', values: [], requests: [
+  { id: 'c3', name: 'Outside', requests: [
     newRequest({ id: 'zen', name: 'A word from GitHub', url: 'https://api.github.com/zen' }),
     newRequest({ id: 'post', name: 'Blog posts', to: { app: 'blog', port: 4321 }, url: '/feed.json' }),
   ] },
@@ -44,8 +44,8 @@ const ORDERS = { total: 3, orders: [
   { id: 1042, customer: 'lena', paid: false, total: 41, items: [{ sku: 'pot-iron', count: 1 }], note: null },
 ] }
 
-function answerTo(r: Req, values: Value[]): Answer {
-  const url = fill(addressOf(r), values), here = hereOf(url)
+function answerTo(r: Req): Answer {
+  const url = addressOf(r), here = hereOf(url)
   const far = !here, safe = url.startsWith('https:')
   const make = (status: number, type: string, text: string | null, more: [string, string][] = [], wait = 18): Answer => ({
     status, text, image: null, bytes: text ? new TextEncoder().encode(text).length : 0,
@@ -73,10 +73,10 @@ function answerTo(r: Req, values: Value[]): Answer {
   }
   return as(404, { error: 'not_found', path })
 }
-export async function send(r: Req, values: Value[]): Promise<Answer> {
+export async function send(r: Req): Promise<Answer> {
   const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
   try {
-    const answer = answerTo(r, values)
+    const answer = answerTo(r)
     // Long enough to see how it looks. The real one is as fast as the app.
     await wait(Math.max(700, answer.times.wait))
     return answer

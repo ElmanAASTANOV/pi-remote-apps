@@ -4,7 +4,6 @@ import { Icon } from 'kit/parts'
 import { ago, span, toneOf, useKarvan, type Karvan } from './data'
 import { Address, AnswerView, chooseMethod, Editor, IconButton, Method, moreOf, partsOf, Route, saveTo, Tabs, TargetButton, Targets, type Part } from './Parts'
 import { titleOf, type Collection, type Req } from './request'
-import { Scene } from './Scene'
 
 export function Desk() {
   const k = useKarvan()
@@ -24,8 +23,7 @@ export function Desk() {
     <div className="desk-page">
       <Side k={k} />
       <main>
-        <header className="top">
-          <Scene trip={k.trip} />
+        <header className={`top glow${k.trip?.is === 'going' ? ' going' : ''}`}>
           <div className="top-row">
             <div className="name"><small>{k.home?.name ?? 'Not saved yet'}</small><input value={k.now.name} placeholder={titleOf(k.now)} aria-label="Name of the request" spellcheck={false} onInput={(e) => k.change({ name: e.currentTarget.value })} /></div>
             <span className="space" />
@@ -33,6 +31,7 @@ export function Desk() {
             <IconButton name="dots" label="More" run={(e) => void moreOf(k, e)} />
           </div>
           <form className="address" onSubmit={(e) => { e.preventDefault(); void k.go() }}>
+            <i className="halo" />
             <button type="button" className={`verb m-${k.now.method}`} aria-label={`Method: ${k.now.method}`} onClick={(e) => void chooseMethod(k, e)}>{k.now.method}<i className="turn"><Icon name="chevron" size={12} /></i></button>
             <TargetButton r={k.now} open={picks} flip={() => setPicks(!picks)} />
             <Address k={k} />
