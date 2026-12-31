@@ -2,7 +2,7 @@
 use std::{env, fmt::Write as _, fs, io::Write as _, path::Path};
 
 /// One scope, in this order.
-const SCRIPTS: [&str; 11] = ["base.js", "cards.js", "series.js", "home.js", "movie.js", "search.js", "player.js", "choice.js", "upload.js", "mine.js", "main.js"];
+const SCRIPTS: [&str; 12] = ["texts.js", "base.js", "cards.js", "series.js", "home.js", "movie.js", "search.js", "player.js", "choice.js", "upload.js", "mine.js", "main.js"];
 
 fn hash(b: &[u8]) -> u64 {
     b.iter().fold(0xcbf29ce484222325, |h, x| (h ^ *x as u64).wrapping_mul(0x100000001b3))
@@ -50,8 +50,14 @@ fn main() {
     let icon = add("icon.svg", "image/svg+xml", read("icon.svg").as_bytes(), true);
     let page = page.replace("{{css}}", &css).replace("{{js}}", &js).replace("{{icon}}", &icon);
     table.push_str("];\n");
-    let page = tidy(&page);
-    fs::write(Path::new(&out).join("page.gz"), gzip(page.as_bytes())).unwrap();
-    writeln!(table, "pub static PAGE: &[u8] = include_bytes!({:?});\npub static PAGE_TAG: &str = \"\\\"{:x}\\\"\";", format!("{out}/page.gz"), hash(page.as_bytes())).unwrap();
+    // The script finds its language in the page, so there is one for each that Pi Remote has. English is the first.
+    table.push_str("pub static PAGES: &[Page] = &[\n");
+    for language in ["en", "de", "az"] {
+        let page = tidy(&page).replacen("<html lang=\"en\">", &format!("<html lang=\"{language}\">"), 1);
+        let file = format!("{out}/page-{language}.gz");
+        fs::write(&file, gzip(page.as_bytes())).unwrap();
+        writeln!(table, "Page {{ language: {language:?}, tag: \"\\\"{:x}\\\"\", body: include_bytes!({file:?}) }},", hash(page.as_bytes())).unwrap();
+    }
+    table.push_str("];\n");
     fs::write(Path::new(&out).join("assets.rs"), table).unwrap();
 }

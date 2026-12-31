@@ -31,6 +31,10 @@ enum Question {
     Folder { folder: String },
 }
 
+/// The language that the person has in Pi Remote, which goes with each question. An old one doesn't say it.
+#[derive(Deserialize)]
+struct Speaks { language: Option<String> }
+
 pub type Failure = (&'static str, String);
 fn line_of(says: std::result::Result<Value, Failure>) -> String {
     let says = match says { Ok(ok) => json!({ "ok": ok }), Err((kind, message)) => json!({ "error": { "kind": kind, "message": message } }) };
@@ -83,6 +87,7 @@ fn talk(mut stream: UnixStream, app: &App, owner: Option<u32>) -> std::io::Resul
     let says = if !asks(&stream).is_some_and(|who| who == 0 || Some(who) == owner) {
         Err(("denied", "Somebody else added this app, so only they can look after it".into()))
     } else {
+        if let Ok(Speaks { language: Some(language) }) = serde_json::from_str(&text) && let Err(e) = app.speak(&language) { eprintln!("{e:#}") }
         serde_json::from_str(&text).map_err(|e| ("invalid", format!("The question can't be read: {e}"))).and_then(|q| answer(app, q))
     };
     stream.write_all(line_of(says).as_bytes())
@@ -125,7 +130,7 @@ fn reply(data: &Path, line: &str) -> std::result::Result<String, Failure> {
     let open = |folder: &Value| places::prepare(folder.as_str().unwrap_or_default(), fs::metadata(data).map_err(|_| ("missing", "The app is not on this device any more".to_string()))?.uid());
     match serde_json::from_value(question.clone()).map_err(|e| ("invalid", format!("Nobody knows this question: {e}")))? {
         Question::Look => {
-            let now = match pass_on(data, &json!({ "do": "state" }), Duration::ZERO) {
+            let now = match pass_on(data, &json!({ "do": "state", "language": question["language"] }), Duration::ZERO) {
                 Ok(says) => { let says: Value = serde_json::from_str(&says).map_err(other)?; if says["error"].is_object() { return Ok(format!("{says}\n")) } says["ok"].clone() }
                 Err(_) => Value::Null,
             };

@@ -8,7 +8,13 @@ use std::{fs, io::{ErrorKind, Write}, os::unix::fs::OpenOptionsExt, path::{Path,
 pub const NAME: &str = "settings.json";
 
 #[derive(Default, Clone, Serialize, Deserialize)]
-pub struct Settings { pub folder: Option<PathBuf>, pub lock: Option<Lock> }
+pub struct Settings {
+    pub folder: Option<PathBuf>,
+    pub lock: Option<Lock>,
+    /// Of the page. Empty as long as no window told it.
+    #[serde(default)]
+    pub language: String,
+}
 
 impl Settings {
     pub fn read(data: &Path) -> Result<Settings> {

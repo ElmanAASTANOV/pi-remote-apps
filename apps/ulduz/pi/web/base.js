@@ -119,14 +119,18 @@ function clock(s) {
 function length(s) {
   if (!s) return "";
   const m = Math.max(1, Math.round(s / 60));
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60 ? m % 60 + " min" : ""}`.trim();
+  const of = { h: Math.floor(m / 60), m: m % 60 };
+  return m < 60 ? tr("{m} min", { m }) : tr(of.m ? "{h} h {m} min" : "{h} h", of);
 }
 // by width, because wide films are cut in height
 const quality = m => !m.width ? "" : m.width >= 3000 ? "4K" : m.width >= 1800 ? "Full HD" : m.width >= 1200 ? "HD" : "SD";
-const weight = b => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`;
-const names = (() => { try { return new Intl.DisplayNames(["en"], { type: "language" }); } catch { return null; } })();
+const weight = b => b >= 1e9 ? `${decimal(b / 1e9)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`;
+// a browser that lacks the names in Azerbaijani would give them in a language of its own, so the usual ones stand here
+const AZ = { az: "Azərbaycan dili", en: "İngilis dili", de: "Alman dili", tr: "Türk dili", ru: "Rus dili", uk: "Ukrayna dili", fr: "Fransız dili", es: "İspan dili", it: "İtalyan dili", pt: "Portuqal dili", pl: "Polyak dili", nl: "Niderland dili", ka: "Gürcü dili", fa: "Fars dili", ar: "Ərəb dili", hi: "Hind dili", ja: "Yapon dili", ko: "Koreya dili", zh: "Çin dili", sv: "İsveç dili", da: "Danimarka dili", no: "Norveç dili", fi: "Fin dili", el: "Yunan dili", he: "İvrit dili" };
+const names = (() => { try { return new Intl.DisplayNames([LANGUAGE === "de" ? "de" : "en"], { type: "language" }); } catch { return null; } })();
 function language(code) {
-  if (!code || code === "und") return "Unknown language";
+  if (!code || code === "und") return tr("Unknown language");
+  if (LANGUAGE === "az" && AZ[code.split("-")[0]]) return AZ[code.split("-")[0]];
   try { const n = names.of(code); return n === code ? code.toUpperCase() : n[0].toUpperCase() + n.slice(1); } catch { return code[0].toUpperCase() + code.slice(1); }
 }
 const facts = m => h("p.facts", {}, m.year && h("span", {}, String(m.year)), m.seconds && h("span", {}, length(m.seconds)), quality(m) && h("span.badge", {}, quality(m)));
@@ -143,5 +147,5 @@ function trouble(m) {
   const bad = list.find(c => !probe.canPlayType(`video/mp4; codecs="${c}"`));
   if (!bad) return null;
   const name = CODECS[bad.split(".")[0]] || bad;
-  return bad === list[0] ? `This browser can’t show the picture of this film (${name}).` : `This browser can’t play the sound of this film (${name}).`;
+  return bad === list[0] ? tr("This browser can’t show the picture of this film ({codec}).", { codec: name }) : tr("This browser can’t play the sound of this film ({codec}).", { codec: name });
 }

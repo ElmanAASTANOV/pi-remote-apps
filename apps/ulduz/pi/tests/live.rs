@@ -340,6 +340,27 @@ fn chooses_the_password_only_in_the_window() {
 }
 
 #[test]
+fn speaks_the_language_of_the_window() {
+    let mut k = Ulduz::start("speaks");
+    let page = |k: &Ulduz| String::from_utf8(k.get("/", "").1).unwrap();
+    assert!(page(&k).contains("<html lang=\"en\">"));
+    let old = header(&k.get("/", "").0, "ETag").unwrap().to_string();
+    k.ask(json!({ "do": "look", "language": "de" }));
+    assert!(page(&k).contains("<html lang=\"de\">"));
+    // a browser that kept the page gets the new one
+    assert!(k.get("/", &format!("If-None-Match: {old}\r\n")).0.starts_with("HTTP/1.1 200"));
+    // an old Pi Remote says none, and one that nobody knows changes nothing
+    k.ask(json!({ "do": "state" }));
+    k.ask(json!({ "do": "state", "language": "xx" }));
+    k.again();
+    assert!(page(&k).contains("<html lang=\"de\">"), "it still knows after a restart");
+    // nor can another person on the device choose it
+    k.ask_as("daemon", json!({ "do": "state", "language": "az" }));
+    assert!(page(&k).contains("<html lang=\"de\">"));
+    k.login();
+}
+
+#[test]
 fn opens_one_folder_and_nothing_else() {
     let k = Ulduz::bare("rights");
     let home = k.dir.join("home");

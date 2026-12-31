@@ -20,20 +20,20 @@ function player(m) {
   // ---- what is on the screen ----
   const toggle = h("button.main", { type: "button", onclick: () => flip() }, icon("play"), icon("pause"));
   const knob = h("i.knob"), done = h("i.done"), ready = h("i.ready"), bubble = h("output.bubble"), left = h("span.time");
-  const line = h("div.line", { role: "slider", tabindex: 0, "aria-label": "Position", "aria-valuemin": 0 }, h("div.rail", {}, ready, done, knob), bubble);
-  const volume = h("input.volume", { type: "range", min: 0, max: 1, step: .05, "aria-label": "Volume" });
-  const mute = iconButton("sound", "Mute", () => setMuted(!video.muted));
-  const wordsButton = iconButton("words", "Sound and subtitles", () => openMenu("words"));
-  const speedButton = iconButton("speed", "Speed", () => openMenu("speed"));
-  const smallButton = document.pictureInPictureEnabled && iconButton("small", "Small window", () => small());
-  const fullButton = iconButton("full", "Full screen", () => full());
+  const line = h("div.line", { role: "slider", tabindex: 0, "aria-label": tr("Position"), "aria-valuemin": 0 }, h("div.rail", {}, ready, done, knob), bubble);
+  const volume = h("input.volume", { type: "range", min: 0, max: 1, step: .05, "aria-label": tr("Volume") });
+  const mute = iconButton("sound", tr("Mute"), () => setMuted(!video.muted));
+  const wordsButton = iconButton("words", tr("Sound and subtitles"), () => openMenu("words"));
+  const speedButton = iconButton("speed", tr("Speed"), () => openMenu("speed"));
+  const smallButton = document.pictureInPictureEnabled && iconButton("small", tr("Small window"), () => small());
+  const fullButton = iconButton("full", tr("Full screen"), () => full());
   const place = h("div.menu", { hidden: true }), subs = h("div.subs"), spin = h("div.wait", {}, mark("spin")), after = h("div.after", { hidden: true }), oops = h("div.oops", { hidden: true, role: "alert" });
   const jumpLeft = h("div.jump.l", {}, icon("left"), h("span")), jumpRight = h("div.jump.r", {}, icon("right"), h("span"));
   const still = h("canvas.still", { hidden: true });
   const behind = m.wide || m.cover ? art(m, "100vw", "wide", true) : null;
   const ui = h("div.ui", {},
-    h("div.head", {}, iconButton("back", "Back", () => leave("/")), h("div.what", {}, h("b", {}, m.title), m.year && h("span", {}, String(m.year)))),
-    h("div.middle", {}, iconButton("back10", "10 seconds back", () => jump(-STEP), ".big"), toggle, iconButton("on10", "10 seconds forward", () => jump(STEP), ".big")),
+    h("div.head", {}, iconButton("back", tr("Back"), () => leave("/")), h("div.what", {}, h("b", {}, m.title), m.year && h("span", {}, String(m.year)))),
+    h("div.middle", {}, iconButton("back10", tr("10 seconds back"), () => jump(-STEP), ".big"), toggle, iconButton("on10", tr("10 seconds forward"), () => jump(STEP), ".big")),
     h("div.foot", {},
       h("div.where", {}, line, left),
       h("div.tools", {}, h("div.loud", {}, mute, volume), h("span.gap"), wordsButton, speedButton, smallButton, fullButton)),
@@ -50,7 +50,7 @@ function player(m) {
   function flip() { if (ended) return again(); video.paused ? begin() : video.pause(); wake(); }
   function state() {
     box.classList.toggle("paused", video.paused);
-    toggle.setAttribute("aria-label", video.paused ? "Play" : "Pause");
+    toggle.setAttribute("aria-label", video.paused ? tr("Play") : tr("Pause"));
     if (video.paused) box.classList.remove("waiting");
   }
   let heap = 0, heapAt = 0;
@@ -78,7 +78,7 @@ function player(m) {
     left.textContent = "−" + clock(d - t);
     line.setAttribute("aria-valuemax", Math.floor(d));
     line.setAttribute("aria-valuenow", Math.floor(t));
-    line.setAttribute("aria-valuetext", `${clock(t)} of ${clock(d)}`);
+    line.setAttribute("aria-valuetext", tr("{at} of {all}", { at: clock(t), all: clock(d) }));
     let end = 0;
     for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= t + 1) end = Math.max(end, video.buffered.end(i));
     line.style.setProperty("--ready", clamp(end / d, 0, 1));
@@ -130,10 +130,10 @@ function player(m) {
     let there = null;
     try { there = await fetch(`/video/${m.id}`, { method: "HEAD", cache: "no-store" }); } catch { /* the network is gone */ }
     if (ears.signal.aborted) return;
-    if (there?.status === 404) return fail("This film is no longer here", "Its file was moved or deleted, or its disk is not plugged in.");
-    if (there?.ok && tries >= 1) return fail("This film doesn’t play here", trouble(m) || "This browser doesn’t know the format of this film, or the file is damaged. Another browser may play it.");
+    if (there?.status === 404) return fail(tr("This film is no longer here"), tr("Its file was moved or deleted, or its disk is not plugged in."));
+    if (there?.ok && tries >= 1) return fail(tr("This film doesn’t play here"), trouble(m) || tr("This browser doesn’t know the format of this film, or the file is damaged. Another browser may play it."));
     tries += there?.ok ? 1 : 0;
-    if (!there) say("Connection lost. Trying again…");
+    if (!there) say(tr("Connection lost. Trying again…"));
     retry = setTimeout(() => {
       video.src = `/video/${m.id}`;
       on(video, "loadedmetadata", () => { video.currentTime = at; if (wanted) begin(); }, { once: true });
@@ -142,7 +142,7 @@ function player(m) {
   function fail(title, text) {
     flow();
     box.classList.add("broken");
-    oops.replaceChildren(h("h1", {}, title), h("p", {}, text), h("button.button.white", { type: "button", onclick: () => leave("/") }, "Back"));
+    oops.replaceChildren(h("h1", {}, title), h("p", {}, text), h("button.button.white", { type: "button", onclick: () => leave("/") }, tr("Back")));
     oops.hidden = false;
     $("button", oops).focus();
   }
@@ -205,8 +205,8 @@ function player(m) {
   function loud() {
     const silent = video.muted || video.volume === 0;
     mute.replaceChildren(icon(silent ? "quiet" : "sound"));
-    mute.setAttribute("aria-label", silent ? "Sound on" : "Mute");
-    mute.title = silent ? "Sound on" : "Mute";
+    mute.setAttribute("aria-label", silent ? tr("Sound on") : tr("Mute"));
+    mute.title = silent ? tr("Sound on") : tr("Mute");
     volume.value = silent ? 0 : video.volume;
     volume.style.setProperty("--at", volume.value);
     memory.set("volume", { level: video.volume, muted: video.muted });
@@ -226,12 +226,12 @@ function player(m) {
       if (!ask) return void video.webkitEnterFullscreen?.();
       await ask.call(box);
       await screen.orientation?.lock?.("landscape").catch(() => {});
-    } catch { say("This browser doesn’t allow full screen here"); }
+    } catch { say(tr("This browser doesn’t allow full screen here")); }
   }
-  const fullChanged = () => { fullButton.replaceChildren(icon(isFull() ? "unfull" : "full")); fullButton.title = isFull() ? "Leave full screen" : "Full screen"; fullButton.setAttribute("aria-label", fullButton.title); };
+  const fullChanged = () => { fullButton.replaceChildren(icon(isFull() ? "unfull" : "full")); fullButton.title = isFull() ? tr("Leave full screen") : tr("Full screen"); fullButton.setAttribute("aria-label", fullButton.title); };
   on(document, "fullscreenchange", fullChanged);
   on(document, "webkitfullscreenchange", fullChanged);
-  async function small() { try { document.pictureInPictureElement ? await document.exitPictureInPicture() : await video.requestPictureInPicture(); } catch { say("The small window works once the film is playing"); } }
+  async function small() { try { document.pictureInPictureElement ? await document.exitPictureInPicture() : await video.requestPictureInPicture(); } catch { say(tr("The small window works once the film is playing")); } }
 
   // ---- subtitles: the browser times them, Ulduz draws them ----
   const style = memory.get("subtitles", { size: "m", look: "shadow" });
@@ -256,7 +256,7 @@ function player(m) {
       if (chosen !== n) return;
       for (const c of cues) track.addCue(new VTTCue(c.from, c.to, c.text));
       drawWords();
-    } catch { if (chosen === n) { chosen = -1; say("Could not read these subtitles"); } }
+    } catch { if (chosen === n) { chosen = -1; say(tr("Could not read these subtitles")); } }
   }
   const wish = memory.get("words", { on: false });
   if (wish.on) { const n = m.subtitles.findIndex(s => s.lang === wish.lang && !s.forced); if (n >= 0) choose(n); }
@@ -268,23 +268,23 @@ function player(m) {
   function choice(text, active, pick, note) { return h("button.choice", { type: "button", role: "menuitemradio", "aria-checked": String(active), onclick: () => { pick(); fill(); } }, icon("check"), h("span", {}, text, note && h("small", {}, note))); }
   function fill() {
     const focus = $$("button", place).indexOf(document.activeElement);
-    if (menu === "speed") place.replaceChildren(h("div.col", {}, h("h2", {}, "Speed"), SPEEDS.map(s => choice(s === 1 ? "Normal" : `${s}×`, video.playbackRate === s, () => { video.playbackRate = s; memory.set("speed", s); }))));
+    if (menu === "speed") place.replaceChildren(h("div.col", {}, h("h2", {}, tr("Speed")), SPEEDS.map(s => choice(s === 1 ? tr("Normal") : `${s}×`, video.playbackRate === s, () => { video.playbackRate = s; memory.set("speed", s); }))));
     else {
       const tracks = soundTracks();
       const several = !tracks && m.sound.length > 1;
       fillWith(place,
-        h("div.col", {}, h("h2", {}, "Sound"),
+        h("div.col", {}, h("h2", {}, tr("Sound")),
           tracks ? tracks.map(t => choice(t.label || language(t.language), t.enabled, () => tracks.forEach(o => (o.enabled = o === t))))
-            : choice(m.sound[0] && m.sound[0] !== "und" ? language(m.sound[0]) : "Original", true, () => {}),
-          several && h("p.note", {}, `The file also has ${[...new Set(m.sound.slice(1).map(language))].join(", ")}. This browser can’t switch the sound.`)),
-        h("div.col", {}, h("h2", {}, "Subtitles"),
-          choice("Off", chosen < 0, () => choose(-1)),
-          m.subtitles.map((s, i) => choice(s.lang ? language(s.lang) : `Subtitles ${i + 1}`, chosen === i, () => choose(i), s.forced && "only foreign parts")),
-          !m.subtitles.length && h("p.note", {}, "Put an .srt file with the name of the film next to it to get subtitles.")),
-        m.subtitles.length > 0 && h("div.col", {}, h("h2", {}, "Size"),
-          h("div.sizes", {}, [["s", "Small"], ["m", "Medium"], ["l", "Large"]].map(([k, n]) => h(`button.size.${k}`, { type: "button", "aria-label": n, title: n, "aria-pressed": String(style.size === k), onclick: () => { style.size = k; keep(); } }, "Aa"))),
-          h("h2", {}, "Style"),
-          [["shadow", "Shadow"], ["box", "Dark box"], ["yellow", "Yellow"]].map(([k, n]) => choice(n, style.look === k, () => { style.look = k; keep(); }))));
+            : choice(m.sound[0] && m.sound[0] !== "und" ? language(m.sound[0]) : tr("Original"), true, () => {}),
+          several && h("p.note", {}, tr("The file also has {languages}. This browser can’t switch the sound.", { languages: [...new Set(m.sound.slice(1).map(language))].join(", ") }))),
+        h("div.col", {}, h("h2", {}, tr("Subtitles")),
+          choice(tr("Off"), chosen < 0, () => choose(-1)),
+          m.subtitles.map((s, i) => choice(s.lang ? language(s.lang) : tr("Subtitles {n}", { n: i + 1 }), chosen === i, () => choose(i), s.forced && tr("only foreign parts"))),
+          !m.subtitles.length && h("p.note", {}, tr("Put an .srt file with the name of the film next to it to get subtitles."))),
+        m.subtitles.length > 0 && h("div.col", {}, h("h2", {}, tr("Size")),
+          h("div.sizes", {}, [["s", tr("Small")], ["m", tr("Medium")], ["l", tr("Large")]].map(([k, n]) => h(`button.size.${k}`, { type: "button", "aria-label": n, title: n, "aria-pressed": String(style.size === k), onclick: () => { style.size = k; keep(); } }, "Aa"))),
+          h("h2", {}, tr("Style")),
+          [["shadow", tr("Shadow")], ["box", tr("Dark box")], ["yellow", tr("Yellow")]].map(([k, n]) => choice(n, style.look === k, () => { style.look = k; keep(); }))));
     }
     $$("button", place)[focus]?.focus();
   }
@@ -313,9 +313,9 @@ function player(m) {
     ended = true;
     progress.drop(m);
     const part = nextPart(m), next = [part, ...similar(m, 3)].filter(Boolean).slice(0, 3), others = next.length ? next : movies.filter(o => o !== m).slice(0, 3);
-    after.replaceChildren(h("div", {}, h("p.kicker", {}, "You watched"), h("h1", {}, m.title),
-      h("div.acts", {}, part && h("a.button.white.card-like", { href: `/watch/${part.id}`, "data-id": part.id }, icon("play"), `Next: ${part.title}`), h(part ? "button.button.glass" : "button.button.white", { type: "button", onclick: again }, icon("again"), "Watch again"), h("button.button.glass", { type: "button", onclick: () => leave("/") }, "Back to all films"))),
-      others.length ? h("div.next", {}, h("h2", {}, "Watch next"), h("div.grid", {}, others.map(o => card(o)))) : "");
+    after.replaceChildren(h("div", {}, h("p.kicker", {}, tr("You watched")), h("h1", {}, m.title),
+      h("div.acts", {}, part && h("a.button.white.card-like", { href: `/watch/${part.id}`, "data-id": part.id }, icon("play"), tr("Next: {title}", { title: part.title })), h(part ? "button.button.glass" : "button.button.white", { type: "button", onclick: again }, icon("again"), tr("Watch again")), h("button.button.glass", { type: "button", onclick: () => leave("/") }, tr("Back to all films")))),
+      others.length ? h("div.next", {}, h("h2", {}, tr("Watch next")), h("div.grid", {}, others.map(o => card(o)))) : "");
     // from here a movie starts in place of this one, so Back still leads home
     on(after, "click", e => { const a = e.target.closest(".card, .card-like"); if (!a) return; e.preventDefault(); e.stopPropagation(); history.replaceState(history.state, "", `/watch/${a.dataset.id}`); render(); });
     after.hidden = false;
@@ -338,7 +338,7 @@ function player(m) {
       ArrowLeft: () => jump(-STEP), ArrowRight: () => jump(STEP),
       ArrowUp: () => louder(.1), ArrowDown: () => louder(-.1),
       f: () => full(), m: () => setMuted(!video.muted),
-      c: () => { if (m.subtitles.length) { const w = memory.get("words", {}), n = m.subtitles.findIndex(s => s.lang === w.lang); choose(chosen < 0 ? Math.max(0, n) : -1); say(chosen < 0 ? "Subtitles off" : `Subtitles: ${language(m.subtitles[chosen].lang)}`); } else say("This film has no subtitles"); },
+      c: () => { if (m.subtitles.length) { const w = memory.get("words", {}), n = m.subtitles.findIndex(s => s.lang === w.lang); choose(chosen < 0 ? Math.max(0, n) : -1); say(chosen < 0 ? tr("Subtitles off") : tr("Subtitles: {language}", { language: language(m.subtitles[chosen].lang) })); } else say(tr("This film has no subtitles")); },
       Escape: () => menu ? closeMenu() : leave("/"),
     }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     // space on a button presses that button
@@ -347,7 +347,7 @@ function player(m) {
     act();
     if (now) wake(video.paused);
   });
-  function louder(by) { video.volume = clamp(Math.round((video.volume + by) * 20) / 20, 0, 1); if (by > 0) video.muted = false; say(`Volume ${Math.round(video.volume * 100)} %`); }
+  function louder(by) { video.volume = clamp(Math.round((video.volume + by) * 20) / 20, 0, 1); if (by > 0) video.muted = false; say(tr("Volume {n} %", { n: Math.round(video.volume * 100) })); }
 
   // ---- keys on headphones and the lock screen ----
   const session = navigator.mediaSession;
