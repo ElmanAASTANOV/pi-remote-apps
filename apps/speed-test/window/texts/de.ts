@@ -87,6 +87,8 @@ export const de: Same<typeof en> = {
   'hint.delay': 'Bis eine Antwort kommt, dauert es lange. Das merkst du bei Anrufen und Spielen.',
   'hint.ssh': 'Über SSH getestet. Ein kleiner Pi verschlüsselt langsam, das Netz selbst kann also schneller sein.',
   'hint.busy': 'Der Prozessor des Pi war die Grenze, weil SSH alles verschlüsselt. Das Netz selbst ist schneller.',
+  'hint.busyNet': 'Der Prozessor des Pi war die Grenze, das Internet selbst kann also schneller sein.',
+  'hint.busyDisk': 'Beim Lesen braucht der Prozessor dieses Pi einen Teil der Zeit. Der Speicher selbst ist schnell genug.',
   'hint.vpn': 'Du bist über ein VPN verbunden, also ist das die Geschwindigkeit des VPN.',
   'hint.small': 'Kleine Dateien: {write} geschrieben und {read} gelesen pro Sekunde. Ein Pi braucht {needWrite} und {needRead}.',
   'signal.strong': 'Starkes WLAN-Signal',

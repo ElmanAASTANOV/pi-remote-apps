@@ -87,6 +87,8 @@ export const az: Same<typeof en> = {
   'hint.delay': 'Cavab gec gəlir. Bunu zənglərdə və oyunlarda hiss edəcəksiniz.',
   'hint.ssh': 'SSH ilə yoxlanılıb. Kiçik Pi yavaş şifrələyir, ona görə şəbəkənin özü daha sürətli ola bilər.',
   'hint.busy': 'Həddi Pi-nin prosessoru qoydu, çünki SSH hər şeyi şifrələyir. Şəbəkənin özü daha sürətlidir.',
+  'hint.busyNet': 'Sürəti Pi-nin prosessoru məhdudlaşdırdı, internetin özü daha sürətli ola bilər.',
+  'hint.busyDisk': 'Oxuma vaxtının bir hissəsini bu Pi-nin prosessoru aparır. Diskin özü kifayət qədər sürətlidir.',
   'hint.vpn': 'VPN ilə qoşulmusunuz, ona görə bu, VPN-in sürətidir.',
   'hint.small': 'Kiçik fayllar: saniyədə {write} yazıldı, {read} oxundu. Pi üçün {needWrite} və {needRead} lazımdır.',
   'signal.strong': 'Wi-Fi siqnalı güclüdür',

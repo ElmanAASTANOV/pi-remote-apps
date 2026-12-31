@@ -81,6 +81,12 @@ test('uses the server that somebody chose, also the next time, and asks no other
   mine.choose(null)
   expect(on.kept.server).toBeUndefined()
 })
+test('remembers if the processor was the limit', async () => {
+  on.says.down = { bits: 9e6, busy: 0.98 }
+  on.says.disk = { ...SAYS.disk, busy: 0.54 }
+  const test = await (await fresh()).start()
+  expect([test!.internet!.busy, test!.disks![0]!.busy]).toEqual([true, 0.54])
+})
 test('takes the nearest if the chosen server is not there any more', async () => {
   on.kept.server = 'closed'
   await (await fresh()).start()

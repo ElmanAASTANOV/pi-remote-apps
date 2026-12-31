@@ -16,6 +16,13 @@ test('says if a disk fits a Pi', () => {
   // One that turns is good for films, and slow for many small files.
   expect(diskLevel({ ...card, kind: 'usb', write: 90, smallWrite: 90 })).toBe('small')
 })
+test('does not blame a card for the processor of a small Pi', () => {
+  // Measured on a Zero W with a good card.
+  const zero = { ...card, write: 20, smallWrite: 644, smallRead: 1188 }
+  expect([diskLevel(zero), diskLevel({ ...zero, busy: 0.54 })]).toEqual(['slow', 'good'])
+  expect(diskLevel({ ...zero, smallRead: 300, busy: 0.99 })).toBe('slow')
+  expect(slow({ internet: { ...net(6), busy: true } })).toBe('nothing')
+})
 test('finds the slow part', () => {
   const [far, near] = [{ signal: -76, rate: 13 }, { signal: -48, rate: 72 }]
   expect(slow({ internet: net(6), home: { ...home, speed: 6 }, wifi: far })).toBe('wifi')

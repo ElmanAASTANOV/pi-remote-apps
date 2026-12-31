@@ -84,6 +84,8 @@ export const en = {
   'hint.delay': 'It takes long to answer. You notice that in calls and games.',
   'hint.ssh': 'Tested through SSH. A small Pi is slow at encrypting, so the network itself may be faster.',
   'hint.busy': 'The processor of the Pi was the limit, since SSH encrypts everything. The network itself is faster.',
+  'hint.busyNet': 'The processor of the Pi was the limit, so the internet itself may be faster.',
+  'hint.busyDisk': 'The processor of this Pi takes part of the time to read. The disk itself is fast enough.',
   'hint.vpn': 'You are connected through a VPN, so this is the speed of the VPN.',
   'hint.small': 'Small files: {write} written and {read} read in a second. A Pi wants {needWrite} and {needRead}.',
   'signal.strong': 'Strong Wi-Fi signal',

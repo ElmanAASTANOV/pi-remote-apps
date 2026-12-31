@@ -38,8 +38,10 @@ const ALL: [(&str, &str, &str, Kind); 12] = [
     ("tokyo", "librespeed.a573.net", "A573", Kind::Libre("/backend/")),
 ];
 /// Two that are this close are the same to people. So the choice does not jump from test to test.
-const ALIKE: f64 = 3.0;
+const ALIKE: f64 = 8.0;
 const TO_FIND: Duration = Duration::from_millis(2500);
+/// Who needs so much longer than the first one is not the nearest.
+const TO_FOLLOW: Duration = Duration::from_millis(700);
 
 /// The tests bring their own: `host:port`, or `host:port/` for one of LibreSpeed, with commas between them. Their names are 0, 1, 2...
 fn all() -> Vec<Server> {
@@ -72,27 +74,35 @@ pub fn nearest() -> Result<Value, Failure> {
         let tell = tell.clone();
         // Nobody waits for those that are slow. When the program ends, they do too.
         std::thread::spawn(move || {
-            let ms = server.find().and_then(|at| server.reach(&at)).map(|(_, to)| (0..3).filter_map(|_| server.greet(to).ok()).fold(f64::MAX, f64::min));
-            let _ = tell.send((server.id, ms));
+            let ms = server.find().and_then(|at| server.reach(&at)).map(|(_, to)| (server.quickest(to), to));
+            let _ = tell.send((server, ms));
         });
     }
     drop(tell);
-    let until = Instant::now() + TO_FIND;
+    let mut until = Instant::now() + TO_FIND;
     let (mut near, mut lost) = (Vec::new(), 0);
-    while let Ok((id, ms)) = hear.recv_timeout(until.saturating_duration_since(Instant::now())) {
+    while let Ok((server, ms)) = hear.recv_timeout(until.saturating_duration_since(Instant::now())) {
         match ms {
-            Ok(ms) if ms < f64::MAX => near.push((id, ms)),
+            Ok((ms, to)) if ms < f64::MAX => {
+                near.push((server, ms, to));
+                until = until.min(Instant::now() + TO_FOLLOW);
+            }
             Err(Failure { kind: "missing", .. }) => lost += 1,
             _ => {}
         }
     }
-    let id = choose(&all.iter().filter_map(|s| near.iter().find(|n| n.0 == s.id)).collect::<Vec<_>>());
+    // All at once they are in each other's way, most of all on a small Pi. So the best few get another turn, one after the other,
+    // and with them the first of the list, which is in most cities.
+    near.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let some = near.into_iter().enumerate().filter(|(n, (server, ..))| *n < 4 || server.id == all[0].id);
+    let near: Vec<_> = some.map(|(_, near)| near).map(|(server, _, to)| (server.quickest(to), server.id)).collect();
+    let id = choose(&all.iter().filter_map(|s| near.iter().find(|n| n.1 == s.id)).collect::<Vec<_>>());
     id.map(|id| json!({ "id": id })).ok_or_else(|| if lost > 0 { Failure::new("missing", "The Pi has no internet at the moment") } else { Failure::other("None of the servers answered in time") })
 }
 /// They stand in the order of the list.
-fn choose(near: &[&(String, f64)]) -> Option<String> {
-    let best = near.iter().map(|n| n.1).min_by(f64::total_cmp)?;
-    near.iter().find(|n| n.1 <= best + ALIKE).map(|n| n.0.clone())
+fn choose(near: &[&(f64, String)]) -> Option<String> {
+    let best = near.iter().map(|n| n.0).min_by(f64::total_cmp)?;
+    near.iter().find(|n| n.0 <= best + ALIKE).map(|n| n.1.clone())
 }
 
 #[cfg(test)]
@@ -102,11 +112,11 @@ mod tests {
     #[test]
     fn takes_the_nearest_and_does_not_jump() {
         let near = |all: &[(&str, f64)]| {
-            let all: Vec<_> = all.iter().map(|(id, ms)| ((*id).to_string(), *ms)).collect();
+            let all: Vec<_> = all.iter().map(|(id, ms)| (*ms, (*id).to_string())).collect();
             choose(&all.iter().collect::<Vec<_>>())
         };
         assert_eq!(near(&[("a", 20.0), ("b", 18.0), ("c", 90.0)]).unwrap(), "a");
-        assert_eq!(near(&[("a", 24.0), ("b", 18.0), ("c", 17.0)]).unwrap(), "b");
+        assert_eq!(near(&[("a", 29.0), ("b", 18.0), ("c", 17.0)]).unwrap(), "b");
         assert_eq!(near(&[]), None);
     }
 
