@@ -1,0 +1,18 @@
+id = "database-viewer"
+name = "Database Viewer"
+about = "Looks into SQLite files, without copying them"
+color = "#0f6f6c"
+points = [
+  "Opens .db and .sqlite files with a double-click in Files",
+  "Sorts and searches large tables. Only the rows you see come over",
+  "Only reads, and never holds up the app that writes",
+]
+version = "0.1.0"
+type = "tool"
+pi-remote = "0.21.0"
+needs = []
+may = []
+opens = ["db", "db3", "sqlite", "sqlite3"]
+
+[window]
+size = [1120, 690]
