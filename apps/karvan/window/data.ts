@@ -59,10 +59,12 @@ export function useKarvan() {
   useEffect(() => remember(drafts, recent, saved || !(now.url || now.to) ? null : now), [drafts, recent, saved ? null : now])
 
   const forget = (id: string) => setDrafts(({ [id]: _, ...rest }) => rest)
-  const shown = useRef('')
-  shown.current = now.id
+  /** As it is on screen, also for what began a while ago. */
+  const shown = useRef({ now, saved })
+  shown.current = { now, saved }
   const change = (more: Partial<Req>) => {
-    const next = { ...now, ...more }
+    const { now, saved } = shown.current, next = { ...now, ...more }
+    shown.current = { now: next, saved }
     setMine(next)
     if (saved) setDrafts((all) => { const { [next.id]: _, ...rest } = all; return JSON.stringify(next) === JSON.stringify(saved) ? rest : { ...all, [next.id]: next } })
   }
@@ -125,7 +127,7 @@ export function useKarvan() {
 
   const go = async (r: Req = now) => {
     if ((!r.url && !r.to) || trips[r.id]?.is === 'going') return
-    if (r.method === 'DELETE' && (await pi.question(`Send DELETE to ${appOf(r)?.title ?? addressOf(r).split('/')[2]}?`, `${addressOf(r)}\n\nWhat it deletes may be gone for good.`, ['Cancel', 'Send'])) !== 1) return
+    if (r.method === 'DELETE' && (await pi.question(`Send DELETE to ${(appOf(r)?.title ?? addressOf(r).split('/')[2] ?? '').slice(0, 100)}?`, `${addressOf(r).slice(0, 600)}\n\nWhat it deletes may be gone for good.`, ['Cancel', 'Send'])) !== 1) return
     const mine = (turn.current[r.id] = (turn.current[r.id] ?? 0) + 1)
     const isMine = () => turn.current[r.id] === mine
     const set = (trip: Trip) => { if (isMine()) setTrips(({ [r.id]: _, ...rest }) => Object.fromEntries([...Object.entries(rest).slice(1 - MOST_TRIPS), [r.id, trip]])) }
@@ -142,7 +144,7 @@ export function useKarvan() {
       note(answer.status, sumOf(answer))
       pi.buzz()
       const { port } = answer
-      if (port && r.to && shown.current === r.id) { change({ ...r, to: { ...r.to, port } }); pi.tell(`${appOf(r)?.title ?? r.to.app} listens on port ${port} now`) }
+      if (port && r.to && shown.current.now.id === r.id && shown.current.now.to?.app === r.to.app) { change({ to: { ...r.to, port } }); pi.tell(`${appOf(r)?.title ?? r.to.app} listens on port ${port} now`) }
     } catch (e) {
       const error = toPiError(e)
       set({ is: 'failed', sent: r, at: Date.now(), message: error.message, leg: error instanceof NotSent ? 0 : error instanceof NotArrived ? 2 : 1, certificate: error instanceof NotArrived && error.kind === 'denied' })
