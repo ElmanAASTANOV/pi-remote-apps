@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s), home = $('#home'), tags = $('#tags'), say = t => { $('#say').textContent = t }
 const keep = (k, v) => { try { return v === undefined ? localStorage.getItem('picraft.' + k) || '' : localStorage.setItem('picraft.' + k, v) } catch { return '' } }
 // Seconds to dig with bare hands. Tools come later
-const HARD = { turf: .5, clay: .55, sand: .4, soil: .5, wool: .4, thatch: .3, salt: .7, wetMud: .5, juniperLeaf: .2, pomLeaf: .2, poplarLeaf: .2, juniper: 1.1, poplar: 1, planks: .9, darkPlanks: .9, chest: 1 }, hard = b => BLOCK[b].kind === 'cross' ? .08 : HARD[BLOCK[b].id] || 1.5
+const HARD = { turf: .5, clay: .55, sand: .4, soil: .5, wool: .4, thatch: .3, salt: .7, wetMud: .5, juniperLeaf: .2, pomLeaf: .2, poplarLeaf: .2, juniper: 1.1, poplar: 1, planks: .9, darkPlanks: .9, chest: 1, bench: 1 }, hard = b => BLOCK[b].kind === 'cross' ? .08 : HARD[BLOCK[b].id] || 1.5
 let woke = 0, socket, me = null, world = null, others = new Map(), beasts = new Map(), names = new Map(), bag = {}, belt = Array(8).fill(0), chosen = 0, clock = 100, day = 1800, keys = new Set(), aim = null, body = [100, 100, 100], worn = [0, 0, 0, 0], dress = new Map(), digs = 0, digAt = '', left = false, swing = 0, last = 0, sent = 0, told = '', looked = 0, playing = false, again = 0, wanted = null
 
 // ---- the start page
@@ -51,7 +51,7 @@ function connect() {
 function heard(m) {
   if (m.no) { const why = m.no; return leave(why) }
   if (m.hello) {
-    const h = m.hello; again = 0; wanted.ticket = h.ticket; me = { id: h.id, at: h.at, speed: [0, 0, 0], yaw: h.turn[0] / 128 * Math.PI, pitch: h.turn[1] / 128 * 1.55, ground: false }; clock = h.clock; day = h.day; world = h.world; names = new Map(h.players); dress = new Map(h.players.map(p => [p[0], p[2]])); worn = h.worn; showWorn(); others.clear(); beasts.clear(); tags.replaceChildren()
+    const h = m.hello; again = 0; wanted.ticket = h.ticket; me = { id: h.id, at: h.at, speed: [0, 0, 0], yaw: h.turn[0] / 128 * Math.PI, pitch: h.turn[1] / 128 * 1.55, ground: false }; clock = h.clock; day = h.day; world = h.world; names = new Map(h.players); dress = new Map(h.players.map(p => [p[0], p[2]])); worn = h.worn; showWorn(); shelf = `belt.${wanted.world}.${wanted.name.toLowerCase()}`; { let old = []; try { old = JSON.parse(keep(shelf)) } catch {} belt = Array.from({ length: 8 }, (_, i) => +old[0]?.[i] || 0); away = new Set(old[1] || []) } others.clear(); beasts.clear(); tags.replaceChildren()
     home.hidden = true; $('#play').hidden = false; $('#load').hidden = false; $('#load p').textContent = 'Making the land…'; $('#load progress').value = 0; showBag(h.bag); startLand(h.seed, () => { playing = false; begin() })
   }
   if (m.came) { names.set(m.came[0], m.came[1]); dress.set(m.came[0], m.came[2]); line(`${m.came[1]} came`) }
@@ -77,8 +77,13 @@ function leave(why = '') { document.body.classList.remove('bagged'); wanted = nu
 
 // ---- the bag and the belt
 function icon(id) { const c = document.createElement('canvas'); c.width = c.height = 48; const x = c.getContext('2d'), b = BLOCK[id], pic = (t, f) => { const p = document.createElement('canvas'); p.width = p.height = 16; const q = p.getContext('2d'), d = q.createImageData(16, 16); for (let i = 0; i < 1024; i++) d.data[i] = pixels[t * 1024 + i] * (i % 4 < 3 ? f : 1); q.putImageData(d, 0, 0); return p }; x.imageSmoothingEnabled = false; x.setTransform(1.25, .625, -1.25, .625, 24, 3); x.drawImage(pic(b.top, 1.05), 0, 0); x.setTransform(1.25, .625, 0, 1.4, 4, 13); x.drawImage(pic(b.side, .82), 0, 0); x.setTransform(1.25, -.625, 0, 1.4, 24, 23); x.drawImage(pic(b.side, .62), 0, 0); return c }
-function showBag(b) { bag = b; belt = belt.map(i => bag[i] ? i : 0); for (const id of Object.keys(bag).map(Number)) if (BLOCK[id] && !belt.includes(id)) { const free = belt.indexOf(0); if (free >= 0) belt[free] = id } drawBelt(); drawBag() }
-function drawBelt() { $('#belt').replaceChildren(...belt.map((id, i) => { const d = document.createElement('div'); d.setAttribute('role', 'option'); d.setAttribute('aria-selected', i === chosen); if (id) { d.setAttribute('aria-label', `${BLOCK[id].name}, ${bag[id]}`); const b = document.createElement('b'); b.textContent = bag[id]; d.append(icon(id), b) } return d })) }
+let away = new Set(), shelf = ''
+/** New things go to the belt while it has room, but what you put into the bag stays there. */
+function showBag(b) { bag = b; belt = belt.map(i => bag[i] ? i : 0); for (const id of away) if (!bag[id]) away.delete(id); for (const id of Object.keys(bag).map(Number)) if (BLOCK[id] && !belt.includes(id) && !away.has(id)) { const free = belt.indexOf(0); if (free >= 0) belt[free] = id } drawBelt(); drawBag() }
+function drawBelt() { if (shelf) keep(shelf, JSON.stringify([belt, [...away]])); $('#belt').replaceChildren(...belt.map((id, i) => { const d = document.createElement('div'); d.setAttribute('role', 'option'); d.setAttribute('aria-selected', i === chosen); if (id) { d.setAttribute('aria-label', `${nameOf(id)}, ${bag[id]}`); const b = document.createElement('b'); b.textContent = bag[id]; d.append(pictureOf(id), b) } return d })) }
+/** Puts a thing on the belt. What was there takes its old place, or goes into the bag. */
+function toBelt(id, i) { const old = belt.indexOf(id), was = belt[i]; if (was === id) return; if (old >= 0) belt[old] = was; else if (was) away.add(was); belt[i] = id; away.delete(id); drawBelt(); drawBag() }
+function toBag(i) { if (!belt[i]) return; away.add(belt[i]); belt[i] = 0; drawBelt(); drawBag() }
 function line(t) { const p = document.createElement('p'); p.textContent = t; $('#talk').append(p); while ($('#talk').children.length > 8) $('#talk').firstChild.remove(); setTimeout(() => p.remove(), 14000) }
 
 const wish = w => { if (socket?.readyState === 1) socket.send(JSON.stringify(w)) }
@@ -90,33 +95,64 @@ const showWorn = () => { const c = $('#wt'), part = [5, 15, 10, 5].reduce((n, v,
 const openBag = () => { $('#bag').hidden = false; $('#pause').hidden = true; document.body.classList.add('bagged'); spun = 0; mat = [0, 0, 0, 0]; idea = 0; drawBag(); inform(); document.exitPointerLock(); $('#shut').focus({ focusVisible: false }) }; $('#shut').onclick = () => lock()
 let spun = 0, over = null, mat = [0, 0, 0, 0], idea = 0
 $('#body2').onpointerdown = e => { if (e.target.closest('button')) return; e.currentTarget.setPointerCapture(e.pointerId) }; $('#body2').onpointermove = e => { if (e.buttons) spun += e.movementX * .012 }
-const inform = (t = '') => { $('#info').textContent = t || `Health ${body[0]}, food ${body[1]}. ` + (Object.keys(bag).length ? 'Click a thing to use it. Right-click or drag it to lay it on the carpet.' : 'Nothing in here yet. Hold the left mouse button on a block to dig it, or click a sheep for wool.') }
+/** A small label over what you point at. */
+const inform = (t = '', hint = '', e = null) => { const l = $('#info'); l.hidden = !t; if (!t) return; const h = document.createElement('small'); h.textContent = hint; l.replaceChildren(t, ...(hint ? [h] : [])); const b = e.getBoundingClientRect(), w = l.offsetWidth, up = b.top - l.offsetHeight - 8; l.style.left = `${clamp(b.left + b.width / 2 - w / 2, 8, innerWidth - w - 8)}px`; l.style.top = `${up > 4 ? up : b.bottom + 8}px` }
 function toBelt(id, place) { const old = belt.indexOf(id); if (old >= 0) belt[old] = belt[place]; belt[place] = id; drawBelt(); drawBag() }
 const carpet = () => { const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d'), d = x.createImageData(16, 16); d.data.set(pixels.subarray(TILE.rugRed * 1024, TILE.rugRed * 1024 + 1024)); x.putImageData(d, 0, 0); return c.toDataURL() }
-/** Lays all you have of a thing on the carpet. It stays yours until you make something of it. */
-function lay(id, place = mat.indexOf(0)) { if (!bag[id] || place < 0) return; mat = mat.map(m => m === id ? 0 : m); mat[place] = id; idea = 0; drawBag() }
-const enough = ([, , needs]) => Object.entries(needs).every(([k, n]) => (bag[k] || 0) >= n)
+const laid = id => mat.reduce((n, m) => n + (m && m.id === id ? m.n : 0), 0), left_ = id => (bag[id] || 0) - laid(id), share = (n, how) => how === 'all' ? n : how === 'half' ? Math.ceil(n / 2) : Math.min(n, 1)
+/** Lays one, half or all of a thing on the carpet: one by one on the next free place. It stays yours until you make something of it. */
+function lay(id, how, place = -1) {
+  const n = share(left_(id), how), same = mat.flatMap((m, i) => m && m.id === id ? [i] : []); if (n < 1) return
+  if (place < 0 && how !== 'one' && same.length) place = same[0]
+  if (place < 0) place = mat.indexOf(0)
+  if (place < 0 && same.length) place = same.reduce((a, b) => mat[b].n < mat[a].n ? b : a)
+  // no room for something new: two piles of the same thing become one
+  if (place < 0) for (let j = 3; j > 0 && place < 0; j--) { const i = mat.findIndex(m => m.id === mat[j].id); if (i < j) { mat[i].n += mat[j].n; mat[j] = 0; place = j } }
+  if (place < 0) return
+  if (mat[place] && mat[place].id === id) mat[place].n += n; else mat[place] = { id, n }
+  idea = 0; drawBag()
+}
+function unlay(i, how) { const m = mat[i]; if (!m) return; m.n -= share(m.n, how); if (m.n < 1) mat[i] = 0; idea = 0; drawBag() }
+/** Takes from the fullest pile first. */
+function use(id, n) { while (n-- > 0) { const i = mat.reduce((a, m, i) => m && m.id === id && (a < 0 || m.n >= mat[a].n) ? i : a, -1); if (i < 0) return; if (--mat[i].n < 1) mat[i] = 0 } }
+let atBench = false
+const benchNear = () => { const [x, y, z] = me.at.map(Math.floor); for (let b = y - 2; b <= y + 3; b++) for (let c = z - 4; c <= z + 4; c++) for (let a = x - 4; a <= x + 4; a++) if (get(a, b, c) === ID.bench) return true; return false }
+const own = id => bag[id] || 0, enough = ([, , needs, at], have = own) => (!at || atBench) && Object.entries(needs).every(([k, n]) => have(+k) >= n)
 /** What can be made, once for each thing: two kinds of wood are two ways to the same planks. */
-const ideas = list => { const all = new Map(); for (const w of list) if (!all.has(w[0]) || (enough(w) && !enough(all.get(w[0])))) all.set(w[0], w); return [...all.values()].sort((a, b) => enough(b) - enough(a)) }
+const ideas = (list, have = own) => { const all = new Map(); for (const w of list) if (!all.has(w[0]) || (enough(w, have) && !enough(all.get(w[0]), have))) all.set(w[0], w); return [...all.values()].sort((a, b) => enough(b, have) - enough(a, have)) }
+// Dragging: the same with mouse, pen and finger
+let pull = null, pulled = 0
+function grab(e, from, i, id) { if (e.button) return; pull = { from, i, id, x: e.clientX, y: e.clientY, ghost: null } }
+const under = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-drop]')
+addEventListener('pointermove', e => { if (!pull) return; if (!pull.ghost) { if (Math.hypot(e.clientX - pull.x, e.clientY - pull.y) < 6) return; pull.ghost = pictureOf(pull.id); pull.ghost.className = 'ghost'; document.body.append(pull.ghost); inform() } pull.ghost.style.transform = `translate(${e.clientX - 26}px,${e.clientY - 26}px)`; const t = under(e); for (const o of document.querySelectorAll('.over')) if (o !== t) o.classList.remove('over'); t?.classList.add('over') })
+addEventListener('pointerup', e => { const p = pull; pull = null; if (!p?.ghost) return; p.ghost.remove(); pulled = performance.now(); const t = under(e); for (const o of document.querySelectorAll('.over')) o.classList.remove('over'); if (t && bag[p.id]) drop(p, t.dataset.drop, +t.dataset.i) })
+addEventListener('pointercancel', () => { pull?.ghost?.remove(); pull = null })
+function drop({ from, i, id }, to, at) {
+  if (to === 'belt') { if (from === 'mat') unlay(i, 'all'); toBelt(id, at) }
+  else if (to === 'bag') { if (from === 'belt') toBag(i); else if (from === 'mat') { unlay(i, 'all'); if (belt.includes(id)) toBag(belt.indexOf(id)) } }
+  else if (from === 'mat') { [mat[i], mat[at]] = [mat[at], mat[i]]; drawBag() } else lay(id, 'all', at)
+}
 /** Builds the page of the bag anew, and leaves the focus where it was. */
 function drawBag() {
   if ($('#bag').hidden || !me) return
   const at = document.activeElement?.dataset?.k, make = (tag, name, ...inside) => { const e = document.createElement(tag); e.className = name; e.append(...inside); return e }
-  const about = (e, text, id) => { e.setAttribute('aria-label', text); e.onpointerenter = e.onfocus = () => { over = id; inform(text) }; e.onpointerleave = () => { over = null; inform() } }
-  const pouch = (id, key, run, text) => { const n = make('b', '', bag[id]), e = make('button', 'pouch' + (belt[chosen] === id ? ' held' : ''), pictureOf(id), n); e.dataset.k = key; e.onclick = run; about(e, text, id); e.draggable = true; e.ondragstart = d => d.dataTransfer.setData('text/plain', id); e.oncontextmenu = d => { d.preventDefault(); lay(id) }; return e }
-  const takes = (e, run) => { e.ondragover = d => { d.preventDefault(); e.classList.add('over') }; e.ondragleave = () => e.classList.remove('over'); e.ondrop = d => { d.preventDefault(); const id = +d.dataTransfer.getData('text/plain'); if (bag[id]) run(id); else drawBag() }; return e }
-  mat = mat.map(id => bag[id] ? id : 0)
-  const none = () => make('div', 'pouch none'), ids = Object.keys(bag).map(Number).filter(id => !mat.includes(id))
-  $('#things').replaceChildren(...ids.map(id => { const t = THING[id]; return pouch(id, 'i' + id, () => t?.food ? wish({ eat: id }) : t ? wish({ wear: id }) : toBelt(id, chosen), `${nameOf(id)}, ${bag[id]}. ${t?.food ? body[1] > 99 ? 'You are full now' : `Click to eat it. It fills ${t.food} of 100` : t ? 'Click to put it on' : 'Click to take it in your hand'}`) }), ...Array.from({ length: Math.max(0, (Math.ceil(ids.length / 8) || 1) * 8 - ids.length, 24 - ids.length) }, none))
-  $('#belt2').replaceChildren(...belt.map((id, i) => { const e = id ? pouch(id, 'b' + i, () => { chosen = i; drawBelt(); drawBag() }, `${nameOf(id)} is on place ${i + 1} of your belt`) : none(); return takes(e, id => BLOCK[id] ? toBelt(id, i) : drawBag()) }))
-  $('#worn').replaceChildren(...PLACES.map((p, i) => { const id = worn[i], e = make('button', '', pictureOf(id || 101 + i)); e.dataset.k = 'w' + i; e.disabled = !id; e.style.top = `calc(${[14, 33, 57, 77][i]}% - 32px)`; e.style.left = i % 2 ? 'calc(50% + min(150px, 30%))' : 'calc(50% - min(150px, 30%) - 64px)'; about(e, id ? `${nameOf(id)}. Click to take it off` : `${p}: nothing on`); e.onclick = () => wish({ off: i }); return e }))
-  const on = mat.filter(Boolean), fits = ideas(on.length ? RECIPES.filter(w => on.every(id => w[2][id]) && Object.keys(w[2]).every(k => on.includes(+k))) : []), now = fits.find(w => w[0] === idea) || fits[0], can = now && enough(now)
-  const missing = w => Object.entries(w[2]).filter(([k, n]) => (bag[k] || 0) < n).map(([k, n]) => `${n - (bag[k] || 0)} ${nameOf(k)}`).join(' and '), needs = w => Object.entries(w[2]).map(([k, n]) => `${n} ${nameOf(k)}`).join(' and '), called = w => `${w[1] > 1 ? w[1] + ' ' : ''}${nameOf(w[0])}`
-  const out = make('button', can ? 'ready' : ''); out.id = 'out'; out.dataset.k = 'out'; out.setAttribute('aria-disabled', !can); if (now) { out.append(pictureOf(now[0])); if (now[1] > 1) out.append(make('b', '', now[1])) } about(out, !now ? on.length ? 'Nothing comes of these things together' : 'Lay things on the four places, and see here what comes of them' : can ? `Click to make ${called(now)}. It takes ${needs(now)}` : `${called(now)}: you still need ${missing(now)}`); out.onclick = () => { if (can) { idea = now[0]; wish({ make: RECIPES.indexOf(now) }) } }
+  const about = (e, text, hint, id) => { e.setAttribute('aria-label', hint ? `${text}. ${hint}` : text); e.onpointerenter = () => { over = id; inform(text, hint, e) }; e.onfocus = () => { if (e.matches(':focus-visible')) e.onpointerenter() }; e.onpointerleave = e.onblur = () => { over = null; inform() } }
+  const pouch = (id, n, key, text, hint, click, half, one, from, i) => { const e = make('button', 'pouch', pictureOf(id), make('b', '', n)); e.dataset.k = key; about(e, text, hint, id); e.onpointerdown = d => grab(d, from, i, id); e.onclick = d => { if (performance.now() - pulled < 80) return; d.shiftKey ? half() : click() }; e.oncontextmenu = d => { d.preventDefault(); one() }; return e }
+  const takes = (e, to, i) => { e.dataset.drop = to; e.dataset.i = i; return e }
+  inform(); atBench = benchNear(); for (const id of new Set(mat.filter(Boolean).map(m => m.id))) use(id, laid(id) - own(id))
+  const none = () => make('div', 'pouch none'), ids = Object.keys(bag).map(Number).filter(id => left_(id) > 0 && !belt.includes(id)), LAY = 'Right-click lays one, Shift and click half'
+  $('#things').dataset.drop = 'bag'
+  $('#things').replaceChildren(...ids.map(id => { const t = THING[id]; return pouch(id, left_(id), 'i' + id, nameOf(id) + (t?.food ? ', click to eat' : t ? ', click to put on' : ''), LAY, () => { if (t?.food) return wish({ eat: id }); if (t) return wish({ wear: id }); const free = belt.indexOf(0); if (free >= 0) chosen = free; toBelt(id, chosen) }, () => lay(id, 'half'), () => lay(id, 'one'), 'bag', 0) }), ...Array.from({ length: Math.max(0, (Math.ceil(ids.length / 8) || 1) * 8 - ids.length, 24 - ids.length) }, none))
+  $('#belt2').replaceChildren(...belt.map((id, i) => { const e = id ? pouch(id, left_(id), 'b' + i, nameOf(id), LAY, () => { chosen = i; drawBelt(); drawBag() }, () => lay(id, 'half'), () => lay(id, 'one'), 'belt', i) : none(); if (id && i === chosen) e.classList.add('held'); return takes(e, 'belt', i) }))
+  $('#worn').replaceChildren(...PLACES.map((p, i) => { const id = worn[i], e = make('button', '', pictureOf(id || 101 + i)); e.dataset.k = 'w' + i; e.disabled = !id; e.style.top = `calc(${[14, 33, 57, 77][i]}% - 32px)`; e.style.left = i % 2 ? 'calc(50% + min(150px, 30%))' : 'calc(50% - min(150px, 30%) - 64px)'; about(e, id ? `${nameOf(id)}, click to take off` : p); e.onclick = () => wish({ off: i }); return e }))
+  const on = [...new Set(mat.filter(Boolean).map(m => m.id))], all4 = mat.reduce((n, m) => n + (m ? m.n : 0), 0), fits = on.length ? ideas(RECIPES.filter(w => on.every(id => w[2][id]) && Object.keys(w[2]).every(k => on.includes(+k))), laid) : [], now = fits.find(w => w[0] === idea) || fits.find(w => enough(w, laid) && Object.values(w[2]).reduce((a, b) => a + b) === all4) || fits[0], can = now && enough(now, laid)
+  const missing = (w, have) => w[3] && !atBench ? 'Needs a workbench near you' : 'Needs ' + Object.entries(w[2]).filter(([k, n]) => have(+k) < n).map(([k, n]) => `${n - have(+k)} more ${nameOf(k)}`).join(' and '), needs = w => Object.entries(w[2]).map(([k, n]) => `${n} ${nameOf(k)}`).join(' and '), called = w => `${w[1] > 1 ? w[1] + ' ' : ''}${nameOf(w[0])}`
+  const out = make('button', can ? 'ready' : ''); out.id = 'out'; out.dataset.k = 'out'; out.setAttribute('aria-disabled', !can); if (now) { out.append(pictureOf(now[0])); if (now[1] > 1) out.append(make('b', '', now[1])) } about(out, now ? called(now) : 'Nothing yet', now ? can ? `Takes ${needs(now)}` : missing(now, laid) : '')
+  out.onclick = () => { if (!now || !enough(now, laid)) return; idea = now[0]; for (const [k, n] of Object.entries(now[2])) use(+k, n); wish({ make: RECIPES.indexOf(now) }) }
   $('#mat').style.backgroundImage ||= `url(${carpet()})`
-  $('#mat').replaceChildren(...mat.map((id, i) => { const e = id ? pouch(id, 'c' + i, () => { mat[i] = 0; idea = 0; drawBag() }, `${nameOf(id)}, ${bag[id]} on the carpet. Click to take it back`) : none(); e.classList.remove('held'); e.style.gridArea = `${(i >> 1) + 1}/${(i & 1) + 1}`; return takes(e, id => lay(id, i)) }), make('i', can ? 'ready' : ''), out)
-  $('#from').textContent = fits.length ? 'You can make of this' : 'Ideas'
-  $('#makes').replaceChildren(...(fits.length ? fits : ideas(RECIPES)).map(w => { const e = make('button', 'idea' + (enough(w) ? ' ready' : '') + (w === now ? ' held' : ''), pictureOf(w[0])); e.dataset.k = 'm' + w[0]; about(e, enough(w) ? `${called(w)}, of ${needs(w)}. Click to lay it out` : `${called(w)}: you still need ${missing(w)}`); e.onclick = () => { mat = [0, 0, 0, 0]; Object.keys(w[2]).map(Number).filter(k => bag[k]).forEach((k, i) => { mat[i] = k }); idea = w[0]; drawBag() }; return e }))
+  $('#mat').replaceChildren(...mat.map((m, i) => { const e = m ? pouch(m.id, m.n, 'c' + i, nameOf(m.id), 'Click takes all back, right-click one', () => unlay(i, 'all'), () => unlay(i, 'half'), () => unlay(i, 'one'), 'mat', i) : none(); e.style.gridArea = `${(i >> 1) + 1}/${(i & 1) + 1}`; return takes(e, 'mat', i) }), make('i', can ? 'ready' : ''), out)
+  $('#from').textContent = fits.length ? 'You can make of this' : atBench ? 'Ideas at the workbench' : 'Ideas'
+  $('#makes').replaceChildren(...(fits.length ? fits : ideas(RECIPES)).map(w => { const ok = enough(w), e = make('button', 'idea' + (ok ? ' ready' : '') + (w === now ? ' held' : ''), pictureOf(w[0])); e.dataset.k = 'm' + w[0]; about(e, called(w), ok ? `Takes ${needs(w)}` : missing(w, own)); e.onclick = () => { if (!fits.length) { mat = [0, 0, 0, 0]; const list = Object.entries(w[2]).filter(([k]) => bag[k]); if (list.length === 1) for (let i = 0; i < Math.min(list[0][1], bag[list[0][0]]); i++) { const m = mat[i % 4]; if (m) m.n++; else mat[i % 4] = { id: +list[0][0], n: 1 } } else list.forEach(([k, n], i) => { mat[i] = { id: +k, n: Math.min(n, bag[k]) } }) } idea = w[0]; drawBag() }; return e }))
   if (at) document.querySelector(`[data-k="${at}"]:not(:disabled)`)?.focus({ focusVisible: false })
 }
 /** The animal you look at, if it is near and nothing stands in between. */
@@ -125,7 +161,7 @@ function beastAhead() { const e = eyes(), d = gaze(); let best = 0, near = aim ?
 // ---- keys and mouse
 const lock = () => { const p = canvas.requestPointerLock(); p?.catch?.(() => {}) }, free = () => document.pointerLockElement !== canvas
 function begin() { looked = 0; $('#pause').hidden = true }
-document.addEventListener('pointerlockchange', () => { if (free()) { keys.clear(); left = false; if (playing && $('#write').hidden && $('#bag').hidden) $('#pause').hidden = false } else { $('#pause').hidden = $('#bag').hidden = true; document.body.classList.remove('bagged') } })
+document.addEventListener('pointerlockchange', () => { if (free()) { keys.clear(); left = false; if (playing && $('#write').hidden && $('#bag').hidden) $('#pause').hidden = false } else { $('#pause').hidden = $('#bag').hidden = true; document.body.classList.remove('bagged'); inform() } })
 canvas.addEventListener('click', () => { if (playing && free()) lock() }); $('#on').onclick = lock; $('#out').onclick = () => leave()
 addEventListener('mousemove', e => { if (free() || !me) return; me.yaw = (me.yaw - e.movementX * .0023 * set.mouse) % (Math.PI * 2); me.pitch = clamp(me.pitch - e.movementY * .0023 * set.mouse, -1.54, 1.54) })
 addEventListener('mousedown', e => { if (free()) return; if (e.button === 0) { left = true; const b = beastAhead(); if (b) { swing = .1; wish({ touch: b }) } } if (e.button === 2) build() }); addEventListener('mouseup', e => { if (e.button === 0) left = false }); addEventListener('contextmenu', e => { if (playing) e.preventDefault() })
@@ -134,7 +170,7 @@ addEventListener('keydown', e => {
   if (!playing || e.target === $('#write')) return
   if (e.code === 'KeyT' && !free()) { e.preventDefault(); $('#write').hidden = false; $('#write').focus(); document.exitPointerLock() }
   if (e.code === 'KeyB' || (e.key === 'Escape' && !$('#bag').hidden)) { e.preventDefault(); return $('#bag').hidden ? openBag() : lock() }
-  if (!$('#bag').hidden && over && BLOCK[over] && /^Digit[1-8]$/.test(e.code)) return toBelt(over, +e.code[5] - 1)
+  if (!$('#bag').hidden && over && /^Digit[1-8]$/.test(e.code)) return toBelt(over, +e.code[5] - 1)
   if (free()) return; if (e.code === 'KeyF') (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})
   if (/^Digit[1-8]$/.test(e.code)) { chosen = +e.code[5] - 1; drawBelt() } keys.add(e.code); if (e.code === 'Space') e.preventDefault()
 }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); left = false })
@@ -157,7 +193,7 @@ function target() {
 }
 const tellBlock = ([x, y, z], b) => pack(7, v => { v.setUint8(0, 2); v.setInt16(1, x); v.setUint8(3, y); v.setInt16(4, z); v.setUint8(6, b) })
 function dig(dt) { if (!left || !aim) { digs = 0; $('#dig').style.strokeDasharray = '0 100'; return } const k = aim.at.join(); if (k !== digAt) { digAt = k; digs = 0 } digs += dt / hard(aim.b); swing = (swing + dt * 9) % (Math.PI * 2); $('#dig').style.strokeDasharray = `${Math.min(100, digs * 100)} 100`; if (digs >= 1) { digs = 0; setBlock(...aim.at, 0); tellBlock(aim.at, 0) } }
-function build() { const id = belt[chosen]; if (!aim || !id) return; const at = BLOCK[aim.b].kind === 'cross' ? aim.at : aim.from, [x, y, z] = at; if (Math.abs(me.at[0] - x - .5) < .8 && Math.abs(me.at[2] - z - .5) < .8 && me.at[1] < y + 1 && me.at[1] + 1.72 > y) return; swing = .1; setBlock(x, y, z, id); tellBlock(at, id) }
+function build() { if (aim && aim.b === ID.bench && !keys.has('ShiftLeft')) return openBag(); const id = belt[chosen]; if (THING[id]) { swing = .1; return wish(THING[id].food ? { eat: id } : { wear: id }) } if (!aim || !id) return; const at = BLOCK[aim.b].kind === 'cross' ? aim.at : aim.from, [x, y, z] = at; if (Math.abs(me.at[0] - x - .5) < .8 && Math.abs(me.at[2] - z - .5) < .8 && me.at[1] < y + 1 && me.at[1] + 1.72 > y) return; swing = .1; setBlock(x, y, z, id); tellBlock(at, id) }
 
 // ---- each picture
 const COATS = ['#8e2f35', '#1f6f78', '#5a4a86', '#7a6a2c', '#3f6b44', '#8a5230', '#3d4f7c', '#7d3f66'], HATS = ['#2a2322', '#efe6d4', '#5b4636', '#8a8178'], KINDS = [t => goat(...t), t => sheep(...t), t => sheep(...t, '#a98d70'), t => buffalo(...t), t => horse(...t), t => stork(...t)]
@@ -175,7 +211,8 @@ function drawHand(now) {
   out = hand; here = [Math.max(.12, lit(sky, e[0], e[1], e[2])), lit(glow, e[0], e[1], e[2])]; push(); move(...e); yaw(me.yaw); pitch(-me.pitch)
   if (!$('#bag').hidden) { const wide = innerWidth / innerHeight, small = innerWidth <= 800, z = small ? 5.2 : 3.05, half = z * Math.tan(.475), b = $('#body2').getBoundingClientRect(); here = [1, .75]; move(-((b.left + b.width / 2) / innerWidth * 2 - 1) * half * wide, small ? .55 : -.92, z); yaw(Math.PI + spun + Math.sin(now * .0006) * .22); traveller(now / 1000, { cloak: COATS[me.id % 8], worn, hem: me.id % 2 ? 'rugRed' : 'rugBlue', hat: HATS[me.id % 4], beard: me.id % 3 === 0 }); pop(); out = live; return }
   move(-.34 + bob, -.4 + Math.abs(bob), .6 + Math.max(0, hit) * .14)
-  if (id) { push(); yaw(.6); pitch(hit * .5); size(.2); box(0, 0, 0, 1, 1, 1, '#ffffff', Object.keys(TILE)[BLOCK[id].side]); box(0, 1, 0, 1, .01, 1, '#ffffff', Object.keys(TILE)[BLOCK[id].top]); pop() }
+  if (THING[id]) { push(); size(.13); box(0, .4, 0, 1, 1, 1, ['#a33a3c', '#3b302b', '#6c3136', '#3f4a63', '#6b4a34'][id - 100], id > 100 ? 'wool' : 'white'); if (id === 100) box(0, 1.4, 0, .3, .3, .3, '#6b7a3c'); pop() }
+  else if (id) { push(); yaw(.6); pitch(hit * .5); size(.2); box(0, 0, 0, 1, 1, 1, '#ffffff', Object.keys(TILE)[BLOCK[id].side]); box(0, 1, 0, 1, .01, 1, '#ffffff', Object.keys(TILE)[BLOCK[id].top]); pop() }
   pitch(1.15 + hit * .6); yaw(.2); size(.5); if (worn[1]) { box(0, -.62, -.06, .26, .5, .28, COATS[me.id % 8], 'wool'); box(0, -.14, -.06, .28, .06, .3, '#e0a53c') } else box(0, -.62, -.06, .2, .5, .22, '#cfc4aa'); box(0, -.08, -.06, .17, .2, .19, '#c98f66'); pop(); out = live
 }
 function frame(now) {
@@ -187,12 +224,12 @@ function frame(now) {
   if (!playing) return
   for (let t = dt; t > 0; t -= .02) walk(Math.min(t, .02))
   aim = target(); if (!free()) dig(dt); else digs = 0; if (!left && swing) { swing += dt * 9; if (swing > Math.PI) swing = 0 }
-  if (now - sent > 100) { const does = (belt[chosen] & 63) | (left && aim ? 64 : 0), turn = Math.round(Math.atan2(Math.sin(me.yaw), Math.cos(me.yaw)) / Math.PI * 127), tilt = Math.round(me.pitch / 1.55 * 127), at = me.at.map(v => Math.round(v * 16)), text = [at, turn, tilt, does].join(); if (text !== told || now - sent > 5000) { sent = now; told = text; pack(10, v => { v.setUint8(0, 1); at.forEach((p, i) => v.setInt16(1 + i * 2, p)); v.setInt8(7, turn); v.setInt8(8, tilt); v.setUint8(9, does) }) } }
+  if (now - sent > 100) { const does = (belt[chosen] < 64 ? belt[chosen] : 0) | (left && aim ? 64 : 0), turn = Math.round(Math.atan2(Math.sin(me.yaw), Math.cos(me.yaw)) / Math.PI * 127), tilt = Math.round(me.pitch / 1.55 * 127), at = me.at.map(v => Math.round(v * 16)), text = [at, turn, tilt, does].join(); if (text !== told || now - sent > 5000) { sent = now; told = text; pack(10, v => { v.setUint8(0, 1); at.forEach((p, i) => v.setInt16(1 + i * 2, p)); v.setInt8(7, turn); v.setInt8(8, tilt); v.setUint8(9, does) }) } }
   if (document.hidden) return
   fit()
   const e = eyes(), d = gaze(), under = get(...e) === ID.water, f = clock / day % 1, reach = sight * 16; live.n = haze.n = hand.n = 0; out = live; if (view) drawOthers(dt, now); if (aim && !free()) frameOf(aim.at); drawHand(now)
   draw({ day: f, eye: e, target: e.map((v, i) => v + d[i]), fov: 1.15, time: now / 1000, under: under ? .3 + .6 * (f < 2 / 3 ? 1 : .15) : 0, reach: 46, fog: 1.35 / reach, warm: 1.5 })
 }
 // In the background nothing gets drawn, but the Pi still hears that you are there. After 5 minutes you leave
-let away = 0; setInterval(() => { if (!world || !document.hidden) { away = 0; return } away ||= Date.now(); if (Date.now() - away > 300000) return leave('You were away for 5 minutes, so you left the world. Your things are safe'); told = ''; const at = me.at.map(v => Math.round(v * 16)); pack(10, v => { v.setUint8(0, 1); at.forEach((p, i) => v.setInt16(1 + i * 2, p)); v.setUint8(9, 0) }) }, 20000)
+let gone = 0; setInterval(() => { if (!world || !document.hidden) { gone = 0; return } gone ||= Date.now(); if (Date.now() - gone > 300000) return leave('You were gone for 5 minutes, so you left the world. Your things are safe'); told = ''; const at = me.at.map(v => Math.round(v * 16)); pack(10, v => { v.setUint8(0, 1); at.forEach((p, i) => v.setInt16(1 + i * 2, p)); v.setUint8(9, 0) }) }, 20000)
 requestAnimationFrame(frame)

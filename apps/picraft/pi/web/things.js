@@ -1,7 +1,7 @@
 'use strict'
 // The same numbers and recipes as in src/things.rs
 const THING = { 100: { name: 'Pomegranate', food: 18, note: 'Fills 18' }, 101: { name: 'Felt hat', place: 0 }, 102: { name: 'Wool cloak', place: 1 }, 103: { name: 'Wool trousers', place: 2 }, 104: { name: 'Felt boots', place: 3 } }
-const PLACES = ['Head', 'Shoulders', 'Legs', 'Feet'], RECIPES = [[101, 1, { 29: 2 }], [102, 1, { 29: 5 }], [103, 1, { 29: 4 }], [104, 1, { 29: 2 }], [9, 4, { 7: 1 }], [9, 4, { 8: 1 }], [11, 2, { 2: 2 }]]
+const PLACES = ['Head', 'Shoulders', 'Legs', 'Feet'], RECIPES = [[101, 1, { 29: 2 }], [102, 1, { 29: 5 }], [103, 1, { 29: 4 }], [104, 1, { 29: 2 }], [9, 4, { 7: 1 }], [9, 4, { 8: 1 }], [11, 2, { 2: 2 }], [45, 1, { 7: 4 }], [45, 1, { 8: 4 }], [13, 3, { 29: 3 }, 1], [14, 3, { 29: 3, 25: 1 }, 1], [30, 2, { 21: 1, 9: 1 }, 1], [12, 4, { 25: 1, 2: 2 }, 1], [15, 2, { 4: 2 }, 1]]
 const nameOf = id => THING[id]?.name || BLOCK[id]?.name || 'Something'
 // Painted as rectangles on 16 x 16: x, y, width, height, colour
 const PAINT = {

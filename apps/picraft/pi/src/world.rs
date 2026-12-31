@@ -138,6 +138,8 @@ impl World {
         let Some(i) = self.players.iter().position(|p| p.id == id) else { return };
         if let Some(text) = w["say"].as_str() { return self.chat(id, text) }
         let number = |k: &str| w[k].as_u64().and_then(|n| u8::try_from(n).ok());
+        let bench = number("make").is_some_and(|n| things::RECIPES.get(n as usize).is_some_and(|r| r.3)) && !self.bench_near(self.players[i].at);
+        if bench { return self.show_bag(i) }
         let k = &mut self.players[i].kept;
         let mut dressed = false;
         if let Some(what) = number("eat") && let Some(fills) = things::food(what) && k.food < 99.5 && take(&mut k.bag, what, 1) { k.food = (k.food + fills).min(100.0) }
@@ -146,7 +148,7 @@ impl World {
             if old != 0 { *k.bag.entry(old).or_default() += 1 }
             dressed = true;
         } else if let Some(on) = number("off") && let Some(place) = k.worn.get_mut(on as usize) && *place != 0 { *k.bag.entry(std::mem::take(place)).or_default() += 1; dressed = true }
-        else if let Some(n) = number("make") && let Some((what, many, needs)) = things::RECIPES.get(n as usize) && needs.iter().all(|(b, n)| k.bag.get(b).is_some_and(|h| h >= n)) {
+        else if let Some(n) = number("make") && let Some((what, many, needs, _)) = things::RECIPES.get(n as usize) && needs.iter().all(|(b, n)| k.bag.get(b).is_some_and(|h| h >= n)) {
             for (b, n) in *needs { take(&mut k.bag, *b, *n); }
             *k.bag.entry(*what).or_default() += many;
         } else if let Some(beast) = w["touch"].as_u64() {
@@ -159,6 +161,11 @@ impl World {
         self.players[i].dirty = true;
         if dressed { let worn = self.players[i].kept.worn; self.tell(json!({ "wears": [id, worn] })) }
         self.show_bag(i);
+    }
+
+    fn bench_near(&mut self, at: [f32; 3]) -> bool {
+        let [x, y, z] = at.map(|v| v.floor() as i32);
+        (y - 2..=y + 3).any(|b| (z - 4..=z + 4).any(|c| (x - 4..=x + 4).any(|a| self.get(a, b, c) == block::BENCH)))
     }
 
     /// Hunger, falls, water, lava, and getting well again.
@@ -425,6 +432,25 @@ mod tests {
         w.leave(id);
         let kept: Kept = serde_json::from_slice(&fs::read(dir.join("players/a.json")).unwrap()).unwrap();
         assert_eq!((kept.worn[1], kept.food), (things::CLOAK, 58.0));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn four_wood_make_a_workbench_and_it_opens_more() {
+        let (mut w, _end, dir) = world("bench");
+        let id = w.players[0].id;
+        w.players[0].kept.bag = BTreeMap::from([(block::JUNIPER, 4), (29, 3)]);
+        w.wish(id, &json!({ "make": 9 }));
+        assert_eq!(w.players[0].kept.bag.get(&29), Some(&3), "no carpet without a workbench");
+        w.wish(id, &json!({ "make": 7 }));
+        assert_eq!(w.players[0].kept.bag.get(&block::BENCH), Some(&1));
+        let [x, y, z] = w.players[0].at.map(|v| v.floor() as i32);
+        w.set(x + 2, y, z, block::AIR);
+        assert!(solid(w.get(x + 2, y - 1, z)) && w.change(0, x + 2, y, z, block::BENCH));
+        w.wish(id, &json!({ "make": 9 }));
+        assert_eq!((w.players[0].kept.bag.get(&13), w.players[0].kept.bag.get(&29)), (Some(&3), None));
+        assert!(w.change(0, x + 2, y, z, block::AIR), "it can be dug up again");
+        assert_eq!(w.players[0].kept.bag.get(&block::BENCH), Some(&1));
         fs::remove_dir_all(dir).unwrap();
     }
 

@@ -55,6 +55,9 @@ tile('soil', (x, y) => x % 4 === 0 ? rgb('#4b2c20') : pal('#643a29', '#714532', 
 tile('chest', (x, y) => y < 2 || y > 13 || x < 2 || x > 13 ? rgb('#4b2c1c') : (x + y) % 6 === 0 || (x - y + 16) % 6 === 0 ? rgb('#e0b04a') : rgb('#a3373a'))
 tile('coralPink', (x, y) => hash(x, y, 53) < .2 ? NONE : pal('#b93f6a', '#d65a80', '#ec7d98', '#f8a7b3')(grain(x, y, 54, 2)))
 tile('coralGold', (x, y) => hash(x, y, 55) < .2 ? NONE : pal('#c76a1f', '#e0882c', '#f2a744', '#fbc970')(grain(x, y, 56, 2)))
+// The workbench: a board with a woven runner, a chisel and shavings. At its sides legs, a shelf and a turquoise drawer
+tile('benchTop', (x, y) => { if (x === 0 || y === 0 || x === 15 || y === 15) return rgb('#54341f'); if (y > 5 && y < 10) { const k = (x + (y === 6 || y === 9 ? 0 : 2)) % 4; return rgb(y === 6 || y === 9 ? '#d6c7a4' : k < 2 ? '#7c3a40' : '#3f5278') } if (y === 3 && x > 2 && x < 9) return rgb(x < 6 ? '#8a5a34' : '#9aa6b2'); if (hash(x, y, 170) < .06) return rgb('#e3c793'); return pal('#a87a4c', '#b48556', '#bf9161')(hash(x >> 2, y, 171)) })
+tile('benchSide', (x, y) => y < 3 ? pal('#8f6238', '#9d6e42')(hash(x, y, 172)) : y === 3 ? rgb('#3a2416') : x < 3 || x > 12 ? pal('#6d4429', '#7a4e30')(hash(x, y, 173)) : y < 9 ? x === 3 || x === 12 || y === 8 ? rgb('#3a2416') : x > 6 && x < 9 && y === 6 ? rgb('#e0b04a') : rgb(hash(x, y, 174) < .5 ? '#3a8f8d' : '#43a09c') : y === 13 ? rgb('#8f6238') : y > 13 ? rgb('#24170f') : y > 10 && x > 4 && x < 8 ? rgb('#a89c82') : y > 9 && x > 8 && x < 11 ? rgb('#87413a') : rgb('#2c1c13'))
 // Plants stand as two crossed pictures
 const blades = (n, s, colors, low = 4, tip) => { const p = pal(...colors), g = {}; for (let i = 0; i < n; i++) { let x = 1 + hash(i, 0, s) * 14, lean = (hash(i, 1, s) - .5) * .5; const h = low + hash(i, 2, s) * (15 - low); for (let y = 0; y < h; y++) { g[(x | 0) + ',' + (15 - y)] = tip && y > h - 5 ? tip(i, y) : p(y / h * .8 + hash(i, y, s) * .2); x += lean * y / 9 } } return (x, y) => g[x + ',' + y] || NONE }
 tile('tuft', blades(9, 60, ['#5f6535', '#777640', '#918a4d', '#aba05e'], 5)); tile('reed', blades(7, 61, ['#5c7134', '#7f8d3f', '#a9a64f'], 11, (i, y) => rgb(i % 2 ? '#8a5a34' : '#b8b05a')))
@@ -73,3 +76,4 @@ block('thatch', 'Thatch', 'thatch'); block('wool', 'Wool', 'wool'); block('lamp'
 for (const [id, name] of [['juniperLeaf', 'Juniper leaves'], ['pomLeaf', 'Pomegranate leaves'], ['poplarLeaf', 'Poplar leaves'], ['coralPink', 'Pink coral'], ['coralGold', 'Gold coral']]) block(id, name, id, id, id, { kind: 'cut' })
 for (const id of ['tuft', 'reed', 'wheat', 'kelp', 'saffron', 'poppy']) block(id, id, id, id, id, { kind: 'cross' })
 block('water', 'Sea', 'white', 'white', 'white', { kind: 'water' })
+block('bench', 'Workbench', 'benchTop', 'benchSide', 'darkPlanks')
