@@ -2,7 +2,7 @@
 version = "0.2.0"
 
 [de]
-about = "Schickt Anfragen von deinem Pi und zeigt die Antwort"
+about = "Schickt Anfragen vom Pi und zeigt die Antwort"
 points = [
   "Wähl eine laufende App oder tipp eine Adresse. Die Anfrage startet auf dem Pi",
   "Bewahr deine Anfragen in Sammlungen auf, am Computer und am Telefon",

@@ -13,7 +13,7 @@ changes = [
 ]
 
 [az]
-about = "Başqa xidmətlərin göndərdiklərini gələn kimi göstərir"
+about = "Başqalarının göndərdiyini dərhal göstərir"
 points = [
   "Sizə ünvan verir və ora gələn hər sorğunu göstərir",
   "Qəbul edilmiş sorğunu yenidən göndərir, öz proqramınıza və ya istənilən serverə",
