@@ -14,6 +14,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const LONGEST: u64 = 64 * 1024;
+/// The part that catches may have been started only now, and a small device takes a moment for that.
+const START: Duration = Duration::from_secs(3);
 /// A window that is gone gets noticed after this.
 const PULSE: Duration = Duration::from_secs(20);
 const STATUSES: [u16; 12] = [200, 201, 202, 204, 400, 401, 403, 404, 410, 429, 500, 503];
@@ -68,10 +70,12 @@ fn asks(stream: &UnixStream) -> Option<u32> {
 
 pub fn open(data: &Path, caught: Arc<Caught>) -> Result<(), String> {
     let at = data.join("window");
-    let _ = fs::remove_file(&at);
     let failed = |e: std::io::Error| format!("Can't open {}: {e}", at.display());
-    let door = UnixListener::bind(&at).map_err(failed)?;
-    fs::set_permissions(&at, Permissions::from_mode(0o666)).map_err(failed)?;
+    // It gets its name last, so whoever finds it may use it at once.
+    let part = data.join("window.part");
+    let _ = fs::remove_file(&part);
+    let door = UnixListener::bind(&part).map_err(failed)?;
+    fs::set_permissions(&part, Permissions::from_mode(0o666)).and_then(|()| fs::rename(&part, &at)).map_err(failed)?;
     let owner = std::env::var("OWNER").ok().and_then(|name| name.parse().ok().or_else(|| uid_of(&name)));
     std::thread::spawn(move || {
         for stream in door.incoming().flatten() {
@@ -178,10 +182,19 @@ pub fn ask(data: &Path) -> Result<(), String> {
     input.by_ref().take(LONGEST).read_line(&mut line).map_err(|e| e.to_string())?;
     let mut out = std::io::stdout();
     let mut says = |text: &str| out.write_all(text.as_bytes()).and_then(|()| out.flush()).map_err(|e| e.to_string());
-    let mut stream = match UnixStream::connect(data.join("window")) {
-        Ok(stream) => stream,
-        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) => return says(&line_of(Err(("stopped", "It does not catch at the moment".into())))),
-        Err(e) => return Err(format!("The part that catches can't be reached: {e}")),
+    let begun = Instant::now();
+    let mut stream = loop {
+        let e = match UnixStream::connect(data.join("window")) {
+            Ok(stream) => break stream,
+            Err(e) => e,
+        };
+        if !matches!(e.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) {
+            return Err(format!("The part that catches can't be reached: {e}"));
+        }
+        if begun.elapsed() > START {
+            return says(&line_of(Err(("stopped", "It does not catch at the moment".into()))));
+        }
+        std::thread::sleep(Duration::from_millis(50));
     };
     stream.write_all(format!("{}\n", line.trim_end()).as_bytes()).map_err(|e| e.to_string())?;
     if serde_json::from_str::<Value>(&line).is_ok_and(|q| q["do"] == "follow") {

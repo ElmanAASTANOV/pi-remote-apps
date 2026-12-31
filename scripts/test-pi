@@ -37,5 +37,6 @@ c=
 [ -z "$few" ] || { on -e "$BIN=/t/zero" pi-apps-test /t/live-test $few "$@" > "$D/3" 2>&1 & c=$!; }
 ok=0
 wait $a || ok=1; wait $b || ok=1; [ -z "$c" ] || wait "$c" || ok=1
-grep -hE '^test |panicked|^  |MB with|answers beside' "$D"/[123]
+# The line after "panicked" says why.
+awk 'why || /^test |panicked|^  |MB with|answers beside/ { print } { why = /panicked/ }' "$D"/[123]
 exit $ok
