@@ -55,7 +55,7 @@ let cut: (() => void) | null = null
 export const stop = () => { put({ stopping: true }); cut?.() }
 
 /** How long the needle rests on a result before the next step, in ms. */
-export const pace = { rest: 700 }
+export const pace = { rest: 950 }
 /** The Pi says at least twice a second that it is still there. Pi Remote tries again by itself after 4 seconds without a connection. */
 const SILENCE = 3500
 interface Line<T> { id?: number; step?: Measure; speed?: number; done?: T }
