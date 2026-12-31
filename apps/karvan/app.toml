@@ -1,0 +1,17 @@
+id = "karvan"
+name = "Karvan"
+about = "Sends requests from your Pi and shows the answer"
+color = "#1f4fa8"
+points = [
+  "Pick a running app or type any address. The request starts on the Pi",
+  "Keep your requests in collections, on the computer and on the phone",
+  "Shows the answer in colour, and where the time went",
+]
+version = "0.1.0"
+type = "window"
+pi-remote = "0.22.0"
+needs = []
+may = ["change:~/Requests.json"]
+
+[window]
+size = [1160, 720]
