@@ -107,24 +107,28 @@ export function changeTasks(change: Change) {
 
 export const load = () => queue(async () => { await read(); await write() }).catch(() => {})
 
-/** Keeps the tasks in another file from now on: `move` takes them along, `new` starts one without tasks, and `use` takes a file that is there as it is. Nothing in any file is lost. */
+/** Keeps the tasks in another file from now on: `move` takes them along, `new` starts one without tasks, and `use` takes a file that is there as it is. If there is a file where `new` wants to start one, it uses that. Nothing in any file is lost. */
 async function keepIn(to: string, how: 'move' | 'new' | 'use'): Promise<string | null> {
   try {
     await queue(async () => {
       const { path: from, version } = board
       if (version !== null || how !== 'move') await write()
       if (board.waiting.length && how !== 'move') throw new Error('Your last change is not saved yet. Try again once it is.')
-      if (how === 'use') {
+      const use = async () => {
         const file = await pi.files.read(to)
         const doc = readBoard(file.text)
         await pi.files.use(to === usual ? null : to)
         put({ path: to, doc, version: file.version, tasks: doc.tasks, gone: false, trouble: null, locked: file.writable ? null : onlyToRead(to) })
         if (version !== null && from !== to) pi.tell(`Now you see the tasks in ${tilde(to)}. The others are still in ${tilde(from)}.`)
-        return
       }
+      if (how === 'use') return use()
       const waiting = board.waiting
       const doc = how === 'new' ? emptyBoard() : { ...(board.doc ?? emptyBoard()), tasks: board.tasks }
-      const saved = await pi.files.create(to, writeBoard(doc))
+      const saved = await pi.files.create(to, writeBoard(doc)).catch((e) => {
+        if (how === 'new' && toPiError(e).kind === 'exists') return null // somebody put it there in the meantime
+        throw e
+      })
+      if (!saved) return use()
       await pi.files.use(to === usual ? null : to)
       const left = board.waiting.filter((c) => !waiting.includes(c))
       put({ path: to, doc, version: saved.version, waiting: left, tasks: apply(doc.tasks, left), gone: false, trouble: null, locked: null })
@@ -147,7 +151,9 @@ export async function choosePlace() {
   const had = board.version !== null
   const before = board.path
   const picked = await pi.files.pick({ title: had ? 'Where to keep your tasks' : 'Your task file', path: before, ending: '.md' })
-  if (!picked || (picked.path === before && had)) return
+  if (!picked) return
+  // The same file again. It may have changed since we read it, and whoever chooses it wants to see what is in it now.
+  if (picked.path === before && had) return load()
   let how: 'move' | 'new' | 'use' = picked.exists ? 'use' : 'new'
   if (!picked.exists && had) {
     const answer = await pi.question(`Take your tasks along?`, `${tilde(picked.path)} is a new file. Your tasks are in ${tilde(before)} now.`, ['Cancel', 'New empty file', 'Take them along'])
