@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.0
+
+- Added: German and Azerbaijani. Tasks speaks the language that you chose in Pi Remote. This needs Pi Remote 0.26.0
+
 ## 0.1.2
 
 - Choosing the task file that is open already reads it again. Before, a file that somebody copied to the Pi in the meantime did not show

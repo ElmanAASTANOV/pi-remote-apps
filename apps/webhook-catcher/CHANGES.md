@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.0
+
+- Added: German and Azerbaijani. Webhook Catcher speaks the language that you chose in Pi Remote. This needs Pi Remote 0.26.0
+
 ## 0.2.0
 
 - Sends a request again to any address, also with https and to other servers. Before, it was only a port on the device

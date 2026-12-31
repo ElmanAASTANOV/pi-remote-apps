@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.0
+
+- Added: German and Azerbaijani. Database Viewer speaks the language that you chose in Pi Remote. This needs Pi Remote 0.26.0
+
 ## 0.1.0
 
 - The first version. It shows tables and views, 20 to 1,000 rows at a time
