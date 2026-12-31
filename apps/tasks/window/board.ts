@@ -1,6 +1,7 @@
 /** The tasks of the user, kept in one Markdown file on the Pi. Read when the window comes to the front, written after each change. */
 import { useSyncExternalStore } from 'preact/compat'
 import { pi, toPiError } from 'kit'
+import { say } from './texts'
 import { emptyBoard, readBoard, writeBoard, type Change, type Doc, type Task } from './tickets'
 
 export interface Board {
@@ -40,7 +41,7 @@ export const tilde = (path: string) => (path.startsWith(`${pi.device.home}/`) ? 
 export const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/'
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`)
-const onlyToRead = (path: string) => `You may read ${nameOf(path)}, but not change it.`
+const onlyToRead = (path: string) => say('onlyToRead', { file: nameOf(path) })
 const apply = (tasks: Task[], changes: Change[]) => changes.reduce((all, change) => change(all), tasks)
 
 /** All work on the file goes one after the other. */
@@ -92,7 +93,7 @@ async function write() {
     }
   } catch (e) {
     const error = toPiError(e)
-    put({ trouble: error.kind === 'missing' ? `The folder ${folderOf(board.path)} is not there.` : sentence(error.message) })
+    put({ trouble: error.kind === 'missing' ? say('folderGone', { folder: folderOf(board.path) }) : sentence(error.message) })
   }
 }
 export const saveAgain = () => void queue(write)
@@ -113,13 +114,13 @@ async function keepIn(to: string, how: 'move' | 'new' | 'use'): Promise<string |
     await queue(async () => {
       const { path: from, version } = board
       if (version !== null || how !== 'move') await write()
-      if (board.waiting.length && how !== 'move') throw new Error('Your last change is not saved yet. Try again once it is.')
+      if (board.waiting.length && how !== 'move') throw new Error(say('lastNotSaved'))
       const use = async () => {
         const file = await pi.files.read(to)
         const doc = readBoard(file.text)
         await pi.files.use(to === usual ? null : to)
         put({ path: to, doc, version: file.version, tasks: doc.tasks, gone: false, trouble: null, locked: file.writable ? null : onlyToRead(to) })
-        if (version !== null && from !== to) pi.tell(`Now you see the tasks in ${tilde(to)}. The others are still in ${tilde(from)}.`)
+        if (version !== null && from !== to) pi.tell(say('nowThere', { to: tilde(to), from: tilde(from) }))
       }
       if (how === 'use') return use()
       const waiting = board.waiting
@@ -133,9 +134,9 @@ async function keepIn(to: string, how: 'move' | 'new' | 'use'): Promise<string |
       const left = board.waiting.filter((c) => !waiting.includes(c))
       put({ path: to, doc, version: saved.version, waiting: left, tasks: apply(doc.tasks, left), gone: false, trouble: null, locked: null })
       if (version === null) return
-      if (how === 'new') return pi.tell(`This is a new file. Your other tasks are still in ${tilde(from)}.`)
+      if (how === 'new') return pi.tell(say('nowNew', { from: tilde(from) }))
       const old = await pi.files.trash(from).then(() => true, () => false)
-      pi.tell(old ? `Your tasks are in ${tilde(to)} now. The old file is in the Trash.` : `Your tasks are in ${tilde(to)} now. The old file is still at ${tilde(from)}.`)
+      pi.tell(old ? say('movedTrash', { to: tilde(to) }) : say('movedStays', { to: tilde(to), from: tilde(from) }))
     })
     return null
   } catch (e) {
@@ -150,13 +151,13 @@ export const start = () => keepIn(board.path, 'new')
 export async function choosePlace() {
   const had = board.version !== null
   const before = board.path
-  const picked = await pi.files.pick({ title: had ? 'Where to keep your tasks' : 'Your task file', path: before, ending: '.md' })
+  const picked = await pi.files.pick({ title: say(had ? 'whereToKeep' : 'yourFile'), path: before, ending: '.md' })
   if (!picked) return
   // The same file again. It may have changed since we read it, and whoever chooses it wants to see what is in it now.
   if (picked.path === before && had) return load()
   let how: 'move' | 'new' | 'use' = picked.exists ? 'use' : 'new'
   if (!picked.exists && had) {
-    const answer = await pi.question(`Take your tasks along?`, `${tilde(picked.path)} is a new file. Your tasks are in ${tilde(before)} now.`, ['Cancel', 'New empty file', 'Take them along'])
+    const answer = await pi.question(say('along.title'), say('along.text', { to: tilde(picked.path), from: tilde(before) }), [say('cancel'), say('along.empty'), say('along.take')], 0)
     if (!answer) return
     how = answer === 2 ? 'move' : 'new'
   }

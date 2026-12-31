@@ -7,10 +7,11 @@ import { useCardTouch } from './cards'
 import { goAway, slide } from './glide'
 import { Avatar, focus, Icon, Ring, type Children } from './parts'
 import './phone.css'
+import { rich, say } from './texts'
 import { adding, changing, moving, newId, removing, STATES, tidy, type Status, type Task } from './tickets'
 
 const NEXT: Record<Status, Status> = { todo: 'doing', doing: 'done', done: 'todo' }
-const nameOf = (status: Status) => STATES.find((s) => s.id === status)!.name
+const nameOf = (status: Status) => say(`state.${status}`)
 const placeOf = (status: Status) => STATES.findIndex((s) => s.id === status)
 
 const Bar = ({ note, children }: { note?: string; children?: Children }) => (
@@ -73,19 +74,19 @@ export function Phone() {
     const place = Math.max(0, tasks.findIndex((t) => t.id === task.id))
     await goAway(cardOf(task), 0)
     slide(pages.current, () => flushSync(() => changeTasks(removing(task.id))))
-    pi.tell(`Deleted “${task.title}”.`, { button: 'Undo', run: () => slide(pages.current, () => flushSync(() => changeTasks(adding(task, place)))) })
+    pi.tell(say('deleted', { title: task.title }), { button: say('undo'), run: () => slide(pages.current, () => flushSync(() => changeTasks(adding(task, place)))) })
   }
   const menu = async (task: Task) => {
     const first = shown.find((t) => t.status === task.status)
     const others = STATES.filter((s) => s.id !== task.status)
     const can = [
-      { item: { label: 'Change', icon: 'edit' as const }, run: () => setOn(task) },
-      ...others.map((s) => ({ item: { label: s.id === 'done' ? 'It is done' : `Move to ${s.name}`, icon: s.id === 'done' ? 'check' as const : 'chevron' as const }, run: () => void send(task, s.id) })),
-      ...(first && first.id !== task.id ? [{ item: { label: 'To the top', icon: 'up' as const }, run: () => slide(pages.current, () => flushSync(() => move(task, task.status, first.id))) }] : []),
+      { item: { label: say('change'), icon: 'edit' as const }, run: () => setOn(task) },
+      ...others.map((s) => ({ item: { label: s.id === 'done' ? say('itIsDone') : say('moveTo', { lane: nameOf(s.id) }), icon: s.id === 'done' ? 'check' as const : 'chevron' as const }, run: () => void send(task, s.id) })),
+      ...(first && first.id !== task.id ? [{ item: { label: say('toTop'), icon: 'up' as const }, run: () => slide(pages.current, () => flushSync(() => move(task, task.status, first.id))) }] : []),
       null,
-      { item: { label: 'Delete', icon: 'trash' as const, bad: true }, run: () => void remove(task) },
+      { item: { label: say('delete'), icon: 'trash' as const, bad: true }, run: () => void remove(task) },
     ]
-    const chosen = await pi.menu(can.map((c) => c && c.item), { x: 0, y: 0, title: task.title || 'No title', note: [nameOf(task.status), task.who].filter(Boolean).join(', ') })
+    const chosen = await pi.menu(can.map((c) => c && c.item), { x: 0, y: 0, title: task.title || say('noTitle'), note: [nameOf(task.status), task.who].filter(Boolean).join(', ') })
     if (chosen !== null) can[chosen]?.run()
   }
 
@@ -100,50 +101,50 @@ export function Phone() {
   const go = (status: Status) => { pi.buzz(6); const box = pages.current; box?.scrollTo({ left: box.clientWidth * placeOf(status), behavior: 'smooth' }) }
 
   if (!board.doc) {
-    const retry = <button className="strong" onClick={() => void load()}>Try again</button>
+    const retry = <button className="strong" onClick={() => void load()}>{say('tryAgain')}</button>
     return (
       <>
         <Bar />
-        {board.gone ? <Empty icon="file" title="Your tasks are not there" text={`${tilde(board.path)} is missing. Maybe its disk is not plugged in, or somebody moved the file.`}>{retry}<button className="text-button" onClick={() => void choosePlace()}>New file, or another one</button></Empty>
-          : board.trouble ? <Empty icon="warning" title="Your tasks can’t be read" text={board.trouble}>{retry}<button className="text-button" onClick={() => void choosePlace()}>Choose another file</button></Empty>
-            : <span className="wait" role="status"><i className="spinner" />Reading your tasks…</span>}
+        {board.gone ? <Empty icon="file" title={say('gone.title')} text={say('gone.textAt', { path: tilde(board.path) })}>{retry}<button className="text-button" onClick={() => void choosePlace()}>{say('newOrOther')}</button></Empty>
+          : board.trouble ? <Empty icon="warning" title={say('unreadable')} text={board.trouble}>{retry}<button className="text-button" onClick={() => void choosePlace()}>{say('chooseOther')}</button></Empty>
+            : <span className="wait" role="status"><i className="spinner" />{say('reading')}</span>}
       </>
     )
   }
   if (board.version === null && !tasks.length && !board.waiting.length) return <Start path={tilde(board.path)} />
 
   const more = async () => {
-    const n = await pi.menu([{ label: 'Another place or file', icon: 'folder' }, { label: 'Open the file as text', icon: 'file', disabled: board.version === null }, { label: 'Read it again', icon: 'refresh' }], { x: 0, y: 0, title: 'Tasks', note: tilde(board.path) })
+    const n = await pi.menu([{ label: say('otherPlace'), icon: 'folder' }, { label: say('openAsText'), icon: 'file', disabled: board.version === null }, { label: say('readAgain'), icon: 'refresh' }], { x: 0, y: 0, title: 'Tasks', note: tilde(board.path) })
     if (n === 0) void choosePlace()
     if (n === 1) pi.files.open(board.path).catch(() => {})
     if (n === 2) void load()
   }
   const whose = async () => {
-    const n = await pi.menu([{ label: 'All', icon: who === null ? 'check' : 'people' }, ...busy.map((p) => ({ label: p, icon: p === who ? 'check' as const : 'person' as const, note: `${tasks.filter((t) => t.who === p && t.status !== 'done').length} open` }))], { x: 0, y: 0, title: 'Whose tasks?' })
+    const n = await pi.menu([{ label: say('all'), icon: who === null ? 'check' : 'people' }, ...busy.map((p) => ({ label: p, icon: p === who ? 'check' as const : 'person' as const, note: say('openCount', { n: tasks.filter((t) => t.who === p && t.status !== 'done').length }) }))], { x: 0, y: 0, title: say('whose') })
     if (n !== null) setOnly(n ? busy[n - 1]! : null)
   }
 
   return (
     <>
-      <Bar note={`${tilde(board.path)}, ${board.locked ? 'only to read' : board.trouble ? 'not saved' : board.waiting.length ? 'saving…' : 'saved'}`}>
-        {busy.length > 1 && <button type="button" className="faces" aria-label={who ? `Only tasks of ${who}. Change` : 'Whose tasks to show'} onClick={() => void whose()}>{(who ? [who] : busy.slice(0, 3)).map((p) => <Avatar key={p} name={p} size={34} />)}</button>}
-        <button type="button" className="icon-button" aria-label="More" onClick={() => void more()}><Icon name="dots" size={24} /></button>
+      <Bar note={say(board.locked ? 'note.read' : board.trouble ? 'note.trouble' : board.waiting.length ? 'note.saving' : 'note.saved', { path: tilde(board.path) })}>
+        {busy.length > 1 && <button type="button" className="faces" aria-label={who ? say('whoseChange', { who }) : say('whoseShow')} onClick={() => void whose()}>{(who ? [who] : busy.slice(0, 3)).map((p) => <Avatar key={p} name={p} size={34} />)}</button>}
+        <button type="button" className="icon-button" aria-label={say('more')} onClick={() => void more()}><Icon name="dots" size={24} /></button>
       </Bar>
-      <div className="task-sum"><span><i style={{ transform: `scaleX(${shown.length ? done / shown.length : 0})` }} /></span><p role="status"><b>{shown.length ? `${done} of ${shown.length} done` : 'No tasks yet'}</b>{who ? `, only those of ${who}` : shown.length ? '. Tap a circle to move one on' : ''}</p></div>
-      {board.trouble && <p className="problem task-problem" role="alert">{board.trouble}<button className="soft" onClick={() => (board.waiting.length ? saveAgain() : void load())}>Try again</button></p>}
-      <div className="task-tabs" ref={chips}><Chips label="Which tasks" value={at} options={STATES.map((s) => ({ value: s.id, name: `${s.name}  ${shown.filter((t) => t.status === s.id).length}` }))} onChange={go} /></div>
+      <div className="task-sum"><span><i style={{ transform: `scaleX(${shown.length ? done / shown.length : 0})` }} /></span><p role="status">{!shown.length ? <b>{say('noneYet')}</b> : who ? rich('sum.who', { done, all: shown.length, who }) : rich('sum.all', { done, all: shown.length })}</p></div>
+      {board.trouble && <p className="problem task-problem" role="alert">{board.trouble}<button className="soft" onClick={() => (board.waiting.length ? saveAgain() : void load())}>{say('tryAgain')}</button></p>}
+      <div className="task-tabs" ref={chips}><Chips label={say('which')} value={at} options={STATES.map((s) => ({ value: s.id, name: `${nameOf(s.id)}  ${shown.filter((t) => t.status === s.id).length}` }))} onChange={go} /></div>
       <div className="task-pages" ref={pages} onScroll={(e) => { const b = e.currentTarget; const now = STATES[Math.round(b.scrollLeft / b.clientWidth)]?.id; if (now && now !== at) setAt(now) }}>
         {STATES.map((s) => {
           const mine = shown.filter((t) => t.status === s.id)
           return (
-            <section key={s.id} className="scroll" aria-label={s.name} data-lane={s.id}>
+            <section key={s.id} className="scroll" aria-label={nameOf(s.id)} data-lane={s.id}>
               <ul>{mine.map((t) => <Card key={t.id} task={t} fresh={fresh === t.id} go={(task, to) => void latest.current.send(task, to)} open={setOn} />)}</ul>
-              {!mine.length && <p className="task-none">{s.id === 'todo' ? (tasks.length ? 'Nothing left to do' : 'Write down your first task') : s.id === 'doing' ? 'Nobody works on anything right now' : 'Nothing is done yet'}</p>}
+              {!mine.length && <p className="task-none">{say(s.id === 'todo' ? (tasks.length ? 'none.left' : 'none.first') : s.id === 'doing' ? 'none.doing' : 'none.done')}</p>}
             </section>
           )
         })}
       </div>
-      {!board.locked && <button className="fab" onClick={() => setOn(at)}><Icon name="plus" size={24} />New task</button>}
+      {!board.locked && <button className="fab" onClick={() => setOn(at)}><Icon name="plus" size={24} />{say('new')}</button>}
       {on !== null && <TaskSheet key={typeof on === 'string' ? on : on.id} on={on} people={people} close={() => setOn(null)} onRemove={remove} save={(old, typed) => {
         const task = tidy(typed)
         slide(pages.current, () => flushSync(() => {
@@ -164,8 +165,8 @@ const Card = memo(function Card({ task, fresh, go, open }: { task: Task; fresh: 
   const { status, title, text, who } = task
   return (
     <li data-task={task.id} className={`task ${status}${fresh ? ' fresh' : ''}`}>
-      <button type="button" className="task-ring" aria-label={`${title}: ${status === 'todo' ? 'start it' : status === 'doing' ? 'it is done' : 'not done after all'}`} onClick={() => go(task, NEXT[status])}><Ring name="tring" status={status} /></button>
-      <button type="button" className="task-body" aria-label={`Change ${title}`} onClick={() => open(task)}><b>{title || 'No title'}</b>{text && <span>{text}</span>}{who && <small><Avatar name={who} size={24} />{who}</small>}</button>
+      <button type="button" className="task-ring" aria-label={say(`ring.${status}`, { title })} onClick={() => go(task, NEXT[status])}><Ring name="tring" status={status} /></button>
+      <button type="button" className="task-body" aria-label={say('changeTask', { title })} onClick={() => open(task)}><b>{title || say('noTitle')}</b>{text && <span>{text}</span>}{who && <small><Avatar name={who} size={24} />{who}</small>}</button>
     </li>
   )
 }, (a, b) => a.task === b.task && a.fresh === b.fresh)
@@ -197,18 +198,18 @@ function TaskSheet({ on, people, save, onRemove, close }: { on: Task | Status; p
   const [who, setWho] = useState(old?.who ?? '')
   const [name, setName] = useState('')
   const names = who && who !== OTHER && !people.includes(who) ? [...people, who] : people
-  const label = old ? 'Change the task' : 'New task'
+  const label = say(old ? 'sheet.change' : 'new')
   return (
     <Sheet label={label} close={close}>
       <form className="sheet-form" onSubmit={(e) => { e.preventDefault(); if (!title.trim()) return; close(); save(old, { title, text, status, who: who === OTHER ? name : who }) }}>
         <h2>{label}</h2>
-        <label className="field"><span>What is there to do?</span><input value={title} placeholder="Water the plants" ref={old ? null : focus} autoComplete="off" onInput={(e) => setTitle(e.currentTarget.value)} /></label>
-        <label className="field"><span>More about it</span><textarea rows={text ? Math.min(6, text.split('\n').length + 1) : 2} value={text} onInput={(e) => setText(e.currentTarget.value)} /></label>
-        <div className="task-choice"><p>Who</p><Chips label="Who" value={who} options={[{ value: '', name: 'Nobody' }, ...names.map((p) => ({ value: p, name: p })), { value: OTHER, name: 'Someone else' }]} onChange={(p) => { pi.buzz(6); setWho(p) }} /></div>
-        {who === OTHER && <label className="field"><span>Name</span><input value={name} ref={focus} autoComplete="off" autoCapitalize="off" maxLength={40} onInput={(e) => setName(e.currentTarget.value)} /></label>}
-        <div className="task-choice"><p>Where</p><Chips label="Where" value={status} options={STATES.map((s) => ({ value: s.id, name: s.name }))} onChange={(s) => { pi.buzz(6); setStatus(s) }} /></div>
-        {old && <button type="button" className="text-button bad" onClick={() => { close(); void onRemove(old) }}>Delete the task</button>}
-        <div className="answers"><button type="button" className="soft" onClick={close}>Cancel</button><button className="strong" disabled={!title.trim()}>{old ? 'Save' : 'Add it'}</button></div>
+        <label className="field"><span>{say('sheet.what')}</span><input value={title} placeholder={say('sheet.example')} ref={old ? null : focus} autoComplete="off" onInput={(e) => setTitle(e.currentTarget.value)} /></label>
+        <label className="field"><span>{say('sheet.more')}</span><textarea rows={text ? Math.min(6, text.split('\n').length + 1) : 2} value={text} onInput={(e) => setText(e.currentTarget.value)} /></label>
+        <div className="task-choice"><p>{say('sheet.who')}</p><Chips label={say('sheet.who')} value={who} options={[{ value: '', name: say('sheet.nobody') }, ...names.map((p) => ({ value: p, name: p })), { value: OTHER, name: say('sheet.else') }]} onChange={(p) => { pi.buzz(6); setWho(p) }} /></div>
+        {who === OTHER && <label className="field"><span>{say('sheet.name')}</span><input value={name} ref={focus} autoComplete="off" autoCapitalize="off" maxLength={40} onInput={(e) => setName(e.currentTarget.value)} /></label>}
+        <div className="task-choice"><p>{say('sheet.where')}</p><Chips label={say('sheet.where')} value={status} options={STATES.map((s) => ({ value: s.id, name: nameOf(s.id) }))} onChange={(s) => { pi.buzz(6); setStatus(s) }} /></div>
+        {old && <button type="button" className="text-button bad" onClick={() => { close(); void onRemove(old) }}>{say('sheet.delete')}</button>}
+        <div className="answers"><button type="button" className="soft" onClick={close}>{say('cancel')}</button><button className="strong" disabled={!title.trim()}>{say(old ? 'save' : 'sheet.addIt')}</button></div>
       </form>
     </Sheet>
   )
@@ -224,12 +225,12 @@ function Start({ path }: { path: string }) {
       <Bar />
       <div className="nothing">
         <div className="task-paper" aria-hidden="true">{STATES.map((s) => <p key={s.id}><Ring name="tring" status={s.id} /><i /></p>)}</div>
-        <h2>Start your task list</h2>
-        <p>Your tasks are kept in one Markdown file on the Pi. You can read it with any text editor.</p>
-        <button className="text-button" onClick={() => void choosePlace()}>{path}, change</button>
+        <h2>{say('start.title')}</h2>
+        <p>{say('start.kept')} {say('start.any')}</p>
+        <button className="text-button" onClick={() => void choosePlace()}>{say('start.changePath', { path })}</button>
         {problem && <p className="problem" role="alert">{problem}</p>}
       </div>
-      <footer className="thumb"><button className="strong wide" disabled={busy} onClick={() => void make()}>{busy && <i className="spinner" />}{busy ? 'One moment…' : 'Create the file'}</button></footer>
+      <footer className="thumb"><button className="strong wide" disabled={busy} onClick={() => void make()}>{busy && <i className="spinner" />}{say(busy ? 'oneMoment' : 'start.createThe')}</button></footer>
     </>
   )
 }

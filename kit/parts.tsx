@@ -1,27 +1,10 @@
 /** Parts that more than one window uses: JSON to unfold, a copy button, and a few words. Only for windows with Preact. */
-import { createElement, Fragment, type ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { pi } from './kit'
-import { fill, finder, speak, type Language, type Same, type Text, type Values, type Wants } from './language'
+import { speak } from './language'
 import { az, de, en } from './texts'
 
 const { say } = speak(en, { de, az })
-/** The same as `speak`, and `rich` for texts with elements as values: rich('goes', { to: <b>{host}</b> }). A text may also hold <b>, <i>, <code> and <small> itself. */
-export function speakRich<const T extends Record<string, Text>>(en: T, others: Record<Exclude<Language, 'en'>, Same<T>>) {
-  const find = finder(en, others)
-  return {
-    ...speak(en, others),
-    rich<N extends keyof T>(name: N, ...given: Values<Wants<T[N]>, ComponentChildren>): ComponentChildren {
-      const values = (given[0] ?? {}) as Record<string, unknown>
-      const put = (text: string) => text.split(/(\{\w+\})/).map((part) => (/^\{\w+\}$/.test(part) ? (fill(values, part.slice(1, -1)) as ComponentChildren) : part))
-      const parts = find(name, values.n).split(/(<(?:b|i|code|small)>.*?<\/\w+>)/).map((part) => {
-        const [, mark, inside] = /^<(\w+)>(.*)<\/\w+>$/.exec(part) ?? []
-        return mark ? createElement(mark, null, ...put(inside!)) : createElement(Fragment, null, ...put(part))
-      })
-      return createElement(Fragment, null, ...parts)
-    },
-  }
-}
 
 const PATHS = {
   search: <path d="M9 4a5 5 0 1 0 0 10A5 5 0 0 0 9 4zM12.800 12.800 16.500 16.500" />, close: <path d="m5.500 5.500 9 9M14.500 5.500l-9 9" />, copy: <path d="M7.500 7.500h8v8h-8zM12.500 7.500v-3h-8v8h3" />, check: <path d="m4.500 10.500 3.800 3.800 7.200-8" />,

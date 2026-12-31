@@ -65,7 +65,7 @@ export const finder = <T extends Record<string, Text>>(en: T, others: Record<Exc
   }
 }
 export const fill = (values: Record<string, unknown>, hole: string) => (hole === 'n' && typeof values.n === 'number' ? count(values.n) : values[hole])
-/** Gives the function that says the texts of an app. Those with elements in them need `speakRich` of kit/parts. */
+/** Gives the function that says the texts of an app. Those with elements in them need `speakRich` of kit/rich. */
 export function speak<const T extends Record<string, Text>>(en: T, others: Record<Exclude<Language, 'en'>, Same<T>>) {
   const find = finder(en, others)
   return {
