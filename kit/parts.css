@@ -8,3 +8,6 @@
 .j-in { margin-left: calc(5 * var(--px)); padding-left: calc(10 * var(--px)); border-left: 1px solid var(--rule); }
 .j-name { color: var(--text); font-weight: 600; } .j-string { color: var(--j-text); } .j-number { color: var(--j-number); } .j-boolean { color: var(--j-bool); } .j-null { color: var(--dim); font-style: italic; } .json em { margin: 0 6px; padding: 1px 7px; border-radius: 7px; background: var(--hover); color: var(--dim); font-size: .88em; }
 .copy-button.done { color: var(--good); } .copy-button.done svg { animation: pop .3s var(--spring); }
+
+/* On a phone, the corner that leads home belongs to Back once your app calls pi.onBack. */
+.corner { position: absolute; z-index: 1; left: 6px; top: calc(var(--top, 0px) + 8px); background: var(--card); box-shadow: 0 1px 3px #0000001f; }

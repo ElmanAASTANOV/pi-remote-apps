@@ -104,10 +104,13 @@ export function useBase() {
     setPath(to)
   }
   useEffect(() => { if (path) void load(path) }, [path])
-  useEffect(() => pi.onFile(open), [])
+  // The same file once more only reads it again, and what you look at stays.
+  const now = useRef(path)
+  now.current = path
+  useEffect(() => pi.onFile((to) => { if (to === now.current) void load(to); else open(to) }), [])
   const pick = async () => {
     const picked = await pi.files.pick({ title: 'Open a database', path: path ?? '~', ending: ENDINGS })
-    if (picked?.exists) open(picked.path)
+    if (picked?.exists && picked.path !== path) open(picked.path)
   }
   return { path, base, problem, busy, chosen, choose: setChosen, open, pick, reload: () => path && void load(path), table: base?.tables.find((t) => t.name === chosen) ?? null }
 }
@@ -167,7 +170,7 @@ export function useRows(path: string, ask: Ask | null, columns: Column[] | null,
 export async function saveCsv(path: string, ask: Ask) {
   const name = `${isQuery(ask) ? 'query' : ask.table.replace(/[^\w.-]+/g, '-')}.csv`
   try {
-    if (await pi.save(name, 'export', dataOf(ask) as Record<string, unknown>, path)) pi.tell(`Saved as ${name}`)
+    await pi.save(name, 'export', dataOf(ask) as Record<string, unknown>, path) // Pi Remote says where it is
   } catch (e) { pi.tell(toPiError(e).message, { bad: true }) }
 }
 

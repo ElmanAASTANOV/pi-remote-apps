@@ -48,9 +48,23 @@ jobs:
     with:
       id: flue
       wanted: ${{ contains(needs.plan.outputs.fresh, ' flue ') }}
+  database-viewer:
+    name: Database Viewer
+    needs: plan
+    uses: ./.github/workflows/program.yml
+    with:
+      id: database-viewer
+      wanted: ${{ contains(needs.plan.outputs.fresh, ' database-viewer ') }}
+  webhook-catcher:
+    name: Webhook Catcher
+    needs: plan
+    uses: ./.github/workflows/program.yml
+    with:
+      id: webhook-catcher
+      wanted: ${{ contains(needs.plan.outputs.fresh, ' webhook-catcher ') }}
   publish:
     name: Sign and publish
-    needs: [plan, stoker, flue]
+    needs: [plan, stoker, flue, database-viewer, webhook-catcher]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.fresh != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -74,7 +88,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FRESH: ${{ needs.plan.outputs.fresh }}
         run: |
-          for id in stoker flue; do [ ! -d "programs/program-$id" ] || { mkdir -p "apps/$id/pi/dist" && cp "programs/program-$id"/* "apps/$id/pi/dist/"; }; done
+          for id in stoker flue database-viewer webhook-catcher; do [ ! -d "programs/program-$id" ] || { mkdir -p "apps/$id/pi/dist" && cp "programs/program-$id"/* "apps/$id/pi/dist/"; }; done
           gh release view store >/dev/null 2>&1 && gh release download store --pattern catalog.json --output old.json
           # shellcheck disable=SC2086
           [ -z "${FRESH// }" ] || node scripts/build.mjs $FRESH

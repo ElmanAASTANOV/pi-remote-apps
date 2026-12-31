@@ -17,6 +17,21 @@ We can take an app out of the Store at once. Those who have it then see a warnin
 - **Signed list:** the list of the Store names each file with its version and checksum, and has a signature. Pi Remote knows only our key, and takes no list that is older than one it has seen.
 - **The key** is a secret of the environment `store` on GitHub, which only the branch `main` may use.
 - **Windows of apps** run in a closed box. They have no network, and Pi Remote does for them only what `app.toml` lists. You see that list before you get an app.
+- **Programs of apps** are not in that box. A `tool` runs with the rights of whoever uses it, only while it answers. A `service` runs as a user of its own, never as root, and only while you let it. So we read their source with more care, and their page in the Store says that there is a program.
+
+## Database Viewer
+
+- **It only reads.** It opens a file as read-only, and SQLite itself refuses every statement that could change something, load code or reach another file.
+- **Limits:** a question ends after 10 seconds, and an answer has at most 1,000 rows. An export ends after 20 minutes.
+- **Rights:** it opens only files that you may read, and that you chose, dropped or opened with it.
+
+## Webhook Catcher
+
+- **The address holds a secret** that nobody can guess. Whoever sends to another one gets the answer 404, and nothing of it is kept.
+- **Everybody who knows the address can send to it.** Make a new one when you are done with a service you no longer trust.
+- **What it caught** is only in memory and is gone when it stops. Only the one who got the app and root can read it.
+- **It stops by itself** after 8 hours.
+- **Without https,** others in the network can read what comes in. Give it a web address through Flue for that.
 
 ## Flue
 

@@ -15,6 +15,8 @@ jobs:
     outputs:
       stoker: ${{ steps.parts.outputs.stoker }}
       flue: ${{ steps.parts.outputs.flue }}
+      database-viewer: ${{ steps.parts.outputs.database-viewer }}
+      webhook-catcher: ${{ steps.parts.outputs.webhook-catcher }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,7 +33,7 @@ jobs:
         name: Which programs changed
         run: |
           files=$(git diff --name-only --no-renames HEAD^1 HEAD)
-          for id in stoker flue; do
+          for id in stoker flue database-viewer webhook-catcher; do
             if printf '%s\n' "$files" | grep -qE "^(apps/$id/pi/|scripts/(build|test)-pi$|\.github/)"; then echo "$id=true"; else echo "$id=false"; fi
           done | tee -a "$GITHUB_OUTPUT"
   audit:
@@ -75,3 +77,17 @@ jobs:
     with:
       id: flue
       wanted: ${{ needs.apps.outputs.flue == 'true' }}
+  database-viewer:
+    name: Database Viewer
+    needs: [apps, audit]
+    uses: ./.github/workflows/program.yml
+    with:
+      id: database-viewer
+      wanted: ${{ needs.apps.outputs.database-viewer == 'true' }}
+  webhook-catcher:
+    name: Webhook Catcher
+    needs: [apps, audit]
+    uses: ./.github/workflows/program.yml
+    with:
+      id: webhook-catcher
+      wanted: ${{ needs.apps.outputs.webhook-catcher == 'true' }}

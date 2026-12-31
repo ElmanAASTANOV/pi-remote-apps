@@ -7,6 +7,8 @@ All apps in the Store of [Pi Remote](https://github.com/ElmanAASTANOV/pi-remote)
 | [Tasks](apps/tasks) | A board for what there is to do, kept in one text file | Nothing |
 | [Stoker](apps/stoker) | Keeps your own apps running, also after a restart | A small program |
 | [Flue](apps/flue) | Gives your apps web addresses and https | A small program |
+| [Database Viewer](apps/database-viewer) | Looks into SQLite files, without copying them | A small program, only while it answers |
+| [Webhook Catcher](apps/webhook-catcher) | Shows what other services send to you, as it arrives | A small program, only while it catches |
 
 You get them in Pi Remote, with one click in the Store. There is nothing to download here.
 
@@ -34,7 +36,7 @@ pnpm install
 |---|---|
 | `./check` | Checks all apps, or those you name |
 | `node scripts/build.mjs` | Builds the Store into `dist` |
-| `scripts/build-pi stoker` | Builds a program for both kinds of Pi. Flue also needs zig and cargo-zigbuild |
+| `scripts/build-pi stoker` | Builds a program for both kinds of Pi. All but Stoker also need zig and cargo-zigbuild |
 | `scripts/test-pi stoker` | Runs all its tests in a container. Needs Docker and an ARM computer |
 
 ## How an app gets to your Pi
