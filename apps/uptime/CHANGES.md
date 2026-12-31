@@ -1,5 +1,10 @@
 # Changes
 
+## 0.4.0
+
+- Added: German and Azerbaijani. Uptime speaks the language that you chose in Pi Remote. This needs Pi Remote 0.26.0
+- Added: the messages of Uptime and its status page are in that language too
+
 ## 0.3.0
 
 - Added: Uptime says "The clock of your Pi is wrong" when that is so, by how much, and how to set it right

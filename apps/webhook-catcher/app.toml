@@ -8,7 +8,7 @@ points = [
   "Sends a caught request again, to your own app or any other server",
   "Runs only while it catches, and stops by itself after 8 hours",
 ]
-version = "0.2.0"
+version = "0.3.0"
 type = "service"
 pi-remote = "0.21.0"
 needs = ["stoker"]

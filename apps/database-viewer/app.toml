@@ -8,7 +8,7 @@ points = [
   "Sorts and searches large tables. Only the rows you see come over",
   "Only reads, and never holds up the app that writes",
 ]
-version = "0.1.0"
+version = "0.2.0"
 type = "tool"
 pi-remote = "0.21.0"
 needs = []

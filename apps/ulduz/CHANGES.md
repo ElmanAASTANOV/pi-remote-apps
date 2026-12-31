@@ -1,3 +1,8 @@
+## 0.2.0
+
+- Added: German and Azerbaijani. Ulduz speaks the language that you chose in Pi Remote. This needs Pi Remote 0.26.0
+- Added: the page of Ulduz in the browser is in that language too, for everybody at home
+
 ## 0.1.1
 
 - Fixed: Ulduz kept about 5 KB of memory for every visit until it was started again. Now it stays at about 3 MB
