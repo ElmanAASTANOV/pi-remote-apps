@@ -1,6 +1,7 @@
 #!/bin/sh
-# Runs all tests of a program on Linux in a container, with the finished 64-bit one. For Flue, then a few of them with the
-# 32-bit one, on the chip of the Zero W as qemu plays it. Needs Docker, an ARM computer and scripts/build-pi:
+# Runs all tests of a program on Linux in a container, with the finished 64-bit one. For Flue and the Database
+# Viewer, then a few of them with the 32-bit one, on the chip of the Zero W as qemu plays it. Needs Docker, an ARM computer and
+# scripts/build-pi:
 #   scripts/test-pi stoker [name of a test]
 id=$1; shift
 cd "$(dirname "$0")/../apps/$id/pi" || exit
@@ -21,13 +22,19 @@ D=$(mktemp -d) && trap 'rm -rf "$D"' EXIT
 cp "dist/$id-arm" "dist/$id-arm64" "$D" && for t in $TESTS; do cp "$t" "$D/$(basename "$t" | sed 's/-[0-9a-f]*$//')-test"; done
 chmod 755 "$D"
 printf '#!/bin/sh\nexec qemu-arm -cpu arm1176 "/t/%s-arm" "$@"\n' "$id" > "$D/zero" && chmod 755 "$D/zero"
-BIN=$(echo "$id" | tr a-z A-Z)_BIN
+BIN=$(echo "$id" | tr a-z- A-Z_)_BIN
 on() { docker run --rm --init -v "$D:/t:ro" "$@"; }
-on pi-apps-test "/t/$id-test" "$@" > "$D/1" 2>&1 & a=$!
+on pi-apps-test "/t/$(echo "$id" | tr - _)-test" "$@" > "$D/1" 2>&1 & a=$!
 on -e "$BIN=/t/$id-arm64" pi-apps-test /t/live-test --nocapture "$@" > "$D/2" 2>&1 & b=$!
+case $id in # which tests the 32-bit one runs too
+  flue) few='speaks serves passes_requests carries keeps' ;;
+  database-viewer) few='reads keeps sees leaves says' ;;
+  *) few= ;;
+esac
 c=
-[ "$id" != flue ] || { on -e "$BIN=/t/zero" pi-apps-test /t/live-test speaks serves passes_requests carries keeps "$@" > "$D/3" 2>&1 & c=$!; }
+# shellcheck disable=SC2086
+[ -z "$few" ] || { on -e "$BIN=/t/zero" pi-apps-test /t/live-test $few "$@" > "$D/3" 2>&1 & c=$!; }
 ok=0
 wait $a || ok=1; wait $b || ok=1; [ -z "$c" ] || wait "$c" || ok=1
-grep -hE '^test |panicked|^  |MB with' "$D"/[123]
+grep -hE '^test |panicked|^  |MB with|answers beside' "$D"/[123]
 exit $ok
