@@ -156,7 +156,8 @@ export async function buildApp(id) {
 if (process.argv[1] === import.meta.filename) {
   fs.mkdirSync(DIST, { recursive: true })
   const wanted = process.argv.slice(2)
-  for (const f of fs.readdirSync(DIST)) if (!wanted.length || f.startsWith('.window-')) fs.rmSync(path.join(DIST, f), { recursive: true })
+  // `try` holds the samples of ./try, which may be running.
+  for (const f of fs.readdirSync(DIST)) if (f !== 'try' && (!wanted.length || f.startsWith('.window-'))) fs.rmSync(path.join(DIST, f), { recursive: true })
   const apps = []
   for (const id of wanted.length ? wanted : allApps()) {
     const app = await buildApp(id)

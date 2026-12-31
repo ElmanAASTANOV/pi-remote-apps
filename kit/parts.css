@@ -1,0 +1,10 @@
+/* For kit/parts.tsx. */
+:root { --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, monospace; --j-text: #1c7a50; --j-number: #9a4b12; --j-bool: #7a3bb8; }
+@media (prefers-color-scheme: dark) { :root { --j-text: #8bdcae; --j-number: #f3b27a; --j-bool: #cba6f7; } }
+.json { font: calc(12 * var(--px))/1.7 var(--mono); user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; } .phone .json { font-size: 14px; line-height: 1.75; }
+.j-row { display: block; padding-left: calc(15 * var(--px)); position: relative; text-align: left; font: inherit; color: inherit; } button.j-row { width: 100%; border-radius: 5px; } button.j-row:hover { background: var(--hover); }
+.phone button.j-row { min-height: 32px; }
+.j-turn { position: absolute; left: 0; top: .28em; color: var(--dim); transition: transform .16s var(--ease); } [aria-expanded="true"] > .j-turn { transform: rotate(90deg); }
+.j-in { margin-left: calc(5 * var(--px)); padding-left: calc(10 * var(--px)); border-left: 1px solid var(--rule); }
+.j-name { color: var(--text); font-weight: 600; } .j-string { color: var(--j-text); } .j-number { color: var(--j-number); } .j-boolean { color: var(--j-bool); } .j-null { color: var(--dim); font-style: italic; } .json em { margin: 0 6px; padding: 1px 7px; border-radius: 7px; background: var(--hover); color: var(--dim); font-size: .88em; }
+.copy-button.done { color: var(--good); } .copy-button.done svg { animation: pop .3s var(--spring); }

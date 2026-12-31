@@ -1,0 +1,21 @@
+id = "webhook-catcher"
+name = "Webhook Catcher"
+about = "Shows what other services send to you, as it arrives"
+color = "#a92d62"
+points = [
+  "Gives you an address, and shows each request that comes there",
+  "Sends a caught request to your own app, as often as you like",
+  "Runs only while it catches, and stops by itself after 8 hours",
+]
+version = "0.1.0"
+type = "service"
+pi-remote = "0.21.0"
+needs = ["stoker"]
+may = []
+
+[service]
+port = 8095
+memory_limit_mb = 24
+
+[window]
+size = [1080, 690]
