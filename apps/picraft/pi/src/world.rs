@@ -252,9 +252,10 @@ impl World {
                 self.players[i].dirty = true;
                 self.show_bag(i);
             }
-        } else if let Some(s) = spot("fish") {
+        } else {
+            let s = spot("fish")?;
             if held == things::NET && close(&s) && self.get(s.0, s.1, s.2) == block::WATER && self.players[i].net.is_none() { let wait = 25 + self.roll(50); self.players[i].net = Some((self.ticks + wait, s)) }
-        } else { return None }
+        }
         Some(())
     }
     fn show_chest(&self, s: Spot) { let text = json!({ "chest": self.chests.get(&s).cloned().unwrap_or_default() }).to_string(); for p in &self.players { if p.chest == Some(s) { p.line.text(&text) } } }
