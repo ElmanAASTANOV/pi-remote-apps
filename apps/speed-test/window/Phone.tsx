@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { pi } from 'kit'
 import { Icon } from 'kit/parts'
-import { Choices, hintOf, device, diskOf, FEW, headlineOf, Results, mbits, mbs, moreOf, Note, Privacy, StartButton, Trouble, useSpeed, whenOf } from './Parts'
+import { Choices, hintOf, device, diskOf, FEW, headlineOf, Results, mbits, mbs, moreOf, Note, ServerChoice, StartButton, Trouble, useSpeed, whenOf } from './Parts'
 import { say } from './texts'
 
 export function Phone() {
@@ -18,7 +18,7 @@ export function Phone() {
         <Trouble s={s} />
         <Results s={s} />
         <Choices s={s} />
-        <Privacy s={s} />
+        <ServerChoice s={s} />
         {!s.ready ? !s.trouble && <p className="none">{say('reading')}</p> : !s.tests.length ? <p className="none">{say('none')}</p> : (
           <section className="earlier"><h2>{say('earlier')}</h2>
             <ul className="card">{some.map((t) => {

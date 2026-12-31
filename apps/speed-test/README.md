@@ -8,7 +8,7 @@ It never starts by itself, and nothing runs while the window is closed.
 
 | | How | What it takes |
 |---|---|---|
-| Internet | The Pi loads from `speed.cloudflare.com` and sends to it, over three connections, for at most 6 seconds each way | At most 60 MB down and 24 MB up |
+| Internet | The Pi loads from a server and sends to it, over three connections, for at most 6 seconds each way | At most 60 MB down and 24 MB up |
 | Home network | The Pi sends 2 MB to your computer or phone, three times | About 6 MB, which count as mobile data if you are not at home |
 | Memory card and disks | Writes a file, reads it, and does the same with small pieces | Writes at most 42 MB, needs 100 MB of room |
 
@@ -16,9 +16,25 @@ Leave out what you don't want to test. Click it before you start. If you hide th
 
 The file of the disk test has no name, so it is gone when the test ends, even if the Pi loses its power.
 
+## The server
+
+The internet test needs a server to talk to. "Nearest" is the default: when you click "Start", the Pi greets all servers of the list at once, three times each, and takes the one that answers first. If you choose one yourself, it uses only that one, also the next time.
+
+| Server | Run by |
+|---|---|
+| Cloudflare, in many cities | Cloudflare |
+| Amsterdam, Atlanta, Frankfurt, London, Los Angeles, New York | Clouvider |
+| Belgrade | Serbian Open eXchange |
+| Chicago | Sharktech |
+| Prague | CESNET |
+| Rome | GARR |
+| Tokyo | A573 |
+
+All but Cloudflare are on the public list of [LibreSpeed](https://librespeed.org). A result says which server it is from, and is compared only with an earlier one from the same server.
+
 ## Privacy
 
-The internet test needs a server to talk to. It uses one of Cloudflare, which sees your IP address, as each website does. The window says so before you start. Without the internet test, nothing leaves your home.
+The server sees your IP address, as each website does. With "Nearest", all of the list see it. The window says so before you start. Without the internet test, nothing leaves your home.
 
 ## What the words mean
 
