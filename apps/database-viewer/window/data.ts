@@ -1,7 +1,7 @@
 /** What the program on the Pi says, and what the window makes of it. */
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { pi, toPiError, type PiError } from 'kit'
-import { dates, either } from 'kit/language'
+import { dates, either, said as translated } from 'kit/language'
 import { say } from './texts'
 
 export type Cell = null | number | string | { number: string } | { text: string; bytes: number } | { blob: number }
@@ -90,7 +90,7 @@ export function useBase() {
     try {
       const { tables, bytes } = await pi.ask<{ tables: Table[]; bytes: number }>('tables', {}, from)
       if (mine !== turn.current) return
-      const shown = tables.filter((t) => t.kind !== 'shadow')
+      const shown = tables.filter((t) => t.kind !== 'shadow').map((t) => ({ ...t, problem: t.problem && translated(t.problem) }))
       setBase({ path: from, bytes, tables: shown, at: new Date() })
       setProblem(null)
       remember({ path: from, tables: shown.length, bytes, at: Date.now() })

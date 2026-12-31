@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { pi, toPiError } from 'kit'
-import { digits } from 'kit/language'
+import { digits, said } from 'kit/language'
 import { bytes, copy, CopyButton, Icon, Json, jsonIn, type IconName } from 'kit/parts'
 import { farOf } from './Journey'
 import { appOf, device, span, sumOf, toneOf, useSince, wordOf, type Karvan, type Trip } from './data'
@@ -194,7 +194,7 @@ function Here({ k, answer, sent }: { k: Karvan; answer: Answer; sent: Req }) {
   const [raw, setRaw] = useState(false)
   const json = answer.text === null ? undefined : jsonIn(answer.text)
   const keep = () => { setSaving(true); save(sent, answer, appOf(sent)?.title ?? null).catch((e) => pi.tell(toPiError(e).message, { bad: true })).finally(() => setSaving(false)) }
-  const note = answer.broke ? say('cut.broke', { why: answer.broke }) : answer.cut && answer.text !== null ? [answer.bytes ? say('cut.beginOf', { size: bytes(answer.bytes) }) : say('cut.begin'), canSave(sent, answer) && say('cut.save')].filter(Boolean).join(' ') : null
+  const note = answer.broke ? say('cut.broke', { why: said(answer.broke) }) : answer.cut && answer.text !== null ? [answer.bytes ? say('cut.beginOf', { size: bytes(answer.bytes) }) : say('cut.begin'), canSave(sent, answer) && say('cut.save')].filter(Boolean).join(' ') : null
   const type = headerOf(answer, 'content-type')?.split(';')[0] ?? say('noType')
   const to = answer.status >= 300 && answer.status < 400 ? headerOf(answer, 'location') : undefined
   return (

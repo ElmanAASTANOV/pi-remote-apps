@@ -5,7 +5,7 @@
  * Pi Remote keeps one connection to the Pi for all apps. So it runs one request of an app after the other, at most 30 in a
  * minute, and reads nothing while nobody sees the window. Saving always goes through.
  */
-import { LANGUAGE, speak } from './language'
+import { LANGUAGE, learn, said, speak } from './language'
 
 export type Kind = 'missing' | 'exists' | 'changed' | 'denied' | 'invalid' | 'stopped' | 'other'
 
@@ -100,7 +100,7 @@ function hear(message: { id: number; ok?: never; error?: { kind: Kind; message: 
   if ('id' in message) {
     const mine = waiting.get(message.id)
     waiting.delete(message.id)
-    if (message.error) mine?.fail(new PiError(message.error.kind, message.error.message))
+    if (message.error) mine?.fail(new PiError(message.error.kind, said(message.error.message)))
     else mine?.done(message.ok as never)
     return
   }
@@ -108,7 +108,7 @@ function hear(message: { id: number; ok?: never; error?: { kind: Kind; message: 
   if (message.is === 'front') fronts.forEach((run) => run())
   if (message.is === 'seen') { seen = message.seen; looks.forEach((run) => run()) }
   if (message.is === 'back') backs.at(-1)?.()
-  if (message.is === 'part') { if (message.error) followed?.fail(new PiError(message.error.kind, message.error.message)); else followed?.part(message.ok) }
+  if (message.is === 'part') { if (message.error) followed?.fail(new PiError(message.error.kind, said(message.error.message))); else followed?.part(message.ok) }
   if (message.is === 'hover') hovers.forEach((run) => run(message.over))
   if (message.is === 'file') opens.forEach((run) => run(message.path))
   if (message.is === 'status') statuses.forEach((run) => run(message.status))
@@ -144,6 +144,9 @@ export const pi = {
   /** The language that the user has in Pi Remote: en, de or az. `speak` gives the texts of the app in it. Each window begins anew when it changes. */
   language: LANGUAGE,
   speak,
+  /** Teaches the window the sentences of its program in the other languages, so that errors come in the one of the user. `said` is for other fields. */
+  learn,
+  said,
 
   files: {
     /** `~` is the home folder of the user. Needs `read:` or `change:` in app.toml, unless the user picked the file. */

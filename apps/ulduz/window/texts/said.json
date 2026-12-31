@@ -1,0 +1,23 @@
+{
+  "Somebody else added this app, so only they can look after it": {"de": "Jemand anders hat diese App hinzugefügt, also kann sich nur diese Person darum kümmern", "az": "Bu proqramı başqa biri əlavə edib, ona görə onu yalnız o idarə edə bilər"},
+  "The question can't be read: {e}": {"de": "Die Frage lässt sich nicht lesen: {e}", "az": "Sorğunu oxumaq olmur: {e}"},
+  "Nobody knows this question: {e}": {"de": "Niemand kennt diese Frage: {e}", "az": "Bu sorğunu heç kim tanımır: {e}"},
+  "Take at least 8 letters or digits": {"de": "Nimm mindestens 8 Buchstaben oder Ziffern", "az": "Ən azı 8 hərf və ya rəqəm yazın"},
+  "This password is too long": {"de": "Dieses Passwort ist zu lang", "az": "Bu parol çox uzundur"},
+  "Ulduz can't look into {folder}. Its owner has to open it, or choose another folder": {"de": "Ulduz kann nicht in {folder} schauen. Der Besitzer muss den Ordner freigeben, oder wähl einen anderen", "az": "Ulduz bu qovluğun içinə baxa bilmir: {folder}. Sahibi onu açmalıdır, ya da başqa qovluq seçin"},
+  "The app is not on this device any more": {"de": "Die App ist nicht mehr auf diesem Gerät", "az": "Proqram artıq bu cihazda deyil"},
+  "Ulduz can't be reached: {e}": {"de": "Ulduz ist nicht erreichbar: {e}", "az": "Ulduz əlçatan deyil: {e}"},
+  "Ulduz does not run at the moment": {"de": "Ulduz läuft gerade nicht", "az": "Ulduz hazırda işləmir"},
+  "Ulduz stopped before it could answer": {"de": "Ulduz hat gestoppt, bevor es antworten konnte", "az": "Ulduz cavab verə bilmədən dayandı"},
+  "This folder is not there any more": {"de": "Dieser Ordner ist nicht mehr da", "az": "Bu qovluq artıq yoxdur"},
+  "You may not look into this folder": {"de": "Du darfst nicht in diesen Ordner schauen", "az": "Bu qovluğa baxmaq icazəniz yoxdur"},
+  "Write the whole path of the folder, such as /mnt/disk/Films": {"de": "Schreib den ganzen Pfad des Ordners, zum Beispiel /mnt/disk/Films", "az": "Qovluğun tam yolunu yazın, məsələn, /mnt/disk/Films"},
+  "This is the whole disk of the system. Choose a folder for the films": {"de": "Das ist das ganze Laufwerk des Systems. Wähl einen Ordner für die Filme", "az": "Bu, sistemin bütün diskidir. Filmlər üçün qovluq seçin"},
+  "The folder {folder} is not there. Is its disk plugged in?": {"de": "Der Ordner {folder} ist nicht da. Ist sein Laufwerk angeschlossen?", "az": "{folder} qovluğu yerində deyil. Diski taxılıb?"},
+  "This is a file. Choose a folder": {"de": "Das ist eine Datei. Wähl einen Ordner", "az": "Bu, fayldır. Qovluq seçin"},
+  "This folder holds more than films. Choose one inside it, such as Films": {"de": "In diesem Ordner liegt mehr als Filme. Wähl einen darin, zum Beispiel Films", "az": "Bu qovluqda təkcə filmlər deyil. İçindən birini seçin, məsələn, Films"},
+  "This folder belongs to the system. Choose one at your home or on a disk": {"de": "Dieser Ordner gehört dem System. Wähl einen in deinem Benutzerordner oder auf einem Laufwerk", "az": "Bu qovluq sistemə aiddir. Ev qovluğunuzda və ya diskdə birini seçin"},
+  "This folder is hidden, or lies in a hidden one. Choose another": {"de": "Dieser Ordner ist versteckt oder liegt in einem versteckten. Wähl einen anderen", "az": "Bu qovluq gizlidir və ya gizli qovluğun içindədir. Başqasını seçin"},
+  "You may not make a folder in {folder}": {"de": "Du darfst in {folder} keinen Ordner anlegen", "az": "Burada qovluq yaratmaq icazəniz yoxdur: {folder}"},
+  "The folder could not be made: {e}": {"de": "Der Ordner ließ sich nicht anlegen: {e}", "az": "Qovluğu yaratmaq alınmadı: {e}"}
+}

@@ -2,6 +2,7 @@
 
 use crate::checks::{Check, History, News, Seen, State};
 use crate::probe;
+use crate::said::{self, Words};
 use crate::tell::{self, Message, Post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -39,6 +40,8 @@ struct Wishes {
     tell: String,
     /// Shows a page with the state of all of them to everybody in the network.
     page: bool,
+    /// The one that the user has in Pi Remote. Messages and the page need it while no window is open. Empty for English.
+    language: String,
     checks: Vec<Check>,
 }
 
@@ -107,13 +110,13 @@ fn day_of(ms: u64) -> u32 {
     };
     ((ms as i64 / 1000 + off).max(0) / 86_400) as u32
 }
-pub fn long(ms: u64) -> String {
-    let some = |n: u64, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
+fn long(words: &Words, ms: u64) -> String {
+    let some = |n: u64, what: &str| words.say(what, &[("n", &n.to_string())]);
     match ms / 1000 {
-        s @ 0..=89 => some(s.max(1), "second"),
-        s @ 90..=5399 => some((s + 30) / 60, "minute"),
-        s @ 5400..=172_799 => some((s + 1800) / 3600, "hour"),
-        s => some((s + 43_200) / 86_400, "day"),
+        s @ 0..=89 => some(s.max(1), if s > 1 { "{n} seconds" } else { "{n} second" }),
+        s @ 90..=5399 => some((s + 30) / 60, "{n} minutes"),
+        s @ 5400..=172_799 => some((s + 1800) / 3600, "{n} hours"),
+        s => some((s + 43_200) / 86_400, "{n} days"),
     }
 }
 
@@ -275,19 +278,29 @@ impl Watch {
             }
             now.unkept = true;
         }
+        let language = now.wishes.language.clone();
         drop(now);
         self.news.notify_all();
         self.work.notify_all();
-        let Check { name, .. } = check;
+        let words = || Words::of(&language);
+        let name = ("name", &*check.name);
         if let Some(behind) = clock {
-            self.tell(&to, format!("The clock of your Pi is wrong\nIt is at least {} behind, so some certificates can't be checked. To set it right, run this on the Pi: sudo timedatectl set-ntp true", long(behind)), false);
+            let words = words();
+            self.tell(&to, words.say("The clock of your Pi is wrong\nIt is at least {long} behind, so some certificates can't be checked. To set it right, run this on the Pi: {command}", &[("long", &long(&words, behind)), ("command", "sudo timedatectl set-ntp true")]), false);
         }
         if let Some(left) = warn {
-            self.tell(&to, format!("The certificate of {name} ends in {}", long(left)), false);
+            let words = words();
+            self.tell(&to, words.say("The certificate of {name} ends in {long}", &[name, ("long", &long(&words, left))]), false);
         }
         match news {
-            Some(News::Down(why)) => self.tell(&to, format!("{name} is down\n{why}"), false),
-            Some(News::Up(after)) => self.tell(&to, format!("{name} is up again\nIt was down for {}", long(after)), true),
+            Some(News::Down(why)) => {
+                let words = words();
+                self.tell(&to, words.say("{name} is down\n{why}", &[name, ("why", &words.why(&why))]), false);
+            }
+            Some(News::Up(after)) => {
+                let words = words();
+                self.tell(&to, words.say("{name} is up again\nIt was down for {long}", &[name, ("long", &long(&words, after))]), true);
+            }
             None => return,
         }
         self.keep_history();
@@ -316,6 +329,20 @@ impl Watch {
         now.after = now.after.max(after.unwrap_or(0));
         now.set_clock();
         self.news.notify_all();
+    }
+
+    pub fn language(&self) -> String {
+        self.lock().wishes.language.clone()
+    }
+    /// A window says its language with each question, so this keeps only a new one.
+    pub fn speak(&self, language: &str) {
+        let old = self.language();
+        if said::knows(language) && language != if old.is_empty() { "en" } else { &old } {
+            let kept = self.change(|w| { w.language = language.into(); Ok(()) }).map(drop);
+            if let Err((_, e)) = kept {
+                eprintln!("{e}");
+            }
+        }
     }
 
     // ---- what the window wants
@@ -442,6 +469,7 @@ mod tests {
 
     #[test]
     fn says_how_long() {
+        let long = |ms| super::long(&Words::of(""), ms);
         assert_eq!((long(0), long(1000), long(65_000), long(95_000), long(7_200_000), long(200_000_000)), ("1 second".into(), "1 second".into(), "65 seconds".into(), "2 minutes".into(), "2 hours".into(), "2 days".into()));
     }
 }
