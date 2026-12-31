@@ -1,5 +1,5 @@
 /** What the window makes of what the program says. Nothing here needs the Pi. */
-import { dates, digits, LANGUAGE } from 'kit/language'
+import { dates, digits, LANGUAGE, said } from 'kit/language'
 import { say } from './texts'
 
 export type Kind = 'web' | 'port' | 'ping' | 'mail'
@@ -104,7 +104,7 @@ export function certOf(w: Watched, cert: Cert | null, now: number): { tone: Tone
   const days = certDays(w, now)
   if (days === null || w.cert === null) return null
   const over = w.cert * 1000 <= now
-  const why = over ? null : (cert?.why ?? null)
+  const why = over ? null : (cert?.why ? said(cert.why) : null)
   return {
     tone: over || why ? (w.loose ? 'warn' : 'bad') : days < 14 ? 'warn' : 'good',
     text: over ? say('cert.ended', { long: since(now - w.cert * 1000) }) : why ? say('cert.wrong') : days < 1 ? say('cert.today') : say('cert.valid', { n: days }),

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { pi, toPiError } from 'kit'
+import { said } from 'kit/language'
 import { bytes, CopyButton, count, Icon } from 'kit/parts'
 import { isHome, lookInto, short, useUlduz, type Data, type Inside, type Now, type Place } from './data'
 import { makePassword, wrongWith } from './password'
@@ -101,7 +102,7 @@ function Walk({ from, places, take, cancel }: { from: string; places: Place[]; t
       <ul ref={list}>{here?.folders.map((f) => <li key={f}><button type="button" disabled={busy} onClick={() => go(below(f))}><Icon name="folder" size={18} /><span>{f}</span><Icon name="chevron" size={14} /></button></li>)}{here && !here.folders.length && <li className="pale none">{say('folder.none')}</li>}</ul>
       {name !== null && <span className="entry"><input value={name} placeholder={say('folder.name')} aria-label={say('folder.name')} maxLength={80} autocapitalize="off" spellcheck={false} ref={focusOnce} onInput={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); make() } if (e.key === 'Escape') setName(null) }} /></span>}
       {(wrong ?? bad) && <p className="wrong" role="alert">{wrong ?? bad}</p>}
-      {name === null && here?.wrong && <p className="note">{here.wrong}.</p>}
+      {name === null && here?.wrong && <p className="note">{said(here.wrong)}.</p>}
       <div className="buttons">
         {name === null ? <><button type="button" className="go" disabled={!here || busy || !!here.wrong} onClick={() => take(here!.path)}>{here && !here.wrong ? say('folder.useNamed', { name: nameOf(here.path) }) : say('folder.use')}</button><button type="button" className="glass" disabled={!here || busy || !here.adds || here.path === '/'} onClick={() => setName(isHome(here!.path) || !here!.folders.includes(say('folder.newName')) ? say('folder.newName') : '')}><Icon name="plus" size={16} />{say('folder.new')}</button></>
           : <><button type="button" className="go" disabled={!name.trim() || !!bad} onClick={make}>{say('folder.make')}</button><button type="button" className="glass" onClick={() => setName(null)}>{say('back')}</button></>}

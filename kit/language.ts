@@ -76,6 +76,32 @@ export function speak<const T extends Record<string, Text>>(en: T, others: Recor
   }
 }
 
+// ---- what the program of an app says
+
+/** The sentences of a program, as they stand in its source: { "{host} has no name": { de, az } }. */
+export type Sentences = Record<string, Record<Exclude<Language, 'en'>, string>>
+let sentences: { is: RegExp; text: string }[] = []
+/**
+ * A program says everything in English, also in its logs. This teaches the window its sentences in the other languages. From
+ * then on, errors of the program come in the language of the user. Other fields that hold a sentence go through `said`.
+ */
+export function learn(table: Sentences): void {
+  if (LANGUAGE === 'en') return
+  const bare = (s: string) => s.replace(/\{\w+\}/g, '').length
+  // The one with the most words of its own first, so that {host} can't swallow a part of a longer sentence.
+  sentences = Object.entries(table).toSorted(([a], [b]) => bare(b) - bare(a)).map(([en, others]) => ({
+    is: new RegExp(`^${en.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\w+)\}/g, '(?<$1>.+?)')}$`, 's'), text: others[LANGUAGE],
+  }))
+}
+/** A sentence of the program in the language of the user, or as it is if nobody taught it. A value may be one too, such as the reason behind a colon. */
+export function said(text: string): string {
+  for (const { is, text: mine } of sentences) {
+    const found = is.exec(text)
+    if (found) return mine.replace(/\{(\w+)\}/g, (_, hole: string) => said(found.groups![hole]!))
+  }
+  return text.includes('. ') ? text.split('. ').map(said).join('. ') : text
+}
+
 // ---- Chrome and Android have no words for dates in Azerbaijani, and would show "2026 M12 31, Thu". Pi Remote makes them in the same way.
 
 const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avqust', 'sentyabr', 'oktyabr', 'noyabr', 'dekabr']

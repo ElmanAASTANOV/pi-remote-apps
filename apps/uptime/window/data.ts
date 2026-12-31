@@ -98,6 +98,6 @@ export function usePast(w: Watched) {
 }
 
 export const save = (check: Check) => pi.ask<{ id: number }>('save', { check })
-export const tryOut = (check: Check) => pi.ask<{ ms: number; clock: boolean; /** The certificate is what is wrong. */ paper: boolean; why: string | null; cert: number | null }>('try', { check })
+export const tryOut = (check: Check) => pi.ask<{ ms: number; clock: boolean; why: string | null; cert: number | null }>('try', { check })
 export const tellTo = (to: string) => pi.ask<null>('tell', { to })
 export const testMessage = (to: string) => pi.ask<null>('test', { to })

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { pi, toPiError } from 'kit'
-import { dates } from 'kit/language'
+import { dates, said } from 'kit/language'
 import { CopyButton, Icon } from 'kit/parts'
 import { save, tellTo, testMessage, tryOut, usePast, type Now, type Uptime } from './data'
 import { certOf, EVERY, everyOf, kindOf, KINDS, long, nameOf, PARTS, partsOf, percent, placeOf, placesOf, pointsOf, since, speed, targetOf, toneOf, topOf, wordOf, type Cert, type Check, type Kind, type Point, type Range, type Tone, type Watched } from './facts'
@@ -107,7 +107,7 @@ function Certificate({ w, cert, now }: { w: Watched; cert: Cert | null; now: num
       {gone !== null && <div className={`life ${tone}`} aria-hidden="true"><i style={{ width: `${gone * 100}%` }} /></div>}
       <dl>
         <div><dt>{say('cert.validity')}</dt><dd>{cert ? say('cert.fromTo', { from: day(cert.begin), to: day(cert.end) }) : say('cert.until', { to: day(w.cert!) })}</dd></div>
-        {cert && <div><dt>{say('cert.by')}</dt><dd>{cert.by || say('cert.itself')}</dd></div>}
+        {cert && <div><dt>{say('cert.by')}</dt><dd>{cert.by ? said(cert.by) : say('cert.itself')}</dd></div>}
         {cert && cert.names.length > 0 && <div><dt>{say('cert.names', { n: cert.count })}</dt><dd>{cert.count > cert.names.length ? say('cert.andMore', { names: cert.names.join(', '), n: cert.count - cert.names.length }) : cert.names.join(', ')}</dd></div>}
       </dl>
     </section>
@@ -122,7 +122,7 @@ export function Whole({ w, now }: { w: Watched; now: number }) {
   return (
     <>
       {!w.paused && w.clock && <p className="why warn"><Icon name="clock" size={17} /><span><b>{say('clock.hides')}</b><small>{say('clock.hidesText')}</small></span></p>}
-      {!w.paused && !w.clock && w.why && <p className={`why ${toneOf(w)}`}><Icon name="warning" size={17} /><span><b>{w.why}</b><small>{w.state === 'down' ? say('downFor', { long: since(now - w.since), when: when(w.since) }) : say('countsSoon')}</small></span></p>}
+      {!w.paused && !w.clock && w.why && <p className={`why ${toneOf(w)}`}><Icon name="warning" size={17} /><span><b>{said(w.why)}</b><small>{w.state === 'down' ? say('downFor', { long: since(now - w.since), when: when(w.since) }) : say('countsSoon')}</small></span></p>}
       <dl className="tiles">
         <div><dt>{say('answersIn')}</dt><dd>{last && last[1] >= 0 && !w.clock && w.state === 'up' ? speed(last[1]) : '–'}</dd></div>
         {([['up.day', w.day], ['up.week', w.week], ['up.month', w.month]] as const).map(([name, part]) => <div key={name}><dt>{say(name)}</dt><dd>{percent(part)}</dd></div>)}
@@ -134,7 +134,7 @@ export function Whole({ w, now }: { w: Watched; now: number }) {
       <Certificate w={w} cert={past?.cert ?? null} now={now} />
       <section className="block">
         <header><h3>{say('outages')}</h3>{past && past.quarter !== null && <><span className="space" /><small>{say('up.quarter', { percent: percent(past.quarter) })}</small></>}</header>
-        {!past ? <p className="wait"><i className="spinner" /></p> : past.falls.length ? <ul className="falls">{past.falls.toReversed().map(([from, to, why]) => <li key={from}><Sign tone={to ? 'plain' : 'bad'} size={20} /><span><b>{why}</b><small>{when(from)}</small></span><em>{to ? long(to - from) : say('outages.still')}</em></li>)}</ul>
+        {!past ? <p className="wait"><i className="spinner" /></p> : past.falls.length ? <ul className="falls">{past.falls.toReversed().map(([from, to, why]) => <li key={from}><Sign tone={to ? 'plain' : 'bad'} size={20} /><span><b>{said(why)}</b><small>{when(from)}</small></span><em>{to ? long(to - from) : say('outages.still')}</em></li>)}</ul>
           : <p className="fine"><Sign tone="good" size={20} />{say(w.beats.length ? 'outages.never' : 'outages.unknown')}</p>}
       </section>
       <p className="facts"><span>{say('facts.every', { every: everyOf(w.every) })}</span>{w.word && <span>{say('facts.word', { word: w.word })}</span>}{w.status > 0 && <span>{say('facts.status', { status: w.status })}</span>}{w.loose && <span>{say('facts.any')}</span>}{w.kind === 'mail' && <span>{partsOf(w.mail)}</span>}{w.tell !== null && <span><Extra name="bell" size={14} />{w.tell ? say('facts.tells', { place: placeOf(w.tell) }) : say('facts.silent')}</span>}</p>
@@ -168,7 +168,7 @@ export function CheckForm({ old, now, done, close }: { old: Watched | null; now:
     setBusy(what); setSeen(null)
     try { await job() } catch (e) { setSeen({ good: false, text: toPiError(e).message }) } finally { setBusy(null) }
   }
-  const attempt = () => run('try', async () => { const s = await tryOut(ready); if (!s.clock && s.paper) setMore(true); setSeen(s.why ? { good: false, text: s.why, fix: s.clock } : { good: true, text: say('form.answered', { speed: speed(s.ms) }) }) })
+  const attempt = () => run('try', async () => { const s = await tryOut(ready); if (!s.clock && s.why?.includes('certificate')) setMore(true); setSeen(s.why ? { good: false, text: said(s.why), fix: s.clock } : { good: true, text: say('form.answered', { speed: speed(s.ms) }) }) })
   const keep = (e: Event) => { e.preventDefault(); void run('save', async () => { const { id } = await save(ready); pi.buzz(); done(id) }) }
   return (
     <form className="form" onSubmit={keep}>

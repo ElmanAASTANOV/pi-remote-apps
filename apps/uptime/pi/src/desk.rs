@@ -2,6 +2,7 @@
 
 use crate::checks::Check;
 use crate::probe;
+use crate::said::Words;
 use crate::tell::{self, Message};
 use crate::watch::{Failure, STACK, Watch};
 use serde::Deserialize;
@@ -40,6 +41,12 @@ enum Question {
     /// Sends a message there to see if it arrives.
     Test { to: String },
     Page { on: bool },
+}
+
+/// The language that the user has in Pi Remote, which goes with each question. An old one doesn't say it.
+#[derive(Deserialize)]
+struct Speaks {
+    language: Option<String>,
 }
 
 fn line_of(says: Result<Value, Failure>) -> String {
@@ -112,6 +119,9 @@ fn talk(mut stream: UnixStream, watch: &Watch, owner: Option<u32>) -> std::io::R
         Ok(q) => q,
         Err(e) => return stream.write_all(line_of(Err(("invalid", format!("The question can't be read: {e}")))).as_bytes()),
     };
+    if let Ok(Speaks { language: Some(language) }) = serde_json::from_str(&text) {
+        watch.speak(&language);
+    }
     if let Question::Follow = question {
         let (mut turn, mut says) = watch.state();
         loop {
@@ -142,7 +152,7 @@ fn answer(watch: &Watch, question: Question) -> Result<Value, Failure> {
         Question::Pause { id, paused } => watch.pause(id, paused),
         Question::Hurry { id } => Ok(watch.hurry(id)),
         Question::Tell { to } => watch.tell_to(&to),
-        Question::Test { to } => tell::send(&Message { to, text: "Uptime can reach you here\nYou get a message like this when a service stops to answer".into(), good: true }).map(|()| Value::Null).map_err(|e| ("other", e)),
+        Question::Test { to } => tell::send(&Message { to, text: Words::of(&watch.language()).say("Uptime can reach you here\nYou get a message like this when a service stops to answer", &[]), good: true }).map(|()| Value::Null).map_err(|e| ("other", e)),
         Question::Page { on } => watch.show_page(on),
     }
 }
