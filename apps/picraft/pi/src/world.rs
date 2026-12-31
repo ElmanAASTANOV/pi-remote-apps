@@ -120,7 +120,10 @@ impl World {
         let who: Vec<_> = self.players.iter().map(|p| json!([p.id, p.kept.name])).collect();
         line.text(&json!({ "hello": { "id": id, "world": self.about.name, "seed": self.about.seed, "at": at, "turn": kept.turn, "bag": kept.bag, "clock": self.about.clock, "day": DAY, "players": who } }).to_string());
         self.tell(json!({ "came": [id, kept.name] }));
-        self.players.push(Player { id, turn: kept.turn, kept, file, line, at, does: 0, moved: true, dirty: true });
+        let mut new = Player { id, turn: kept.turn, kept, file, line, at, does: 0, moved: true, dirty: true };
+        // at once: from now on this name needs its code
+        if let Err(e) = keep(&mut new) { eprintln!("{e:#}") }
+        self.players.push(new);
         id
     }
     pub fn leave(&mut self, id: u16) {
