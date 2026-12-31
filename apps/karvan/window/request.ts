@@ -16,6 +16,8 @@ export interface Req {
   off: (Pair & { at: number })[]
   headers: Pair[]
   body: Body
+  /** The user looked at the certificate of the other side, and takes it as it is. */
+  anyCertificate?: boolean
 }
 export interface Collection { id: string; name: string; requests: Req[] }
 
@@ -64,6 +66,19 @@ export function addressOf(r: Req): string {
 export function hereOf(url: string): { port: number; rest: string } | null {
   const m = /^(?:http:\/\/)?(?:localhost|127\.0\.0\.1)(?::(\d{1,5}))?(\/.*|\?.*|)$/i.exec(url.trim())
   return m ? { port: Number(m[1] ?? 80), rest: m[2] || '/' } : null
+}
+
+/** Where an answer leads, as the next request. */
+export function followed(r: Req, status: number, to: string): Req {
+  const from = new URL(addressOf(r)), next = new URL(to, from)
+  const here = from.host === next.host && from.protocol === next.protocol
+  // As browsers do it. 307 and 308 say that the same goes there once more.
+  const asGet = status === 303 || (status < 303 && r.method === 'POST')
+  return {
+    ...r, off: [], ...(r.to && here ? { url: next.pathname + next.search } : { to: null, url: next.href }), ...(asGet && { method: 'GET', body: { ...r.body, kind: 'none' as const } }),
+    // Keys are for the one they were meant for.
+    headers: here ? r.headers : r.headers.filter((h) => !/^(authorization|cookie|.*(key|token|secret).*)$/i.test(h.name)), ...(!here && { anyCertificate: undefined }),
+  }
 }
 
 // ---- curl

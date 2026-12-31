@@ -10,7 +10,7 @@ import { addressOf, type Req } from './request'
 export const host = pi.device.phone ? 'Your phone' : /Mac/.test(navigator.userAgent) ? 'Your Mac' : 'Your computer'
 /** What the last stop is called. */
 export function farOf(r: Req): string | null {
-  if (r.to) return appOf(r)?.title ?? `Port ${r.to.port}`
+  if (r.to) return appOf(r)?.title ?? (r.to.app || `Port ${r.to.port}`)
   return /^https?:\/\/(?:[^/@]*@)?([^/?#:]+)/i.exec(addressOf(r))?.[1] ?? null
 }
 const Host = () => <svg viewBox="0 0 24 24" aria-hidden="true">{pi.device.phone ? <path d="M8 3.500h8a1.500 1.500 0 0 1 1.500 1.500v14a1.500 1.500 0 0 1-1.500 1.500H8A1.500 1.500 0 0 1 6.500 19V5A1.500 1.500 0 0 1 8 3.500zM10.800 17.500h2.400" /> : <path d="M5.500 5h13A1.500 1.500 0 0 1 20 6.500V15H4V6.500A1.500 1.500 0 0 1 5.500 5zM2.500 18.500h19" />}</svg>

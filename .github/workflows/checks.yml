@@ -18,6 +18,7 @@ jobs:
       database-viewer: ${{ steps.parts.outputs.database-viewer }}
       webhook-catcher: ${{ steps.parts.outputs.webhook-catcher }}
       uptime: ${{ steps.parts.outputs.uptime }}
+      karvan: ${{ steps.parts.outputs.karvan }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,7 +35,7 @@ jobs:
         name: Which programs changed
         run: |
           files=$(git diff --name-only --no-renames HEAD^1 HEAD)
-          for id in stoker flue database-viewer webhook-catcher uptime; do
+          for id in stoker flue database-viewer webhook-catcher uptime karvan; do
             if printf '%s\n' "$files" | grep -qE "^(apps/$id/pi/|scripts/(build|test)-pi$|\.github/)"; then echo "$id=true"; else echo "$id=false"; fi
           done | tee -a "$GITHUB_OUTPUT"
   audit:
@@ -99,3 +100,10 @@ jobs:
     with:
       id: uptime
       wanted: ${{ needs.apps.outputs.uptime == 'true' }}
+  karvan:
+    name: Karvan
+    needs: [apps, audit]
+    uses: ./.github/workflows/program.yml
+    with:
+      id: karvan
+      wanted: ${{ needs.apps.outputs.karvan == 'true' }}

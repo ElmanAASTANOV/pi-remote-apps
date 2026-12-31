@@ -31,6 +31,7 @@ case $id in # which tests the 32-bit one runs too
   database-viewer) few='reads keeps sees leaves says answers exports' ;;
   webhook-catcher) few='catches takes shows tells sends' ;;
   uptime) few='looks speaks tells keeps shows denies has starts' ;;
+  karvan) few='sends shows says takes knows speaks guards answers' ;;
   *) few= ;;
 esac
 c=

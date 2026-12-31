@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'preact/hooks'
-import { pi } from 'kit'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from 'kit/parts'
 import { ago, span, toneOf, useKarvan, type Karvan } from './data'
-import { Address, AnswerView, chooseMethod, Editor, IconButton, Method, moreOf, partsOf, saveTo, Tabs, TargetButton, Targets, type Part } from './Parts'
+import { Address, AnswerView, chooseMethod, Editor, IconButton, Method, moreOf, moreOfAll, partsOf, Rename, saveTo, Tabs, TargetButton, Targets, Trouble, type Part } from './Parts'
 import { Journey } from './Journey'
 import { titleOf, type Collection, type Req } from './request'
 
@@ -11,7 +10,8 @@ export function Desk() {
   const [part, setPart] = useState<Part>('query')
   const [picks, setPicks] = useState(false)
   useEffect(() => { document.querySelector<HTMLElement>('#address')?.focus() }, [])
-  useEffect(() => {
+  // Before the next key can come, so that ⌘S right after a letter saves that letter too.
+  useLayoutEffect(() => {
     const press = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey)) return
       if (e.key === 'Enter') { e.preventDefault(); void k.go() }
@@ -50,8 +50,46 @@ export function Desk() {
   )
 }
 
+/** Lets a request be carried to another place in the list. It works with the pointer alone, since Pi Remote takes whatever the browser itself drags. */
+function useCarry(k: Karvan) {
+  const [over, setOver] = useState<{ id: string; to: string; before: string | null } | null>(null)
+  const held = useRef<{ id: string; x: number; y: number; on: boolean; over: typeof over } | null>(null)
+  const down = (e: PointerEvent, id: string) => {
+    if (e.button || e.pointerType === 'touch') return
+    held.current = { id, x: e.clientX, y: e.clientY, on: false, over: null }
+    const stop = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('keydown', key, true); held.current = null; setOver(null); document.documentElement.classList.remove('carries') }
+    const move = (e: PointerEvent) => {
+      const h = held.current!
+      if (!h.on && Math.hypot(e.clientX - h.x, e.clientY - h.y) < 6) return
+      if (!h.on) { h.on = true; document.documentElement.classList.add('carries') }
+      const at = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-request], [data-collection]')
+      const to = at?.closest<HTMLElement>('[data-collection]')?.dataset.collection
+      if (!at || !to) h.over = null
+      else if (!at.dataset.request) h.over = { id, to, before: null }
+      else { const box = at.getBoundingClientRect(); h.over = { id, to, before: e.clientY < box.y + box.height / 2 ? at.dataset.request : ((at.nextElementSibling as HTMLElement | null)?.dataset.request ?? null) } }
+      setOver(h.over)
+    }
+    const up = () => {
+      const h = held.current!
+      stop()
+      if (!h.on) return
+      // The click that ends it opens nothing.
+      const swallow = (e: Event) => { e.stopPropagation(); e.preventDefault() }
+      addEventListener('click', swallow, true)
+      setTimeout(() => removeEventListener('click', swallow, true))
+      if (h.over) k.move(id, h.over.to, h.over.before)
+    }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); stop() } }
+    addEventListener('pointermove', move)
+    addEventListener('pointerup', up)
+    addEventListener('keydown', key, true)
+  }
+  return { over, down }
+}
 function Side({ k }: { k: Karvan }) {
   const [find, setFind] = useState('')
+  const [naming, setNaming] = useState<string | null>(null)
+  const carry = useCarry(k)
   const needle = find.trim().toLowerCase()
   const fits = (r: Req) => `${titleOf(r)} ${r.url} ${r.method}`.toLowerCase().includes(needle)
   const all = k.collections.map((c) => ({ c, requests: needle && !c.name.toLowerCase().includes(needle) ? c.requests.filter(fits) : c.requests })).filter(({ requests }) => !needle || requests.length)
@@ -59,31 +97,29 @@ function Side({ k }: { k: Karvan }) {
     <nav>
       <div className="side-top"><label className="find"><Icon name="search" size={15} /><input value={find} placeholder="Find a request" aria-label="Find a request" spellcheck={false} onInput={(e) => setFind(e.currentTarget.value)} /></label><button className="new" aria-label="New request" title="New request" onClick={() => { k.start(); setTimeout(() => document.querySelector<HTMLElement>('#address')?.focus()) }}><Icon name="plus" size={18} /></button></div>
       <div className="side-list">
-        {all.map(({ c, requests }) => <Group key={c.id} k={k} c={c} requests={requests} />)}
-        {!all.length && <p className="none">Nothing here is called “{find}”</p>}
-        {!needle && <button className="quiet add" onClick={() => k.add('New collection')}><Icon name="plus" size={14} />New collection</button>}
-        {!needle && k.recent.length > 0 && <section className="group recent"><header><h3><Icon name="clock" size={14} />Recent</h3></header><ul>{k.recent.slice(0, 8).map((r) => <li key={r.id}><button className="item" onClick={() => k.open(r.request)}><Method method={r.request.method} /><span><b>{titleOf(r.request)}</b><small>{r.status === null ? 'did not arrive' : span(r.ms)}, {ago(r.at)}</small></span><em className={r.status === null ? 'bad' : toneOf(r.status)}>{r.status ?? '–'}</em></button></li>)}</ul></section>}
+        {all.map(({ c, requests }) => <Group key={c.id} k={k} c={c} requests={requests} carry={carry} naming={naming === c.id} name={(on) => setNaming(on ? c.id : null)} />)}
+        {needle && !all.length && <p className="none">Nothing here is called “{find}”</p>}
+        {!k.ready && !k.trouble && <p className="none">Reading your requests…</p>}
+        {k.ready && !k.locked && !needle && !all.length && <p className="none first">Requests that you save stay here, in collections.</p>}
+        {!needle && k.ready && !k.locked && <button className="quiet add" onClick={() => setNaming(k.add('New collection'))}><Icon name="plus" size={14} />New collection</button>}
+        {!needle && k.ready && k.recent.length > 0 && <section className="group recent"><header><h3><Icon name="clock" size={14} />Recent</h3></header><ul>{k.recent.slice(0, 8).map((r) => <li key={r.id}><button className="item" onClick={() => k.open(r.request)}><Method method={r.request.method} /><span><b>{titleOf(r.request)}</b><small>{r.status === null ? 'did not arrive' : span(r.ms)}, {ago(r.at)}</small></span><em className={r.status === null ? 'bad' : toneOf(r.status)}>{r.status ?? '–'}</em></button></li>)}</ul></section>}
       </div>
+      <Trouble k={k} />
     </nav>
   )
 }
-function Group({ k, c, requests }: { k: Karvan; c: Collection; requests: Req[] }) {
+function Group({ k, c, requests, carry, naming, name }: { k: Karvan; c: Collection; requests: Req[]; carry: ReturnType<typeof useCarry>; naming: boolean; name: (on: boolean) => void }) {
   const [open, setOpen] = useState(true)
-  const [naming, setNaming] = useState(c.name === 'New collection')
-  const more = async (e: MouseEvent) => {
-    const n = await pi.menu([{ label: 'New request here', icon: 'plus' }, { label: 'Rename', icon: 'edit' }, null, { label: 'Delete', icon: 'trash', bad: true }], { x: e.clientX, y: e.clientY, title: c.name })
-    if (n === 0) k.start()
-    if (n === 1) setNaming(true)
-    if (n === 3) k.dropAll(c.id)
-  }
+  const over = carry.over?.to === c.id ? carry.over : null
+  const more = (e: MouseEvent) => moreOfAll(k, e, c, () => name(true))
   return (
-    <section className="group">
+    <section className={`group${over && !over.before ? ' drop-end' : ''}`} data-collection={c.id}>
       <header onContextMenu={(e) => void more(e)}>
-        {naming ? <input className="rename" value={c.name} aria-label="Name of the collection" ref={(el) => { if (el && document.activeElement !== el) { el.focus(); el.select() } }} onInput={(e) => k.rename(c.id, e.currentTarget.value)} onBlur={() => setNaming(false)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') setNaming(false) }} />
+        {naming ? <Rename k={k} c={c} done={() => name(false)} />
           : <button className="fold" aria-expanded={open} onClick={() => setOpen(!open)}><i><Icon name="chevron" size={12} /></i><h3>{c.name}</h3><small>{c.requests.length}</small></button>}
         <button className="more" aria-label={`More for ${c.name}`} onClick={(e) => void more(e)}><Icon name="dots" size={16} /></button>
       </header>
-      {open && <ul>{requests.map((r) => { const now = k.drafts[r.id] ?? r; return <li key={r.id}><button className="item" aria-current={r.id === k.now.id} onClick={() => k.open(r)}><Method method={now.method} /><span><b>{titleOf(now)}</b></span>{k.drafts[r.id] && <i className="changed" title="Not saved yet" />}</button></li> })}{!requests.length && <li className="none">No requests yet</li>}</ul>}
+      {open && <ul>{requests.map((r) => { const now = k.drafts[r.id] ?? r; return <li key={r.id} data-request={r.id} className={`${over?.before === r.id ? 'drop-here' : ''}${carry.over?.id === r.id ? ' carried' : ''}`}><button className="item" aria-current={r.id === k.now.id} onPointerDown={(e) => carry.down(e, r.id)} onContextMenu={(e) => void moreOf(k, e, now)} onClick={() => k.open(r)}><Method method={now.method} /><span><b>{titleOf(now)}</b></span>{k.drafts[r.id] && <i className="changed" title="Not saved yet" />}</button></li> })}{!requests.length && <li className="none">No requests yet</li>}</ul>}
     </section>
   )
 }

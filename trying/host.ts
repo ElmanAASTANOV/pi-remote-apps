@@ -14,6 +14,11 @@ const program = app.type === 'tool' || app.type === 'service'
 /** Files of the sample that lie on this computer, for the program. */
 const real: string[] = program ? await (await fetch('/program/files')).json() : []
 const files = new Map<string, { text: string; version: number }>(query.has('empty') || program ? [] : [[`${HOME}/Tasks.md`, { text: SAMPLE, version: 1 }]])
+// What the app keeps by itself begins as in the sample. From then on it lives in this page alone.
+if (program && !query.has('empty')) for (const m of app.may.filter((m) => m.startsWith('change:~/'))) {
+  const text: string | null = await (await fetch(`/program/text?name=${encodeURIComponent(m.slice(9))}`)).json()
+  if (text !== null) files.set(HOME + m.slice(8), { text, version: 1 })
+}
 let versions = 1
 const kept: Record<string, unknown> = JSON.parse(localStorage.getItem(`kept-${app.id}`) ?? '{}')
 const granted = new Set<string>()

@@ -8,7 +8,7 @@ points = [
   "Shows the answer in colour, and where the time went",
 ]
 version = "0.1.0"
-type = "window"
+type = "tool"
 pi-remote = "0.22.0"
 needs = []
 may = ["change:~/Requests.json"]

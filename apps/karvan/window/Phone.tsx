@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { Icon } from 'kit/parts'
 import { pi } from 'kit'
 import { ago, appOf, span, toneOf, useKarvan, type Karvan } from './data'
-import { Address, AnswerView, chooseMethod, Editor, Method, moreOf, partsOf, Route, saveTo, Tabs, TargetButton, Targets, type Part } from './Parts'
+import { Address, AnswerView, chooseMethod, Editor, Method, moreOf, moreOfAll, partsOf, Rename, Route, saveTo, Tabs, TargetButton, Targets, Trouble, type Part } from './Parts'
 import { Journey } from './Journey'
 import { titleOf, type Req } from './request'
 
@@ -14,17 +14,22 @@ export function Phone() {
 const Line = ({ r, note, end, run }: { r: Req; note: string; end?: preact.ComponentChildren; run: () => void }) => <li><button className="item" onClick={run}><Method method={r.method} /><span><b>{titleOf(r)}</b><small>{note}</small></span>{end ?? <Icon name="chevron" size={18} />}</button></li>
 function Home({ k, show }: { k: Karvan; show: (r: Req | null) => void }) {
   const [find, setFind] = useState('')
+  const [naming, setNaming] = useState<string | null>(null)
   const needle = find.trim().toLowerCase()
   const where = (r: Req) => (r.to ? `${appOf(r)?.title ?? `Port ${r.to.port}`} ${r.url.split('?')[0]}` : r.url.replace(/^https?:\/\//, ''))
-  const groups = k.collections.map((c) => ({ c, all: c.requests.filter((r) => `${titleOf(r)} ${where(r)} ${c.name}`.toLowerCase().includes(needle)) })).filter((g) => g.all.length)
+  const groups = k.collections.map((c) => ({ c, all: c.requests.filter((r) => `${titleOf(r)} ${where(r)} ${c.name}`.toLowerCase().includes(needle)) })).filter((g) => g.all.length || !needle)
   return (
     <div className="phone-page">
       <header className="hero glow"><div className="bar"><div className="bar-title"><h1>Karvan</h1><small>Requests from {pi.device.name}</small></div></div></header>
       <div className="scroll home">
         <label className="find"><Icon name="search" size={20} /><input value={find} placeholder="Find a request" aria-label="Find a request" onInput={(e) => setFind(e.currentTarget.value)} /></label>
-        {!needle && k.recent.length > 0 && <section><h2>Recent</h2><ul className="card">{k.recent.slice(0, 3).map((r) => <Line key={r.id} r={r.request} note={`${r.status === null ? 'did not arrive' : span(r.ms)}, ${ago(r.at)}`} end={<em className={r.status === null ? 'bad' : toneOf(r.status)}>{r.status ?? '–'}</em>} run={() => show(r.request)} />)}</ul></section>}
-        {groups.map(({ c, all }) => <section key={c.id}><h2>{c.name}</h2><ul className="card">{all.map((r) => <Line key={r.id} r={r} note={where(r)} run={() => show(r)} />)}</ul></section>)}
-        {!groups.length && <p className="none">Nothing here is called “{find}”</p>}
+        <Trouble k={k} />
+        {!needle && k.ready && k.recent.length > 0 && <section><h2>Recent</h2><ul className="card">{k.recent.slice(0, 3).map((r) => <Line key={r.id} r={r.request} note={`${r.status === null ? 'did not arrive' : span(r.ms)}, ${ago(r.at)}`} end={<em className={r.status === null ? 'bad' : toneOf(r.status)}>{r.status ?? '–'}</em>} run={() => show(r.request)} />)}</ul></section>}
+        {groups.map(({ c, all }) => <section key={c.id}><header className="line">{naming === c.id ? <Rename k={k} c={c} done={() => setNaming(null)} /> : <h2>{c.name}</h2>}<button className="icon-button plain" aria-label={`More for ${c.name}`} onClick={(e) => void moreOfAll(k, e, c, () => setNaming(c.id))}><Icon name="dots" size={22} /></button></header><ul className="card">{all.map((r) => <Line key={r.id} r={r} note={where(r)} run={() => show(r)} />)}{!all.length && <li className="none">No requests yet</li>}</ul></section>)}
+        {needle && !groups.length && <p className="none">Nothing here is called “{find}”</p>}
+        {!k.ready && !k.trouble && <p className="none">Reading your requests…</p>}
+        {k.ready && !k.locked && !needle && !groups.length && <div className="calm"><i className="round go"><Icon name="send" size={26} /></i><h2>Send the first one</h2><p>Tap New, and type an address. What you save stays here, in collections.</p></div>}
+        {k.ready && !k.locked && !needle && groups.length > 0 && <button className="quiet add" onClick={() => setNaming(k.add('New collection'))}><Icon name="plus" size={18} />New collection</button>}
       </div>
       <button className="fab" onClick={() => show(null)}><Icon name="plus" size={24} />New</button>
     </div>
