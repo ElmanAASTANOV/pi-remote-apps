@@ -1,6 +1,27 @@
 /** Parts that more than one window uses: JSON to unfold, a copy button, and a few words. Only for windows with Preact. */
+import { createElement, Fragment, type ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { pi } from './kit'
+import { fill, finder, speak, type Language, type Same, type Text, type Values, type Wants } from './language'
+import { az, de, en } from './texts'
+
+const { say } = speak(en, { de, az })
+/** The same as `speak`, and `rich` for texts with elements as values: rich('goes', { to: <b>{host}</b> }). A text may also hold <b>, <i>, <code> and <small> itself. */
+export function speakRich<const T extends Record<string, Text>>(en: T, others: Record<Exclude<Language, 'en'>, Same<T>>) {
+  const find = finder(en, others)
+  return {
+    ...speak(en, others),
+    rich<N extends keyof T>(name: N, ...given: Values<Wants<T[N]>, ComponentChildren>): ComponentChildren {
+      const values = (given[0] ?? {}) as Record<string, unknown>
+      const put = (text: string) => text.split(/(\{\w+\})/).map((part) => (/^\{\w+\}$/.test(part) ? (fill(values, part.slice(1, -1)) as ComponentChildren) : part))
+      const parts = find(name, values.n).split(/(<(?:b|i|code|small)>.*?<\/\w+>)/).map((part) => {
+        const [, mark, inside] = /^<(\w+)>(.*)<\/\w+>$/.exec(part) ?? []
+        return mark ? createElement(mark, null, ...put(inside!)) : createElement(Fragment, null, ...put(part))
+      })
+      return createElement(Fragment, null, ...parts)
+    },
+  }
+}
 
 const PATHS = {
   search: <path d="M9 4a5 5 0 1 0 0 10A5 5 0 0 0 9 4zM12.800 12.800 16.500 16.500" />, close: <path d="m5.500 5.500 9 9M14.500 5.500l-9 9" />, copy: <path d="M7.500 7.500h8v8h-8zM12.500 7.500v-3h-8v8h3" />, check: <path d="m4.500 10.500 3.800 3.800 7.200-8" />,
@@ -16,8 +37,7 @@ export const Icon = ({ name, size = 18 }: { name: IconName; size?: number }) => 
   <svg style={{ width: `calc(${size} * var(--px))`, height: `calc(${size} * var(--px))`, flex: 'none' }} viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width={1.7} stroke-linecap="round" stroke-linejoin="round">{PATHS[name]}</svg>
 )
 
-export const bytes = (n: number) => (n < 1000 ? `${n} B` : n < 1e6 ? `${(n / 1e3).toFixed(n < 1e4 ? 1 : 0)} kB` : n < 1e9 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB` : `${(n / 1e9).toFixed(1)} GB`)
-export const count = (n: number) => n.toLocaleString('en-US')
+export { bytes, count } from './language'
 
 /** The box has no clipboard of its own, but a marked text can still be copied after a click. */
 export function copy(text: string): boolean {
@@ -31,15 +51,15 @@ export function copy(text: string): boolean {
   before?.focus?.({ preventScroll: true })
   return done
 }
-export function CopyButton({ text, label = 'Copy', name = 'quiet' }: { text: string; label?: string; name?: string }) {
+export function CopyButton({ text, label = say('copy'), name = 'quiet' }: { text: string; label?: string; name?: string }) {
   const [done, setDone] = useState(false)
   const run = () => {
-    if (!copy(text)) return pi.tell('This could not be copied. Mark it and copy it by hand.', { bad: true })
+    if (!copy(text)) return pi.tell(say('notCopied'), { bad: true })
     pi.buzz()
     setDone(true)
     setTimeout(() => setDone(false), 1600)
   }
-  return <button className={`${name} copy-button${done ? ' done' : ''}`} onClick={run} aria-label={done ? 'Copied' : label}><Icon name={done ? 'check' : 'copy'} size={15} /><span>{done ? 'Copied' : label}</span></button>
+  return <button className={`${name} copy-button${done ? ' done' : ''}`} onClick={run} aria-label={done ? say('copied') : label}><Icon name={done ? 'check' : 'copy'} size={15} /><span>{done ? say('copied') : label}</span></button>
 }
 
 /** An object or a list in this text, or undefined. */
@@ -61,8 +81,8 @@ function Node({ name, value, deep, last }: { name?: string; value: unknown; deep
   if (!all.length) return <div className="j-row">{label}{from}{to}{end}</div>
   return (
     <div className="j-part">
-      <button className="j-row" aria-expanded={open} onClick={() => setOpen(!open)}><i className="j-turn"><Icon name="chevron" size={11} /></i>{label}{from}{!open && <><em>{all.length} {list ? (all.length === 1 ? 'item' : 'items') : all.length === 1 ? 'field' : 'fields'}</em>{to}{end}</>}</button>
-      {open && <><div className="j-in">{all.slice(0, 300).map(([k, v], i) => <Node key={k} {...(!list && { name: k })} value={v} deep={deep + 1} last={i === all.length - 1} />)}{all.length > 300 && <div className="j-row"><em>and {all.length - 300} more</em></div>}</div><div className="j-row">{to}{end}</div></>}
+      <button className="j-row" aria-expanded={open} onClick={() => setOpen(!open)}><i className="j-turn"><Icon name="chevron" size={11} /></i>{label}{from}{!open && <><em>{say(list ? 'items' : 'fields', { n: all.length })}</em>{to}{end}</>}</button>
+      {open && <><div className="j-in">{all.slice(0, 300).map(([k, v], i) => <Node key={k} {...(!list && { name: k })} value={v} deep={deep + 1} last={i === all.length - 1} />)}{all.length > 300 && <div className="j-row"><em>{say('more', { n: all.length - 300 })}</em></div>}</div><div className="j-row">{to}{end}</div></>}
     </div>
   )
 }

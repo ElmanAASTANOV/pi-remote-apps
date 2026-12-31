@@ -5,6 +5,8 @@
  * Pi Remote keeps one connection to the Pi for all apps. So it runs one request of an app after the other, at most 30 in a
  * minute, and reads nothing while nobody sees the window. Saving always goes through.
  */
+import { LANGUAGE, speak } from './language'
+
 export type Kind = 'missing' | 'exists' | 'changed' | 'denied' | 'invalid' | 'stopped' | 'other'
 
 /** What went wrong. The message can be shown as it is. */
@@ -139,6 +141,10 @@ const kept = start.kept
 export const pi = {
   device: start.device,
 
+  /** The language that the user has in Pi Remote: en, de or az. `speak` gives the texts of the app in it. Each window begins anew when it changes. */
+  language: LANGUAGE,
+  speak,
+
   files: {
     /** `~` is the home folder of the user. Needs `read:` or `change:` in app.toml, unless the user picked the file. */
     read: (path: string) => call<TextFile>('read', { path }),
@@ -159,17 +165,17 @@ export const pi = {
   },
 
   /**
-   * Asks the program of the app on the Pi. Only for the types `tool` and `service`. It gets `{ do: name, ...data }`, and the
+   * Asks the program of the app on the Pi. Only for the types `tool` and `service`. It gets `{ do: name, ...data, language }`, and the
    * file if you name one. That has to be a file the user picked or opened, or one that app.toml lists. A tool runs only for
    * this one answer. An answer has up to 2 MB.
    */
-  ask: <T>(name: string, data: Record<string, unknown> = {}, file?: string) => call<T>('ask', { name, data, file }),
+  ask: <T>(name: string, data: Record<string, unknown> = {}, file?: string) => call<T>('ask', { name, data: { ...data, language: LANGUAGE }, file }),
 
   /**
    * Saves what the program writes for this question into a file on the computer or phone of the user. It does not come through
    * the window, so it may be large. `title` is the name to begin with. False if the user did not want it after all.
    */
-  save: (title: string, name: string, data: Record<string, unknown> = {}, file?: string) => call<boolean>('save', { title, name, data, file }),
+  save: (title: string, name: string, data: Record<string, unknown> = {}, file?: string) => call<boolean>('save', { title, name, data: { ...data, language: LANGUAGE }, file }),
 
   /**
    * The same, but the program answers again and again, one line each time, until you call what this gives back. It runs only
@@ -178,7 +184,7 @@ export const pi = {
   follow<T>(name: string, data: Record<string, unknown>, onPart: (part: T) => void, onError: (e: PiError) => void = () => {}): () => void {
     const mine = { part: onPart as (part: unknown) => void, fail: onError }
     followed = mine
-    call<void>('follow', { name, data }).catch((e) => { if (followed === mine) onError(e) })
+    call<void>('follow', { name, data: { ...data, language: LANGUAGE } }).catch((e) => { if (followed === mine) onError(e) })
     return () => { if (followed === mine) { followed = null; void call<void>('follow', { name: null }).catch(() => {}) } }
   },
 
@@ -245,8 +251,8 @@ export const pi = {
   },
   /** Opens a menu at a place in the window, or a sheet on a phone. Null in the list draws a line. Gives the number of what was chosen, or null. */
   menu: (items: (Item | null)[], at: { x: number; y: number; title?: string; note?: string }) => call<number | null>('menu', { items, ...at }),
-  /** Asks a question with up to three answers. The last one is what you suggest. Gives the number of the answer, or null. */
-  question: (title: string, text: string, answers: string[]) => call<number | null>('question', { title, text, answers }),
+  /** Asks a question with up to three answers. The last one is what you suggest, and `safe` is the number of the one that changes nothing, such as “Cancel”. Gives the number of the answer, or null. */
+  question: (title: string, text: string, answers: string[], safe?: number) => call<number | null>('question', { title, text, answers, safe }),
 
   /** While true, Pi Remote waits with closing the window until it is false. */
   unsaved(on: boolean) { send({ do: 'unsaved', on }) },
