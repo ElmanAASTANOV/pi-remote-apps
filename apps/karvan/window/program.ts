@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'preact/compat'
 import { pi, PiError, toPiError } from 'kit'
 import { addressOf, takesBody, type Req } from './request'
+import { say } from './texts'
 
 export interface App { name: string; title: string; port: number; running: boolean; address: string | null }
 export interface Times { find: number; reach: number; safe: number; wait: number; load: number }
@@ -79,12 +80,12 @@ const sum = (t: Times) => t.find + t.reach + t.safe + t.wait + t.load
 
 export async function send(r: Req, title: string | null): Promise<{ answer: Answer; way: number }> {
   const { wish, file } = wishOf(r, title)
-  if (r.body.kind === 'file' && takesBody(r.method) && !file) throw new NotSent('invalid', 'Choose the file to send first')
-  if (new TextEncoder().encode(JSON.stringify(wish)).length > MOST) throw new NotSent('invalid', `This body is too long to type here. Put it into a file on ${pi.device.name}, and choose “File”`)
+  if (r.body.kind === 'file' && takesBody(r.method) && !file) throw new NotSent('invalid', say('file.first'))
+  if (new TextEncoder().encode(JSON.stringify(wish)).length > MOST) throw new NotSent('invalid', say('body.long', { device: pi.device.name || say('device') }))
   const begun = performance.now()
   const says = await pi.ask<{ answer?: Answer; failed?: { kind: PiError['kind']; message: string } }>('send', wish, file).catch((e: PiError) => {
     // Another computer may have picked it. This one has to be told as well.
-    if (file && e.kind === 'denied') throw new NotSent('denied', 'Choose the file once more. Karvan may only read files that you chose on this computer')
+    if (file && e.kind === 'denied') throw new NotSent('denied', say('file.once'))
     throw e
   })
   if (says.failed) throw new NotArrived(says.failed.kind, says.failed.message)

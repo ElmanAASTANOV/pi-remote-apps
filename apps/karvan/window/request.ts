@@ -1,4 +1,6 @@
 /** What a request is, and how it turns into an address, rows and a line for curl. Nothing here asks the Pi. */
+import { say } from './texts'
+
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const
 
 export interface Pair { on: boolean; name: string; value: string }
@@ -27,7 +29,7 @@ export const newRequest = (more: Partial<Req> = {}): Req => ({
   id: newId(), name: '', method: 'GET', to: null, url: '', off: [], headers: [], body: { kind: 'none', text: '', form: [], file: null }, ...more,
 })
 export const takesBody = (method: string) => method !== 'GET' && method !== 'HEAD'
-export const titleOf = (r: Req) => r.name || r.url.replace(/^https?:\/\//, '').split('?')[0] || 'New request'
+export const titleOf = (r: Req) => r.name || r.url.replace(/^https?:\/\//, '').split('?')[0] || say('newRequest')
 
 // ---- the address
 

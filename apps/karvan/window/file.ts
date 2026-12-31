@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'preact/compat'
 import { pi, toPiError } from 'kit'
 import { METHODS, newId, newRequest, type Body, type BodyKind, type Collection, type Pair, type Req } from './request'
+import { say } from './texts'
 
 export const PATH = `${pi.device.home.replace(/\/$/, '')}/Requests.json`
 
@@ -36,7 +37,7 @@ export function readFile(words: string): { collections: Collection[]; rest: Raw 
   const { collections, ...rest } = raw
   const seen = new Set<string>()
   const once = <T extends { id: string }>(one: T): T => { const it = seen.has(one.id) ? { ...one, id: newId() } : one; seen.add(it.id); return it }
-  return { rest, collections: list(collections).map((c) => once({ ...c, id: text(c.id) || newId(), name: text(c.name) || 'Requests', requests: list(c.requests).map((r) => once(readRequest(r))) })) }
+  return { rest, collections: list(collections).map((c) => once({ ...c, id: text(c.id) || newId(), name: text(c.name) || say('requests'), requests: list(c.requests).map((r) => once(readRequest(r))) })) }
 }
 /** Only what says something, so that people can read it too. */
 export function writeFile(collections: Collection[], rest: Raw = {}): string {
@@ -90,8 +91,8 @@ async function read() {
     const file = await pi.files.read(PATH)
     const is = readFile(file.text)
     // Whatever it is, it belongs to somebody. So it is not written over.
-    if (!is) return put({ ready: true, locked: 'Requests.json is not in order, so Karvan can’t read it. Nothing is saved until it is.', trouble: null })
-    put({ saved: is.collections, collections: apply(is.collections, book.waiting), rest: is.rest, version: file.version, ready: true, trouble: null, locked: file.writable ? null : 'You may read Requests.json, but not change it.' })
+    if (!is) return put({ ready: true, locked: say('broken'), trouble: null })
+    put({ saved: is.collections, collections: apply(is.collections, book.waiting), rest: is.rest, version: file.version, ready: true, trouble: null, locked: file.writable ? null : say('onlyRead') })
   } catch (e) {
     const error = toPiError(e)
     if (error.kind !== 'missing') { put({ trouble: error.message }); throw error }

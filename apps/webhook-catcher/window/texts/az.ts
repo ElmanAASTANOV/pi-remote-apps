@@ -95,7 +95,7 @@ export const az: Same<typeof en> = {
   'again.goes': '{device} cihazından {host} serverinə gedir',
   'again.goesKeys': 'Başlıqlarındakı açarlarla birlikdə {device} cihazından {host} serverinə gedir',
   'again.itself': '{host} elə {device} cihazının özüdür',
-  'again.device': 'bu',
+  'again.device': 'Pi',
   'again.itselfUnnamed': '{host} cihazın özüdür',
   'again.after': '{ms} ms sonra',
 }

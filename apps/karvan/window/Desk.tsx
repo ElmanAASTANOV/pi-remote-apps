@@ -4,6 +4,7 @@ import { ago, span, toneOf, useKarvan, type Karvan } from './data'
 import { Address, AnswerView, chooseMethod, Editor, IconButton, Method, moreOf, moreOfAll, partsOf, Rename, saveTo, Tabs, TargetButton, Targets, Trouble, type Part } from './Parts'
 import { Journey } from './Journey'
 import { titleOf, type Collection, type Req } from './request'
+import { say } from './texts'
 
 export function Desk() {
   const k = useKarvan()
@@ -26,23 +27,23 @@ export function Desk() {
       <main>
         <header className={`top glow${k.trip?.is === 'going' ? ' going' : ''}`}>
           <div className="top-row">
-            <div className="name"><small>{k.home?.name ?? 'Not saved yet'}</small><input value={k.now.name} placeholder={titleOf(k.now)} aria-label="Name of the request" spellcheck={false} onInput={(e) => k.change({ name: e.currentTarget.value })} /></div>
+            <div className="name"><small>{k.home?.name ?? say('notSavedYet')}</small><input value={k.now.name} placeholder={titleOf(k.now)} aria-label={say('nameOfRequest')} spellcheck={false} onInput={(e) => k.change({ name: e.currentTarget.value })} /></div>
             <span className="space" />
-            {k.changed && <button className="glass" onClick={(e) => void saveTo(k, e)}><Icon name="save" size={15} />Save</button>}
-            <IconButton name="dots" label="More" run={(e) => void moreOf(k, e)} />
+            {k.changed && <button className="glass" onClick={(e) => void saveTo(k, e)}><Icon name="save" size={15} />{say('save')}</button>}
+            <IconButton name="dots" label={say('more')} run={(e) => void moreOf(k, e)} />
           </div>
           <form className="address" onSubmit={(e) => { e.preventDefault(); void k.go() }}>
             <i className="halo" />
-            <button type="button" className={`verb m-${k.now.method}`} aria-label={`Method: ${k.now.method}`} onClick={(e) => void chooseMethod(k, e)}>{k.now.method}<i className="turn"><Icon name="chevron" size={12} /></i></button>
+            <button type="button" className={`verb m-${k.now.method}`} aria-label={say('methodIs', { method: k.now.method })} onClick={(e) => void chooseMethod(k, e)}>{k.now.method}<i className="turn"><Icon name="chevron" size={12} /></i></button>
             <TargetButton r={k.now} open={picks} flip={() => setPicks(!picks)} />
             <Address k={k} />
-            <button className="main send" disabled={k.trip?.is === 'going' || (!k.now.url && !k.now.to)}>{k.trip?.is === 'going' ? <i className="spinner" /> : <Icon name="send" size={16} />}Send</button>
+            <button className="main send" disabled={k.trip?.is === 'going' || (!k.now.url && !k.now.to)}>{k.trip?.is === 'going' ? <i className="spinner" /> : <Icon name="send" size={16} />}{say('send')}</button>
             {picks && <Targets k={k} close={() => setPicks(false)} />}
           </form>
           <Journey k={k} />
         </header>
         <div className="panes">
-          <section className="pane"><Tabs label="Request" now={part} choose={setPart} all={partsOf(k)} /><div className="pane-body" key={part}><Editor k={k} part={part} /></div></section>
+          <section className="pane"><Tabs label={say('request')} now={part} choose={setPart} all={partsOf(k)} /><div className="pane-body" key={part}><Editor k={k} part={part} /></div></section>
           <section className="pane answer" aria-live="polite"><AnswerView k={k} /></section>
         </div>
       </main>
@@ -95,14 +96,14 @@ function Side({ k }: { k: Karvan }) {
   const all = k.collections.map((c) => ({ c, requests: needle && !c.name.toLowerCase().includes(needle) ? c.requests.filter(fits) : c.requests })).filter(({ requests }) => !needle || requests.length)
   return (
     <nav>
-      <div className="side-top"><label className="find"><Icon name="search" size={15} /><input value={find} placeholder="Find a request" aria-label="Find a request" spellcheck={false} onInput={(e) => setFind(e.currentTarget.value)} /></label><button className="new" aria-label="New request" title="New request" onClick={() => { k.start(); setTimeout(() => document.querySelector<HTMLElement>('#address')?.focus()) }}><Icon name="plus" size={18} /></button></div>
+      <div className="side-top"><label className="find"><Icon name="search" size={15} /><input value={find} placeholder={say('find.request')} aria-label={say('find.request')} spellcheck={false} onInput={(e) => setFind(e.currentTarget.value)} /></label><button className="new" aria-label={say('newRequest')} title={say('newRequest')} onClick={() => { k.start(); setTimeout(() => document.querySelector<HTMLElement>('#address')?.focus()) }}><Icon name="plus" size={18} /></button></div>
       <div className="side-list">
         {all.map(({ c, requests }) => <Group key={c.id} k={k} c={c} requests={requests} carry={carry} naming={naming === c.id} name={(on) => setNaming(on ? c.id : null)} />)}
-        {needle && !all.length && <p className="none">Nothing here is called “{find}”</p>}
-        {!k.ready && !k.trouble && <p className="none">Reading your requests…</p>}
-        {k.ready && !k.locked && !needle && !all.length && <p className="none first">Requests that you save stay here, in collections.</p>}
-        {!needle && k.ready && !k.locked && <button className="quiet add" onClick={() => setNaming(k.add('New collection'))}><Icon name="plus" size={14} />New collection</button>}
-        {!needle && k.ready && k.recent.length > 0 && <section className="group recent"><header><h3><Icon name="clock" size={14} />Recent</h3></header><ul>{k.recent.slice(0, 8).map((r) => <li key={r.id}><button className="item" onClick={() => k.open(r.request)}><Method method={r.request.method} /><span><b>{titleOf(r.request)}</b><small>{r.status === null ? 'did not arrive' : span(r.ms)}, {ago(r.at)}</small></span><em className={r.status === null ? 'bad' : toneOf(r.status)}>{r.status ?? '–'}</em></button></li>)}</ul></section>}
+        {needle && !all.length && <p className="none">{say('find.none', { find })}</p>}
+        {!k.ready && !k.trouble && <p className="none">{say('reading')}</p>}
+        {k.ready && !k.locked && !needle && !all.length && <p className="none first">{say('stayHere')}</p>}
+        {!needle && k.ready && !k.locked && <button className="quiet add" onClick={() => setNaming(k.add(say('newCollection')))}><Icon name="plus" size={14} />{say('newCollection')}</button>}
+        {!needle && k.ready && k.recent.length > 0 && <section className="group recent"><header><h3><Icon name="clock" size={14} />{say('recent')}</h3></header><ul>{k.recent.slice(0, 8).map((r) => <li key={r.id}><button className="item" onClick={() => k.open(r.request)}><Method method={r.request.method} /><span><b>{titleOf(r.request)}</b><small>{r.status === null ? say('recent.lost', { ago: ago(r.at) }) : say('recent.took', { span: span(r.ms), ago: ago(r.at) })}</small></span><em className={r.status === null ? 'bad' : toneOf(r.status)}>{r.status ?? '–'}</em></button></li>)}</ul></section>}
       </div>
       <Trouble k={k} />
     </nav>
@@ -117,9 +118,9 @@ function Group({ k, c, requests, carry, naming, name }: { k: Karvan; c: Collecti
       <header onContextMenu={(e) => void more(e)}>
         {naming ? <Rename k={k} c={c} done={() => name(false)} />
           : <button className="fold" aria-expanded={open} onClick={() => setOpen(!open)}><i><Icon name="chevron" size={12} /></i><h3>{c.name}</h3><small>{c.requests.length}</small></button>}
-        <button className="more" aria-label={`More for ${c.name}`} onClick={(e) => void more(e)}><Icon name="dots" size={16} /></button>
+        <button className="more" aria-label={say('moreFor', { name: c.name })} onClick={(e) => void more(e)}><Icon name="dots" size={16} /></button>
       </header>
-      {open && <ul>{requests.map((r) => { const now = k.drafts[r.id] ?? r; return <li key={r.id} data-request={r.id} className={`${over?.before === r.id ? 'drop-here' : ''}${carry.over?.id === r.id ? ' carried' : ''}`}><button className="item" aria-current={r.id === k.now.id} onPointerDown={(e) => carry.down(e, r.id)} onContextMenu={(e) => void moreOf(k, e, now)} onClick={() => k.open(r)}><Method method={now.method} /><span><b>{titleOf(now)}</b></span>{k.drafts[r.id] && <i className="changed" title="Not saved yet" />}</button></li> })}{!requests.length && <li className="none">No requests yet</li>}</ul>}
+      {open && <ul>{requests.map((r) => { const now = k.drafts[r.id] ?? r; return <li key={r.id} data-request={r.id} className={`${over?.before === r.id ? 'drop-here' : ''}${carry.over?.id === r.id ? ' carried' : ''}`}><button className="item" aria-current={r.id === k.now.id} onPointerDown={(e) => carry.down(e, r.id)} onContextMenu={(e) => void moreOf(k, e, now)} onClick={() => k.open(r)}><Method method={now.method} /><span><b>{titleOf(now)}</b></span>{k.drafts[r.id] && <i className="changed" title={say('notSavedYet')} />}</button></li> })}{!requests.length && <li className="none">{say('noneYet')}</li>}</ul>}
     </section>
   )
 }
