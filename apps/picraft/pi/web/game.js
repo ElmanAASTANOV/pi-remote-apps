@@ -84,13 +84,13 @@ function line(t) { const p = document.createElement('p'); p.textContent = t; $('
 const wish = w => { if (socket?.readyState === 1) socket.send(JSON.stringify(w)) }
 function showBody(b) {
   if (b[0] < body[0]) { const e = $('#body'); e.classList.remove('hurt'); void e.offsetWidth; e.classList.add('hurt') } body = b
-  for (const [i, ring, text, name] of [[0, '#hp', '#ht', 'Health'], [1, '#fp', '#ft', 'Food'], [2, '#ap', '#at', 'Air']]) { const off = i === 2 && b[2] > 99; $(ring).style.display = off ? 'none' : ''; $(ring).style.strokeDasharray = `${b[i]} 100`; $(text).hidden = off; $(text).textContent = `${name} ${b[i]}`; $(text).className = b[i] <= 25 ? 'low' : '' }
+  for (const [i, at, sign, name] of [[0, '#hp', 'flame', 'Health'], [1, '#fp', 'bread', 'Food'], [2, '#ap', 'bubble', 'Air']]) { const c = $(at); drawRow(c, sign, b[i], i > 0); c.hidden = i === 2 && b[2] > 99; c.setAttribute('aria-label', `${name} ${b[i]} of 100`); c.className = b[i] <= 25 ? 'low' : '' }
 }
-const showWorn = () => { const w = $('#wt'), on = worn.filter(Boolean); w.replaceChildren(...on.map(pictureOf)); w.hidden = !on.length; w.title = on.map(nameOf).join(', ') }
+const showWorn = () => { const c = $('#wt'), part = [5, 15, 10, 5].reduce((n, v, i) => n + (worn[i] ? v : 0), 0) / .35; c.hidden = !part; drawRow(c, 'weave', part); c.setAttribute('aria-label', `Clothes: ${worn.filter(Boolean).map(nameOf).join(', ')}`) }
 const openBag = () => { $('#bag').hidden = false; $('#pause').hidden = true; document.body.classList.add('bagged'); spun = 0; drawBag(); inform(); document.exitPointerLock(); $('#shut').focus({ focusVisible: false }) }; $('#shut').onclick = () => lock()
 let spun = 0, over = null
 $('#body2').onpointerdown = e => { if (e.target.closest('button')) return; e.currentTarget.setPointerCapture(e.pointerId) }; $('#body2').onpointermove = e => { if (e.buttons) spun += e.movementX * .012 }
-const inform = (t = '') => { $('#info').textContent = t || (Object.keys(bag).length ? 'Click a thing to use it. Drag it to your belt, or point at it and press 1 to 8.' : 'Nothing in here yet. Hold the left mouse button on a block to dig it, or click a sheep for wool.') }
+const inform = (t = '') => { $('#info').textContent = t || `Health ${body[0]}, food ${body[1]}. ` + (Object.keys(bag).length ? 'Click a thing to use it, or drag it to your belt.' : 'Nothing in here yet. Hold the left mouse button on a block to dig it, or click a sheep for wool.') }
 function toBelt(id, place) { const old = belt.indexOf(id); if (old >= 0) belt[old] = belt[place]; belt[place] = id; drawBelt(); drawBag() }
 /** What can be made, once for each thing. Several ways to it, such as two kinds of wood, count as one. */
 const ways = () => { const all = new Map(); RECIPES.forEach(([what, many, needs], i) => { const list = Object.entries(needs), ready = list.every(([k, n]) => (bag[k] || 0) >= n), old = all.get(what); if (!old || (ready && !old.ready)) all.set(what, { i, what, many, list, ready }) }); return [...all.values()].sort((a, b) => b.ready - a.ready) }

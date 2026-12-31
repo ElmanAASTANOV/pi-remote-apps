@@ -16,7 +16,7 @@
 </main>
 <div id="play" hidden>
   <i id="aim"></i><svg id="dig" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="19" pathLength="100" transform="rotate(-90 24 24)"/></svg>
-  <div id="body"><svg viewBox="0 0 100 100" role="img" aria-label="Health and food"><circle cx="50" cy="50" r="49" fill="#1b1411c9"/><g fill="none" stroke-width="9"><circle cx="50" cy="50" r="42" stroke="#472825"/><circle id="hp" cx="50" cy="50" r="42" stroke="#c25248" pathLength="100"/><circle cx="50" cy="50" r="30" stroke="#443822"/><circle id="fp" cx="50" cy="50" r="30" stroke="#d39a45" pathLength="100"/><circle id="ap" cx="50" cy="50" r="20" stroke="#6fb3bd" stroke-width="6" pathLength="100"/></g></svg><p><span id="wt"></span><span id="ht"></span><span id="ft"></span><span id="at"></span></p></div>
+  <div id="body"><div><canvas id="wt" role="img"></canvas><canvas id="hp" role="img"></canvas></div><div><canvas id="ap" role="img" hidden></canvas><canvas id="fp" role="img"></canvas></div></div>
   <div id="belt" role="listbox" aria-label="Belt"></div><div id="talk" role="log"></div><input id="write" maxlength="200" aria-label="Say something" hidden>
   <p id="where"></p>
 </div>

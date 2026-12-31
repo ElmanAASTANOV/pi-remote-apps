@@ -12,3 +12,16 @@ const PAINT = {
   104: [[3, 4, 3, 7, '#6b4a34'], [2, 11, 5, 2, '#6b4a34'], [2, 13, 5, 1, '#3a271c'], [10, 4, 3, 7, '#6b4a34'], [9, 11, 5, 2, '#6b4a34'], [9, 13, 5, 1, '#3a271c'], [3, 4, 3, 1, '#d6c7a4'], [10, 4, 3, 1, '#d6c7a4']] }
 const drawn = (w, h, list, k) => { const c = document.createElement('canvas'); c.width = w * k; c.height = h * k; const x = c.getContext('2d'); for (const [a, b, p, q, f] of list) { x.fillStyle = f; x.fillRect(a * k, b * k, p * k, q * k) } return c }
 const pictureOf = id => PAINT[id] ? drawn(16, 16, PAINT[id], 3) : icon(id)
+
+// The rows above the belt: ten signs each, 9 x 9 pixels. A letter is a colour, and an empty sign keeps only its dark shape
+const SIGN = {
+  flame: [['....a....', '...aa....', '...aba...', '..abba.a.', '.aabbaaa.', '.abbcbba.', '.abcccba.', '.abcccba.', '..abbba..'], { a: '#b8443a', b: '#e08a3c', c: '#f6dc92' }],
+  bread: [['..aaaaa..', '.abbbbba.', 'abcbbbcba', 'abbbcbbba', 'abbcbcbba', 'abbbcbbba', 'abcbbbcba', '.abbbbba.', '..aaaaa..'], { a: '#8a5a2c', b: '#cf9a50', c: '#f0d49a' }],
+  weave: [['....a....', '...aba...', '..abcba..', '.abcdcba.', 'abcdadcba', '.abcdcba.', '..abcba..', '...aba...', '....a....'], { a: '#d6c7a4', b: '#7c3a40', c: '#c2924e', d: '#3f5278' }],
+  bubble: [['..aaaaa..', '.a.....a.', 'a..cc...a', 'a.c.....a', 'a.......a', 'a.......a', 'a......ba', '.a....ba.', '..aaaaa..'], { a: '#8fc4cb', b: '#5d9aa5', c: '#eef8f8' }] }
+/** `part` of 100 fills the row from its outer end, so that health and food both shrink towards the middle. */
+function drawRow(c, sign, part, mirrored) {
+  const [shape, colors] = SIGN[sign], x = c.getContext('2d'); c.width = 105; c.height = 11
+  for (let i = 0; i < 10; i++) { const full = clamp(part / 10 - i), wide = part > 0 && i === 0 ? Math.max(2, Math.round(full * 9)) : Math.round(full * 9), at = mirrored ? 9 - i : i, on = (u, v) => shape[v]?.[u] && shape[v][u] !== '.'
+    for (let v = -1; v < 10; v++) for (let u = -1; u < 10; u++) { const here = on(u, v), rim = !here && (on(u - 1, v) || on(u + 1, v) || on(u, v - 1) || on(u, v + 1)); if (!here && !rim) continue; x.fillStyle = rim ? '#120d0b' : (mirrored ? 8 - u : u) < wide ? colors[shape[v][u]] : '#3b322d'; x.fillRect(at * 10.5 + 1 + u | 0, v + 1, 1, 1) } }
+}
