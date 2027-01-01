@@ -63,7 +63,16 @@ const act = (what, more) => post("items", { do: what, ...more });
 const content = (i, save) => `${S.link ? `/api/s/${S.link.token}/content/${i.id}?key=${S.link.key}&` : `/api/items/${i.id}/content?`}v=${i.changed.toString(36)}${save ? "&save=1" : ""}`;
 const small = (i, w = 400) => `${S.link ? `/api/s/${S.link.token}/small/${i.id}?key=${S.link.key}&` : `/api/small/${i.id}?`}w=${w}&v=${i.changed.toString(36)}`;
 const zipOf = ids => S.link ? `/api/s/${S.link.token}/zip?key=${S.link.key}&ids=${ids}` : `/api/zip?ids=${ids}`;
-async function bytesOf(i) { const r = await fetch(content(i)).catch(() => null); if (!r?.ok) throw new Trouble("offline", t("error.offline")); return r.arrayBuffer(); }
+/// The whole file. `step` hears how much of it is here.
+async function bytesOf(i, step) {
+  try {
+    const r = await fetch(content(i)), parts = [];
+    if (!r.ok) throw 0;
+    let have = 0;
+    for (const from = r.body.getReader();;) { const { done, value } = await from.read(); if (done) break; parts.push(value); step?.(have += value.length, i.size); }
+    return await new Blob(parts).arrayBuffer();
+  } catch { throw new Trouble("offline", t("error.offline")); }
+}
 
 // ---- sizes and days ----
 const region = () => navigator.languages.find(l => l.startsWith(lang)) ?? lang;

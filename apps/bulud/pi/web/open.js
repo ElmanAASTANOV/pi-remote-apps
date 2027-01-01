@@ -8,6 +8,15 @@ function textOf(buffer) {
   try { return { text: new TextDecoder("utf-8", { fatal: true }).decode(b), old: false, bom: b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf ? "\ufeff" : "" }; } catch { return { text: new TextDecoder("windows-1252").decode(b), old: true, bom: "" }; }
 }
 let viewing = null;
+/// Stands in the place of a file that is still on its way: its small picture, and how much of it is here.
+function onTheWay(i) {
+  const line = h("i"), text = h("small", null, t("loading"));
+  return {
+    el: h("div.on-the-way", { role: "status" }, canDraw(i) && h("img", { src: seen.get(keyOf(i)) || small(i), alt: "", onerror() { this.remove(); } }), h("span.line", null, line), text),
+    // when all of it is here, the tool for it may still be missing
+    step(have, all) { if (!all || have >= all) { line.removeAttribute("style"); text.textContent = t("loading"); return; } line.style.width = `${clamp(have / all, 0, 1) * 100}%`; text.textContent = t("loading.of", { have: bytes(Math.min(have, all)), all: bytes(all) }); },
+  };
+}
 function openFile(i, items) { viewing = { item: i, items: items.filter(x => !x.dir), ready: true }; go(`/open/${i.id}`); }
 
 function viewer(item, { items = [item], guest, change = true, back } = {}) {
@@ -40,7 +49,7 @@ function viewer(item, { items = [item], guest, change = true, back } = {}) {
         if (n === at) { dirty = false; saved(began); } else say(t("edit.unsaved"));
         return true;
       } catch (e) {
-        if (e.word === "changed") { const c = await dialog(t("edit.conflict"), close => [h("p", null, t("edit.conflictText")), answers(button(t("edit.copy"), () => close("copy")), button(t("edit.over"), () => close("over"), { main: true }))], { sign: "warn", bad: true });
+        if (e.word === "changed") { const c = await dialog(t("edit.conflict"), close => [h("p", null, t("edit.conflictText")), answers(button(t("edit.copy"), () => close("copy")), button(t("edit.over"), () => close("over"), { main: true }))], { sign: "warn", bad: true, ask: true });
           if (c === "over") { item.changed = (await api(`items/${item.id}`)).changed; saves = null; return save(); }
           if (c === "copy") { const i = await api(`new?parent=${item.parent ?? 0}&name=${encodeURIComponent(item.name)}&choice=both`, { method: "PUT", body: await editor.save() }); dirty = false; tell(t("edit.copied", { name: i.name })); return true; } }
         say(e.message, true); if (e.word !== "changed") tell(e.message, { bad: true }); return false;
@@ -62,10 +71,12 @@ function viewer(item, { items = [item], guest, change = true, back } = {}) {
   };
   const stay = e => { if (dirty) e.preventDefault(); };
   const use = async (tool, opts) => {
-    clean(); fill(box, h("div.center", null, spinner()));
+    clean();
+    const way = onTheWay(item);
+    fill(box, way.el);
     const mine = item.id;
     const m = await load(tool);
-    const e = await m.open(KIT, item, box, { bytes: () => bytesOf(item), url: content(item), tools, changed, save, say, during, change: change && !guest, leave: show, dirty: () => dirty, drop() { clearTimeout(timer); dirty = false; say(""); }, saveAs: async (name, blob) => { const i = await api(`new?parent=${item.parent ?? 0}&name=${encodeURIComponent(name)}&choice=both`, { method: "PUT", body: blob }); items = [...items, i]; item = i; viewing.item = i; history.replaceState(history.state, "", `/open/${i.id}`); tell(t("edit.copied", { name: i.name })); show(); }, done: i => { Object.assign(item, i); dirty = false; show(); }, ...opts });
+    const e = await m.open(KIT, item, box, { bytes: () => bytesOf(item, way.step), url: content(item), way, tools, changed, save, say, during, change: change && !guest, leave: show, dirty: () => dirty, drop() { clearTimeout(timer); dirty = false; say(""); }, saveAs: async (name, blob) => { const i = await api(`new?parent=${item.parent ?? 0}&name=${encodeURIComponent(name)}&choice=both`, { method: "PUT", body: blob }); items = [...items, i]; item = i; viewing.item = i; history.replaceState(history.state, "", `/open/${i.id}`); tell(t("edit.copied", { name: i.name })); show(); }, done: i => { Object.assign(item, i); dirty = false; show(); }, ...opts });
     if (gone || item.id !== mine) return e?.close?.();
     editor = e;
   };
@@ -73,7 +84,7 @@ function viewer(item, { items = [item], guest, change = true, back } = {}) {
   async function show() {
     clean(); kind = kindOf(item); name.textContent = item.name; el.className = `viewer v-${kind}`; if (!holds) say(guest ? bytes(item.size) : "");
     const i = item, arrows = ["image", "video"].includes(kind) && items.filter(x => opens.has(kindOf(x))).length > 1;
-    fill(side, kind === "image" && change && !guest && !/^(svg|gif)$/.test(endingOf(i.name)) && button(t("edit"), () => edit("picture"), { sign: "pen" }), own() && round("share", t("share"), () => shareDialog(i)), round("download", t("download"), () => downloadAll([i])), !guest && round("more", t("more"), e => menu([own() && { sign: "star", label: t(i.star ? "unstar" : "star"), run: tries(async () => { await act("star", { ids: [i.id], on: !i.star }); i.star = !i.star; }) }, { sign: "versions", label: t("versions"), run: async () => { await may(); await versionsDialog(i, change); const now = await api(`items/${i.id}`).catch(() => i); if (now.changed !== i.changed) { Object.assign(i, now); show(); } } }, change && { sign: "trash", label: t("trash.put"), bad: true, run: tries(async () => { dirty = false; await act("trash", { ids: [i.id] }); tell(t("trashed", { n: 1, name: i.name }), { label: t("undo"), run: tries(async () => { await act("restore", { ids: [i.id] }); page.refresh?.(); }) }); page.stale = true; goBack("/"); }) }], e.currentTarget)));
+    fill(side, kind === "image" && change && !guest && !/^(svg|gif)$/.test(endingOf(i.name)) && button(t("edit"), () => edit("picture"), { sign: "pen" }), own() && round("share", t("share"), () => shareDialog(i)), round("download", t("download"), () => downloadAll([i])), !guest && round("more", t("more"), e => menu([own() && { sign: "star", label: t(i.star ? "unstar" : "star"), run: tries(async () => { await act("star", { ids: [i.id], on: !i.star }); i.star = !i.star; }) }, { sign: "versions", label: t("versions"), run: async () => { await may(); await versionsDialog(i, change); const now = await api(`items/${i.id}`).catch(() => i); if (now.changed !== i.changed) { Object.assign(i, now); show(); } } }, change && { sign: "trash", label: t("trash.put"), bad: true, run: tries(async () => { dirty = false; await act("trash", { ids: [i.id] }); tell(t("trashed", { n: 1, name: i.name }), { items: [i], label: t("undo"), run: tries(async () => { await act("restore", { ids: [i.id] }); page.refresh?.(); }) }); page.stale = true; goBack("/"); }) }], e.currentTarget)));
     try {
       if (kind === "image") picture(i);
       else if (kind === "video") fill(box, h("video", { src: content(i), controls: true, autoplay: true, playsinline: true, poster: small(i), onerror: () => none(i, t("open.film")) }));

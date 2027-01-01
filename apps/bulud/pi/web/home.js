@@ -25,10 +25,10 @@ const newBack = tries(async file => {
   do { const k = Math.min(1, long / Math.max(im.width, im.height)), c = h("canvas", { width: Math.round(im.width * k), height: Math.round(im.height * k) }), x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = "high"; x.drawImage(im, 0, 0, c.width, c.height); blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", quality)); long *= .85; quality = Math.max(.7, quality - .05); } while (blob.size > 700_000 && long > 900);
   im.close();
   const url = URL.createObjectURL(blob);
-  try { const at = await placeBack(url, { x: 50, y: 50 }); if (at) { await setBack("PUT", at, blob); tell(t("back.done")); } } finally { URL.revokeObjectURL(url); }
+  try { const at = await placeBack(url, { x: 50, y: 50 }); if (at) { await setBack("PUT", at, blob); tell(t("back.done"), { sign: "photos" }); } } finally { URL.revokeObjectURL(url); }
 });
 const moveBack = tries(async () => { const at = await placeBack(backUrl(), S.me.back); if (at) await setBack("POST", at); });
-const dropBack = tries(async () => { const old = S.me.back, blob = await (await fetch(backUrl())).blob(); await setBack("DELETE"); tell(t("back.gone"), { label: t("undo"), run: tries(() => setBack("PUT", old, blob)) }); });
+const dropBack = tries(async () => { const old = S.me.back, blob = await (await fetch(backUrl())).blob(); await setBack("DELETE"); tell(t("back.gone"), { sign: "photos", label: t("undo"), run: tries(() => setBack("PUT", old, blob)) }); });
 
 /// Shows the picture as it will look, to be pushed to its place. Gives the place, or null.
 async function placeBack(url, { x, y }) {

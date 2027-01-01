@@ -626,6 +626,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ==== pdfjs-dist 6.5.438, Apache-2.0
 
+Changed for Bulud: of a file that comes in parts, the worker does not read every page before it shows the first one.
+
 Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/

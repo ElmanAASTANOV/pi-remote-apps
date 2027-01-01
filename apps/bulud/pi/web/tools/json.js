@@ -48,7 +48,7 @@ export async function open(kit, item, box, o) {
   const where = h("span.one.path"), input = h("textarea.cell-input", { rows: 1, hidden: true, spellcheck: "false", "aria-label": t("json.value") }), count = h("small.dim.count", { "aria-live": "polite" }), tabs = h("div.sheet-tabs", { role: "tablist" });
   const seek = h("input", { type: "search", placeholder: t("json.find"), "aria-label": t("json.find"), oninput() { end(); find = seek.value.trim().toLowerCase(); hold.scrollTop = 0; layout(); } });
   const copier = round("copy", t("json.copyPath"), e => copy(pathOf(at), e));
-  const copy = (s, e) => navigator.clipboard?.writeText(s).then(() => kit.tell(t("copied")), () => {});
+  const copy = (s, e) => navigator.clipboard?.writeText(s).then(() => kit.tell(t("copied"), { sign: "copy" }), () => {});
 
   const raw = n => n.doc.text.slice(n.s, n.e), holds = n => n.box ?? n, is = n => holds(n).kind;
   /// "0/name": names may hold anything, so they go in as a browser writes an address.
@@ -204,7 +204,7 @@ export async function open(kit, item, box, o) {
   fill(box, h("div.sheet-pane", null, top, hold, area, h("footer", null, tabs, h("label.seek", null, icon("search", 17), seek), h("span.grow"), count)));
   inner.append(input);
   const sizes = new ResizeObserver(paint); sizes.observe(hold);
-  if (src.old && o.change) kit.tell(t("text.old"));
+  if (src.old && o.change) kit.tell(t("text.old"), { sign: "info" });
   // a new file is there to be filled
   if (!text.trim() && o.change) text = kept = "{}";
   parse(); unfold(); editing = o.change && /^\s*(\{\s*\}|\[\s*\])\s*$/.test(text); view(!wrong);

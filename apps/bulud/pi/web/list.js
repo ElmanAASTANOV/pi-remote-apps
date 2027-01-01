@@ -1,5 +1,5 @@
 // ---- lists of files: as cards or as lines, with everything one can do with them ----
-const ORDERS = { name: (a, b) => byName(a.name, b.name), changed: (a, b) => b.changed - a.changed, size: (a, b) => b.size - a.size };
+const ORDERS = { name: (a, b) => byName(a.name, b.name), changed: (a, b) => b.changed - a.changed, size: (a, b) => b.size - a.size, kind: (a, b) => Object.keys(SIGN).indexOf(kindOf(a)) - Object.keys(SIGN).indexOf(kindOf(b)) };
 let collator;
 const byName = (a, b) => (collator ??= new Intl.Collator(lang, { numeric: true, sensitivity: "base" })).compare(a, b);
 const arrange = items => { const by = ORDERS[memory.get("order", "name")] ?? ORDERS.name; return items.sort((a, b) => b.dir - a.dir || by(a, b) || byName(a.name, b.name)); };
@@ -10,8 +10,8 @@ const into = i => i.dir ? `/folder/${i.id}` : `/open/${i.id}`;
 
 /// `o`: way, trash, change, own, parent, lines (always lines)
 function collection(items, o = {}) {
-  const lines = o.lines || o.trash || memory.get("view", "cards") === "lines";
-  const at = h(lines ? "ul.lines" : "ul.cards", { class: `${lines ? "lines" : "cards"}${o.trash ? " old" : ""}` });
+  const lines = o.lines || o.trash || viewNow() === "lines", large = { large: " large", small: " small" }[viewNow()] ?? "";
+  const at = h(lines ? "ul.lines" : "ul.cards", { class: `${lines ? "lines" : "cards" + large}${o.trash ? " old" : ""}` });
   let last = null;
   const ids = () => items.filter(i => chosen.has(i.id));
   const paint = () => { for (const li of at.children) { const on = chosen.has(+li.dataset.id); li.classList.toggle("on", on); $("input", li).checked = on; } at.classList.toggle("choosing", chosen.size > 0); bar(ids(), { ...o, all: () => { for (const i of items) chosen.add(i.id); paint(); }, none: () => { chosen.clear(); paint(); } }); };
@@ -26,7 +26,7 @@ function collection(items, o = {}) {
     const box = h("label.pick", null, h("input", { type: "checkbox", "aria-label": t("choose", { name: i.name }), onclick(e) { e.stopPropagation(); choose(i, e); } }));
     const signs = [i.star && h("span.star", { title: t("starred") }, icon("star", 14, 2.2)), i.shared & 1 ? h("span", { title: t("shared.yes") }, icon("people", 15)) : null, i.shared & 2 ? h("span", { title: t("link.yes") }, icon("link", 15)) : null];
     const second = o.way ? [i.owner && t("from", { name: fullName(i.owner) }), i.way || (!i.owner && t("files.top"))].filter(Boolean).join(", ") : i.dir ? t("things", { n: i.count ?? 0 }) : lines ? "" : `${bytes(i.size)}, ${when(i.changed)}`;
-    const link = h("a.it", { href: into(i), draggable: "false", onclick: open }, thumb(i), h("span.grow", null, h("b.one", null, PAPER.has(kindOf(i)) && h(`i.kind.k-${kindOf(i)}`, null, icon(SIGN[kindOf(i)], 16, 2)), h("span.one", null, i.name), signs), second && h("small.dim.one", null, second)));
+    const link = h("a.it", { href: into(i), draggable: "false", onclick: open }, thumb(i), h("span.grow", null, h("b.one", null, PAPER.has(kindOf(i)) && h(`i.kind.k-${kindOf(i)}`, null, icon(SIGN[kindOf(i)], 16, 2)), h("span.one", { title: !lines && large === " small" ? i.name : null }, i.name), signs), second && h("small.dim.one", null, second)));
     let press;
     return h("li", {
       "data-id": i.id, draggable: o.change && !o.trash ? "true" : null, class: i.dir ? "dir" : null,
@@ -60,16 +60,16 @@ function dropHere(id) {
   };
 }
 async function moveTo(ids, to) {
-  const from = page.folder;
+  const from = page.folder, all = page.items ?? [], items = all.filter(i => ids.includes(i.id)), where = to === 0 ? t("files") : all.find(i => i.id === to)?.name;
   await act("move", { ids, to });
   chosen.clear(); page.refresh?.();
-  tell(t("moved", { n: ids.length }), from != null && { label: t("undo"), run: tries(async () => { await act("move", { ids, to: from }); page.refresh?.(); }) });
+  tell(where ? t("moved.to", { n: ids.length, where }) : t("moved", { n: ids.length }), { items, sign: "move", ...(from != null && { label: t("undo"), run: tries(async () => { await act("move", { ids, to: from }); page.refresh?.(); }) }) });
 }
 
 /// What one can do with these, for the menu and for the bar.
 function choices(items, o) {
   const [one] = items, single = items.length === 1, ids = items.map(i => i.id), own = o.own !== false && !one.owner;
-  if (o.trash) return [{ sign: "restore", label: t("restore"), run: tries(async () => { await act("restore", { ids }); chosen.clear(); page.refresh(); tell(t("restored", { n: ids.length })); }) }, { sign: "trash", label: t("delete"), bad: true, run: tries(async () => { if (await sure(t("delete.title", { n: ids.length, name: one.name }), t("delete.text"), t("delete"))) { await act("delete", { ids }); chosen.clear(); page.refresh(); refreshMe(); } }) }];
+  if (o.trash) return [{ sign: "restore", label: t("restore"), run: tries(async () => { await act("restore", { ids }); chosen.clear(); page.refresh(); tell(t("restored", { n: ids.length }), { items }); }) }, { sign: "trash", label: t("delete"), bad: true, run: tries(async () => { if (await sure(t("delete.title", { n: ids.length, name: one.name }), t("delete.text"), t("delete"), { items })) { await act("delete", { ids }); chosen.clear(); page.refresh(); refreshMe(); } }) }];
   const change = o.change !== false;
   return [
     single && !one.dir && { sign: "eye", label: t("open"), run: () => openFile(one, o.items ?? [one]) },
@@ -78,7 +78,7 @@ function choices(items, o) {
     "-",
     change && single && { sign: "pen", label: t("rename"), run: () => rename(one) },
     change && own && { sign: "move", label: t("move"), run: tries(async () => { const to = await chooseFolder(t("move.title", { n: ids.length, name: one.name }), t("move.here"), { not: ids }); if (to != null) await moveTo(ids, to); }) },
-    { sign: "copy", label: t("copy"), run: tries(async () => { const to = await chooseFolder(t("copy.title", { n: ids.length, name: one.name }), t("copy.here"), {}); if (to != null) { await act("copy", { ids, to }); chosen.clear(); page.refresh?.(); refreshMe(); tell(t("copied.things", { n: ids.length })); } }) },
+    { sign: "copy", label: t("copy"), run: tries(async () => { const to = await chooseFolder(t("copy.title", { n: ids.length, name: one.name }), t("copy.here"), {}); if (to != null) { await act("copy", { ids, to }); chosen.clear(); page.refresh?.(); refreshMe(); tell(t("copied.things", { n: ids.length }), { items }); } }) },
     own && { sign: "star", label: t(items.every(i => i.star) ? "unstar" : "star"), run: tries(async () => { await act("star", { ids, on: !items.every(i => i.star) }); page.refresh?.(); }) },
     single && !one.dir && { sign: "versions", label: t("versions"), run: () => versionsDialog(one, change) },
     change && "-",
@@ -90,7 +90,7 @@ const toTrash = tries(async items => {
   const ids = items.map(i => i.id);
   await act("trash", { ids });
   chosen.clear(); page.refresh?.();
-  tell(t("trashed", { n: ids.length, name: items[0].name }), { label: t("undo"), run: tries(async () => { await act("restore", { ids }); page.refresh?.(); }) });
+  tell(t("trashed", { n: ids.length, name: items[0].name }), { items, label: t("undo"), run: tries(async () => { await act("restore", { ids }); page.refresh?.(); }) });
 });
 const rename = tries(async i => {
   const end = i.dir ? -1 : i.name.lastIndexOf(".");

@@ -13,7 +13,7 @@ const shareDialog = tries(async item => {
       const right = (change, set) => h("button.key", { type: "button", onclick: e => menu([false, true].map(c => ({ label: t(c ? "share.change" : "share.look"), on: change === c, run: () => set(c) })), e.currentTarget) }, h("span", null, t(change ? "share.change" : "share.look")), icon("down", 16));
       const give = tries(async e => {
         const b = e.currentTarget; b.disabled = true;
-        try { for (const p of chosen) { s = await post(`items/${item.id}/sharing`, { do: "give", person: p.id, change: picked.get(p.id) }); picked.delete(p.id); changed = true; } tell(t("share.done", { name: who })); } finally { paint(s); }
+        try { for (const p of chosen) { s = await post(`items/${item.id}/sharing`, { do: "give", person: p.id, change: picked.get(p.id) }); picked.delete(p.id); changed = true; } tell(t("share.done", { name: who }), { items: [item] }); } finally { paint(s); }
       });
       const address = s.link && `${location.origin}/s/${s.link.token}`;
       const link = more => say({ do: "link", days: s.link?.until ? Math.max(1, Math.round((s.link.until - Date.now()) / 864e5)) : 0, ...more });
@@ -40,6 +40,6 @@ const shareDialog = tries(async item => {
 const versionsDialog = tries(async (item, change = true) => {
   const all = await api(`items/${item.id}/versions`);
   const line = (v, now) => h("li.row", null, h("span.sign", null, icon(now ? "check" : "versions", 19)), h("span.grow", null, h("b.one", null, now ? t("version.now") : when(v.changed)), h("small.dim.one", null, [now ? when(item.changed) : v.username && t("version.before", { name: v.name || v.username }), bytes(v.size)].filter(Boolean).join(", "))),
-    !now && round("download", t("download"), () => { const a = h("a", { href: `/api/items/${item.id}/versions/${v.id}?save=1`, download: "" }); document.body.append(a); a.click(); a.remove(); }), !now && change && button(t("version.back"), tries(async () => { await post(`items/${item.id}/versions/${v.id}`); $("dialog[open]")?.close(); page.refresh?.(); tell(t("version.done")); })));
+    !now && round("download", t("download"), () => { const a = h("a", { href: `/api/items/${item.id}/versions/${v.id}?save=1`, download: "" }); document.body.append(a); a.click(); a.remove(); }), !now && change && button(t("version.back"), tries(async () => { await post(`items/${item.id}/versions/${v.id}`); $("dialog[open]")?.close(); page.refresh?.(); tell(t("version.done"), { sign: "versions" }); })));
   await dialog(t("versions"), () => [h("ul.versions", null, line(item, true), all.map(v => line(v))), h("p.dim", null, t(all.length ? "versions.text" : "versions.none"))], { wide: true });
 });

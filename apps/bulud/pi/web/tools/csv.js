@@ -233,7 +233,7 @@ export async function open(kit, item, box, o) {
   inner.append(names, body, input);
   fill(box, h("div.sheet-pane", null, h("div.formula-bar", null, where, long), hold, h("footer", null, h("label.seek", null, icon("search", 17), seek), heading, h("span.grow"), count)));
   const sizes = new ResizeObserver(paint); sizes.observe(hold);
-  if (src.old && o.change) kit.tell(t("text.old"));
+  if (src.old && o.change) kit.tell(t("text.old"), { sign: "info" });
   // a new file is there to be filled
   if (o.change && !src.text.trim()) turn(true); else { all(); bar(); move(0, 0); hold.focus({ preventScroll: true }); }
   return {
