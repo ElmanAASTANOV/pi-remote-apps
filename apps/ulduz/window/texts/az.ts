@@ -24,6 +24,9 @@ export const az: Same<typeof en> = {
   'password.again': 'Film əlavə etməzdən əvvəl hamı onu yenidən yazmalıdır.',
   'password.counts': 'Bundan sonra yeni parol keçərlidir.',
   // Folders
+  'instances.all': { one: '{n} nüsxə', other: '{n} nüsxə' },
+  'instances.some': '{all} nüsxədən {up} işləyir',
+  'instances.text': 'İki və daha çox olanda yenidən başlatma fasilə yaratmır',
   'folder.home': 'Ev qovluğu',
   'folder.device': 'Bu cihaz',
   'folder.onDevice': 'Bu cihazda',

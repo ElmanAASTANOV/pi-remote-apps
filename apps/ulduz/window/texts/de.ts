@@ -24,6 +24,9 @@ export const de: Same<typeof en> = {
   'password.again': 'Alle müssen es neu eingeben, bevor sie Filme hinzufügen können.',
   'password.counts': 'Ab jetzt gilt das neue Passwort.',
   // Folders
+  'instances.all': { one: '{n} Instanz', other: '{n} Instanzen' },
+  'instances.some': '{up} von {all} Instanzen laufen',
+  'instances.text': 'Mit zwei oder mehr gibt es beim Neustart keine Lücke',
   'folder.home': 'Benutzerordner',
   'folder.device': 'Dieses Gerät',
   'folder.onDevice': 'Auf diesem Gerät',

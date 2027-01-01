@@ -1,8 +1,9 @@
 //! The password for adding, changing and deleting films. Nobody can choose it here: that works only in Pi Remote, see desk.rs.
+use crate::turns;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
-use std::{fs::File, io::Read, sync::{Mutex, RwLock, TryLockError}, time::Duration};
+use std::{fs::File, io::Read, path::PathBuf, sync::RwLock, time::Duration};
 
 /// About a second of work for the first Pi, and so much for each guess of somebody who got hold of the file.
 const ROUNDS: u32 = 100_000;
@@ -30,12 +31,12 @@ impl Lock {
     }
 }
 
-pub struct Door { /** None: nobody has chosen a password yet, so nobody gets in. */ lock: RwLock<Option<Lock>>, guess: Mutex<()> }
+pub struct Door { /** None: nobody has chosen a password yet, so nobody gets in. */ lock: RwLock<Option<Lock>>, /** DATA. */ data: PathBuf }
 
 impl Door {
-    pub fn new(lock: Option<Lock>) -> Door { Door { lock: RwLock::new(lock), guess: Mutex::new(()) } }
+    pub fn new(lock: Option<Lock>, data: PathBuf) -> Door { Door { lock: RwLock::new(lock), data } }
     fn lock(&self) -> Option<Lock> { self.lock.read().unwrap_or_else(|e| e.into_inner()).clone() }
-    pub fn change(&self, lock: Lock) { *self.lock.write().unwrap_or_else(|e| e.into_inner()) = Some(lock) }
+    pub fn change(&self, lock: Option<Lock>) { *self.lock.write().unwrap_or_else(|e| e.into_inner()) = lock }
     pub fn exists(&self) -> bool { self.lock().is_some() }
 
     pub fn knows(&self, cookies: Option<&str>) -> bool {
@@ -43,9 +44,9 @@ impl Door {
         cookies.into_iter().flat_map(|c| c.split(';')).filter_map(|c| c.trim().strip_prefix("ulduz=")).any(|t| same(t, &lock.ticket))
     }
 
-    /// One try at a time, and a wrong one costs a second more, so guessing gets nowhere.
+    /// One try at a time in all instances, and a wrong one costs a second more, so guessing gets nowhere.
     pub fn knock(&self, password: &str) -> Answer {
-        let _one = match self.guess.try_lock() { Ok(g) => g, Err(TryLockError::Poisoned(e)) => e.into_inner(), Err(_) => return Answer::Busy };
+        let Ok(Some(_one)) = turns::try_take(&self.data, "guess") else { return Answer::Busy };
         let Some(lock) = self.lock() else { return Answer::Wrong };
         if same(&work(password, &lock.salt, lock.rounds), &lock.hash) { return Answer::Come(lock.ticket) }
         std::thread::sleep(Duration::from_secs(1));
@@ -59,9 +60,10 @@ mod tests {
 
     #[test]
     fn only_the_right_password_opens() {
-        let door = Door::new(None);
+        let data = std::env::temp_dir().join(format!("ulduz-door-{}", std::process::id()));
+        let door = Door::new(None, data.clone());
         assert!(!door.exists() && !door.knows(Some("ulduz=")) && matches!(door.knock(""), Answer::Wrong));
-        door.change(Lock::new("correct horse").unwrap());
+        door.change(Some(Lock::new("correct horse").unwrap()));
         let Answer::Come(ticket) = door.knock("correct horse") else { panic!("the right password") };
         let cookie = format!("other=1; ulduz={ticket}");
         assert!(matches!(door.knock("correct hors"), Answer::Wrong));
@@ -69,9 +71,13 @@ mod tests {
         // it comes back from the file as it was
         let kept = serde_json::to_string(&door.lock()).unwrap();
         assert!(!kept.contains("horse"));
-        assert!(Door::new(serde_json::from_str(&kept).unwrap()).knows(Some(&cookie)));
-        door.change(Lock::new("correct horse").unwrap());
+        assert!(Door::new(serde_json::from_str(&kept).unwrap(), data.clone()).knows(Some(&cookie)));
+        door.change(Some(Lock::new("correct horse").unwrap()));
         assert!(!door.knows(Some(&cookie)), "a new password ends all logins, also if it is the same one");
+        let one = turns::take(&data, "guess").unwrap();
+        assert!(matches!(door.knock("correct horse"), Answer::Busy), "another instance is at it");
+        drop(one);
+        std::fs::remove_dir_all(data).unwrap();
     }
 
     #[test]

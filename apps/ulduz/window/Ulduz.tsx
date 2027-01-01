@@ -125,19 +125,27 @@ function Home({ u, now }: { u: Data; now: Now | null }) {
       <header className="head"><img src="files/icon.svg" alt="" /><div><h1>{say(on ? 'on' : 'off')}</h1><span className="pale">{say(on ? 'on.text' : 'off.text')}</span></div>
         <button className={on ? 'glass' : 'go'} disabled={!!u.busy} onClick={turn}>{u.busy === 'start' || u.busy === 'stop' ? <i className="spinner" /> : <Icon name={on ? 'stop' : 'play'} />}{say(on ? 'stop' : 'start')}</button></header>
       {why && <p className="wrong" role="alert">{why}</p>}
-      {on && <Watch addresses={u.service!.addresses} />}
+      {on && <Watch addresses={u.service!.addresses} changes={!!u.service!.instances} />}
       {now && <Numbers now={now} />}
       {now && <Folder u={u} now={now} places={u.look!.places} />}
+      {on && u.service!.instances && <Instances {...u.service!.instances} />}
       {on && <Change u={u} />}
       <p className="note">{on ? `${say('note.start')} ` : ''}{say('note.stay')}</p>
     </div>
   )
 }
 
+/** How many instances run. Service Manager changes it, and an older Pi Remote does not tell. */
+function Instances({ up, all }: { up: number; all: number }) {
+  const change = () => { pi.service.instances().catch((e) => pi.tell(toPiError(e).message, { bad: true })) }
+  return <section className="line"><Icon name="copy" size={20} /><span><b>{up < all ? say('instances.some', { up, all }) : say('instances.all', { n: all })}</b><small className="pale">{say('instances.text')}</small></span><button className="glass" onClick={change}>{say('change')}</button></section>
+}
+
 /** Flue gives names without a port, such as "http://ulduz.local". */
 const isNamed = (address: string) => { try { return !new URL(address).port } catch { return false } }
 
-function Watch({ addresses }: { addresses: string[] }) {
+/** `changes`: this Pi Remote opens the address that is there. An older one only makes new ones. */
+function Watch({ addresses, changes }: { addresses: string[]; changes: boolean }) {
   const [chosen, setChosen] = useState<string | null>(null)
   const named = addresses.find(isNamed)
   const address = chosen && addresses.includes(chosen) ? chosen : named ?? addresses[0] ?? ''
@@ -151,7 +159,7 @@ function Watch({ addresses }: { addresses: string[] }) {
     <section className="watch">
       <div><h2>{say('watch')}</h2><p className="pale">{say('watch.text')}</p>
         <div className="address">{addresses.length > 1 && <button className="more" aria-label={say('address.others')} title={say('address.others')} onClick={more}><Icon name="link" size={18} /></button>}<code>{address.replace(/^http:\/\//, '')}</code><CopyButton text={address} name="glass" /></div>
-        <button className="glass name-it" onClick={give}><Icon name="plus" size={16} />{say(named ? 'address.another' : 'address.easy')}</button>
+        <button className="glass name-it" onClick={give}>{named && changes ? say('change') : <><Icon name="plus" size={16} />{say(named ? 'address.another' : 'address.easy')}</>}</button>
         {!named && <small className="pale">{say('address.easyText')}</small>}</div>
       <Code text={address} />
     </section>

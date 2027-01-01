@@ -1,5 +1,5 @@
 # What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
-version = "0.3.0"
+version = "0.4.0"
 
 [de]
 about = "Deine Filme, für alle, auf jedem Bildschirm"
@@ -10,7 +10,8 @@ points = [
   "Macht weiter, wo du warst, zeigt Untertitel und braucht etwa 10 MB Speicher",
 ]
 changes = [
-  "Neu: Läuft auch auf PCs und Servern mit einem Prozessor von Intel oder AMD. Das braucht Pi Remote 0.30.0",
+  "Neu: Ulduz kann mehrfach gleichzeitig laufen, dann gibt es beim Neustart keine Lücke. Der Dienste-Manager startet weitere, und Flue verteilt die Besucher. Das braucht Pi Remote 0.30.0",
+  "Neu: Das Fenster zeigt, wie viele Instanzen laufen, und „Ändern“ führt zu dieser Einstellung",
 ]
 
 [az]
@@ -22,5 +23,6 @@ points = [
   "Qaldığınız yerdən davam edir, altyazı göstərir, təxminən 10 MB yaddaş istəyir",
 ]
 changes = [
-  "Yeni: Intel və ya AMD prosessorlu kompüter və serverlərdə də işləyir. Bunun üçün Pi Remote 0.30.0 lazımdır",
+  "Yeni: Ulduz eyni anda bir neçə nüsxədə işləyə bilir, ona görə yenidən başlatma fasilə yaratmır. Yeni nüsxələri Xidmət meneceri başladır, ziyarətçiləri Flue bölüşdürür. Bunun üçün Pi Remote 0.30.0 lazımdır",
+  "Yeni: pəncərə neçə nüsxənin işlədiyini göstərir, “Dəyiş” isə həmin tənzimləməni açır",
 ]

@@ -49,6 +49,12 @@ Ulduz never converts a film on the device, because a small Pi is too slow for th
 | Making small covers | Up to 100 MB for a moment, one after the other |
 | Disk | 200 MB always stay free |
 
+## Several at once
+
+"Change" beside the instances opens Service Manager, where Ulduz can run up to 20 times. Flue then shares the visitors between them. What for? If one restarts or fails, the others go on. Each needs its own memory, and on a Pi with one core they are not faster.
+
+All of them know the same: settings, sign-ins and files. A change in the window counts for all at once, without a restart. An upload goes on at another one if its own stops.
+
 ## Keep it at home
 
 Everybody who reaches the address can watch, without a password. So don't give Ulduz an address that is open to the internet.

@@ -1,6 +1,6 @@
 //! Answers requests, one thread for each connection. A thread that waits costs about 10 KB, and a movie never passes through the program:
 //! the kernel hands it from the disk to the network.
-use crate::{door::{self, Door, Lock}, library::{self, Library, lock}, settings::Settings, upload::{No, Uploads}};
+use crate::{door::{self, Door, Lock}, library::{self, Library, lock}, settings::{NAME, Settings}, turns::{self, Stamp}, upload::{self as up, No}};
 use anyhow::{Context, Result};
 use std::{
     fs::File,
@@ -43,16 +43,38 @@ struct Request { method: String, get: bool, head: bool, path: String, at: Option
 enum Body { Fixed(&'static [u8]), Made(Vec<u8>), File { file: File, from: u64, len: u64, movie: bool } }
 struct Reply { status: &'static str, head: String, body: Body }
 
-pub struct App { lib: RwLock<Arc<Library>>, pub door: Door, uploads: Uploads, data: PathBuf, settings: Mutex<Settings> }
+pub struct App { lib: RwLock<Arc<Library>>, pub door: Door, data: PathBuf, settings: Mutex<Settings>, /** Of the settings. */ seen: Mutex<Stamp> }
 impl App {
     pub fn open(data: &Path) -> Result<App> {
+        let seen = turns::stamp(&data.join(NAME));
         let settings = Settings::read(data)?;
         // until somebody has chosen, it looks at a folder that does not exist
         let folder = settings.folder.clone().unwrap_or_else(|| data.join("no-folder-yet"));
-        Ok(App { lib: RwLock::new(Library::open(folder, data.into())?), door: Door::new(settings.lock.clone()), uploads: Uploads::default(), data: data.into(), settings: Mutex::new(settings) })
+        Ok(App { lib: RwLock::new(Library::open(folder, data.into())?), door: Door::new(settings.lock.clone(), data.into()), data: data.into(), settings: Mutex::new(settings), seen: Mutex::new(seen) })
     }
     /// A film that somebody watches keeps the one it began with.
     pub fn lib(&self) -> Arc<Library> { self.lib.read().unwrap_or_else(|e| e.into_inner()).clone() }
+
+    /// Takes over the settings if they changed, here or in another instance. Comes before each answer, and costs one look at the file.
+    pub fn look(&self) {
+        let mut seen = lock(&self.seen);
+        let now = turns::stamp(&self.data.join(NAME));
+        if *seen == now { return }
+        let done = (|| -> Result<()> {
+            let new = Settings::read(&self.data)?;
+            let old = self.lib();
+            if let Some(folder) = &new.folder && *folder != old.movies {
+                old.close();
+                let lib = Library::open(folder.clone(), self.data.clone())?;
+                lib.refresh(Duration::ZERO);
+                *self.lib.write().unwrap_or_else(|e| e.into_inner()) = lib;
+            }
+            self.door.change(new.lock.clone());
+            *lock(&self.settings) = new;
+            Ok(())
+        })();
+        match done { Ok(()) => *seen = now, Err(e) => eprintln!("cannot take over the settings: {e:#}") }
+    }
 
     fn page(&self) -> &'static Page {
         let language = &lock(&self.settings).language;
@@ -60,30 +82,28 @@ impl App {
     }
     /// The page speaks the language that the person has in Pi Remote. The window tells it with each question.
     pub fn speak(&self, language: &str) -> Result<()> {
-        let mut settings = lock(&self.settings);
-        if !PAGES.iter().any(|p| p.language == language) || settings.language == language { return Ok(()) }
-        settings.language = language.into();
+        if !PAGES.iter().any(|p| p.language == language) || lock(&self.settings).language == language { return Ok(()) }
+        let _one = turns::take(&self.data, "settings")?;
+        self.look();
+        let new = Settings { language: language.into(), ..lock(&self.settings).clone() };
         // the file is there only once somebody has chosen, see `NAME`
-        if settings.lock.is_some() { settings.save(&self.data)? }
+        if new.lock.is_some() { new.save(&self.data)? }
+        *lock(&self.settings) = new;
         Ok(())
     }
 
     /// Takes a new password, a new folder, or both. It is saved first, so that a power cut leaves the old or the new.
     pub fn choose(&self, password: Option<&str>, folder: Option<PathBuf>) -> Result<()> {
-        let mut settings = lock(&self.settings);
-        let mut new = settings.clone();
+        let _one = turns::take(&self.data, "settings")?;
+        self.look();
+        let mut new = lock(&self.settings).clone();
         if let Some(p) = password { new.lock = Some(Lock::new(p)?) }
-        if folder.is_some() { new.folder = folder }
+        let moves = folder.is_some();
+        if moves { new.folder = folder }
         new.save(&self.data)?;
-        if password.is_some() && let Some(lock) = &new.lock { self.door.change(lock.clone()) }
-        let old = self.lib();
-        if let Some(folder) = &new.folder && *folder != old.movies {
-            old.close();
-            let lib = Library::open(folder.clone(), self.data.clone())?;
-            lib.refresh(Duration::ZERO);
-            *self.lib.write().unwrap_or_else(|e| e.into_inner()) = lib;
-        }
-        *settings = new;
+        self.look();
+        // long enough to hide the films of the old folder, and for a small new one to show
+        if moves { self.lib().refresh(Duration::from_secs(3)) }
         Ok(())
     }
 }
@@ -158,6 +178,7 @@ fn talk(app: &App, mut stream: TcpStream) -> io::Result<()> {
         };
         buf.copy_within(used..filled, 0);
         filled -= used;
+        app.look();
         let (reply, left) = if request.get || request.head { (answer(app, &request), request.length.unwrap_or(0)) } else {
             if request.waits { stream.write_all(b"HTTP/1.1 100 Continue\r\n\r\n")? }
             let mut body = Incoming { stream: &stream, early: &mut buf, filled: &mut filled, left: request.length.unwrap_or(0) };
@@ -218,17 +239,17 @@ fn change(app: &App, r: &Request, body: &mut Incoming) -> Reply {
     if (method, &path[..]) == ("POST", &["api", "login"]) { return login(app, body) }
     if (method, &path[..]) == ("POST", &["api", "logout"]) { return Reply::json("200 OK", serde_json::json!({})).with("Set-Cookie", "ulduz=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict") }
     if !app.door.knows(r.cookies.as_deref()) { return Reply::no("401 Unauthorized", "Enter the password first.") }
-    let (lib, up) = (&app.lib(), &app.uploads);
+    let lib = &app.lib();
     let id = path.get(2).and_then(|n| n.parse::<i64>().ok()).unwrap_or(0);
     let done = match (method, &path[..]) {
-        ("POST", ["api", "uploads"]) => read_json(body).and_then(|s| up.start(lib, s)),
-        ("PUT", ["api", "uploads", _]) => up.write(lib, id, r.at.unwrap_or(0), body.left, body),
-        ("PUT", ["api", "uploads", _, role @ ("cover" | "wide")]) => up.picture(lib, id, role, body.left, body),
-        ("POST", ["api", "uploads", _, "details"]) => read_json(body).and_then(|d| up.save(lib, id, d)),
-        ("DELETE", ["api", "uploads", _]) => up.drop(lib, id),
-        ("PUT", ["api", "movies", _, role @ ("cover" | "wide")]) => up.picture_of(lib, id, role, body.left, body),
-        ("DELETE", ["api", "movies", _]) => up.delete(lib, id),
-        ("POST", ["api", "movies", _, "details"]) => read_json(body).and_then(|d| up.save_of(lib, id, d)),
+        ("POST", ["api", "uploads"]) => read_json(body).and_then(|s| up::start(lib, s)),
+        ("PUT", ["api", "uploads", _]) => up::write(lib, id, r.at.unwrap_or(0), body.left, body),
+        ("PUT", ["api", "uploads", _, role @ ("cover" | "wide")]) => up::take_picture(lib, id, role, body.left, body),
+        ("POST", ["api", "uploads", _, "details"]) => read_json(body).and_then(|d| up::save(lib, id, d)),
+        ("DELETE", ["api", "uploads", _]) => up::throw_away(lib, id),
+        ("PUT", ["api", "movies", _, role @ ("cover" | "wide")]) => up::picture_of(lib, id, role, body.left, body),
+        ("DELETE", ["api", "movies", _]) => up::delete(lib, id),
+        ("POST", ["api", "movies", _, "details"]) => read_json(body).and_then(|d| up::save_of(lib, id, d)),
         _ => return Reply::missing(),
     };
     done.map_or_else(|No(status, text)| Reply::no(status, &text), |v| Reply::json("200 OK", v))
@@ -260,7 +281,7 @@ fn me(app: &App, r: &Request) -> Reply {
     let mut v = serde_json::json!({ "on": app.door.exists(), "in": inside });
     if inside {
         v["free"] = serde_json::json!(crate::upload::free(&app.lib().movies));
-        v["uploads"] = app.uploads.unfinished(&app.lib()).unwrap_or_default().into();
+        v["uploads"] = up::unfinished(&app.lib()).unwrap_or_default().into();
     }
     Reply::json("200 OK", v)
 }
@@ -287,12 +308,13 @@ fn answer(app: &App, r: &Request) -> Reply {
         ("api", 1) if rest[0] == "movies" => {
             lib.refresh(Duration::from_millis(1500));
             let busy = if lib.busy() { "1" } else { "0" };
-            fresh(r, &lib.tag(), || match open(&lib.list_file(), false) { Some(body) => zipped(r, "application/json", ASK, body), None => Reply::missing() }).with("X-Busy", busy)
+            let Some((tag, file, len)) = lib.list() else { return Reply::missing() };
+            fresh(r, &tag, || zipped(r, "application/json", ASK, Body::File { file, from: 0, len, movie: false })).with("X-Busy", busy)
         }
         ("api", 1) if rest[0] == "me" => me(app, r),
         ("api", 2) if rest[0] == "uploads" => {
             if !app.door.knows(r.cookies.as_deref()) { return Reply::no("401 Unauthorized", "Enter the password first.") }
-            app.uploads.have(lib, rest[1].parse().unwrap_or(0)).map_or_else(|No(status, text)| Reply::no(status, &text), |v| Reply::json("200 OK", v))
+            up::have(lib, rest[1].parse().unwrap_or(0)).map_or_else(|No(status, text)| Reply::no(status, &text), |v| Reply::json("200 OK", v))
         }
         ("video", 1) => id().and_then(|id| lib.movie_file(id)).and_then(|p| video(r, &p)).unwrap_or_else(Reply::missing),
         ("subtitles", 2) => {

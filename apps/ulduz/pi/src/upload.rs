@@ -1,10 +1,10 @@
 //! Takes movies from the browser. They arrive in parts and go straight to the disk, next to the movies but hidden,
 //! and move to their place in one step when they are complete. After a break the browser asks how much is here and goes on from there.
-use crate::{library::{self, ENDINGS, Library, lock}, mp4, names, nfo::{self, Nfo}};
+use crate::{library::{self, ENDINGS, Library, lock}, mp4, names, nfo::{self, Nfo}, turns::{self, Writer}};
 use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{collections::HashMap, ffi::CString, fs::{self, File, OpenOptions}, io::{self, Read, Write}, os::unix::{ffi::OsStrExt, fs::FileExt}, path::{Path, PathBuf}, sync::{Arc, Mutex}, time::{Duration, SystemTime}};
+use std::{ffi::CString, fs::{self, File, OpenOptions}, io::{self, Read, Write}, os::unix::{ffi::OsStrExt, fs::FileExt}, path::{Path, PathBuf}, sync::Arc, time::{Duration, SystemTime}};
 
 /// Stays free on the disk, so the rest of the Pi can go on working.
 const SPARE: u64 = 200 << 20;
@@ -30,13 +30,6 @@ impl From<io::Error> for No {
     }
 }
 impl From<rusqlite::Error> for No { fn from(e: rusqlite::Error) -> No { eprintln!("upload: {e}"); No(BROKEN, "The database gave an error.".into()) } }
-
-#[derive(Default)]
-pub struct Uploads {
-    /// Which connection may write to an upload. A newer one takes over from one that hangs.
-    turns: Mutex<HashMap<i64, Arc<Mutex<u64>>>>,
-    placing: Mutex<()>,
-}
 
 #[derive(Deserialize)]
 pub struct Start { name: String, size: u64, #[serde(default)] stamp: String, #[serde(default)] converted: bool }
@@ -64,185 +57,173 @@ pub fn free(dir: &Path) -> Option<u64> {
     Some(s.f_bavail as u64 * s.f_frsize as u64)
 }
 
-impl Uploads {
-    fn turn(&self, id: i64) -> Arc<Mutex<u64>> { lock(&self.turns).entry(id).or_default().clone() }
-    /// From here on no older connection can write to this upload.
-    fn take_over(&self, id: i64) -> (Arc<Mutex<u64>>, u64) {
-        let turn = self.turn(id);
-        let mut n = lock(&turn);
-        *n += 1;
-        let mine = *n;
-        drop(n);
-        (turn, mine)
-    }
+/// Films come, change and go one after the other, in all instances together.
+fn one_at_a_time(lib: &Library) -> io::Result<File> { turns::take(&lib.data, "placing") }
 
-    pub fn unfinished(&self, lib: &Library) -> Done<Vec<Value>> {
-        let db = lock(&lib.db);
-        let mut q = db.prepare("SELECT id,name,size,stamp,converted FROM uploads WHERE path IS NULL ORDER BY id")?;
-        let rows = q.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, String>(3)?, r.get::<_, bool>(4)?)))?.collect::<Result<Vec<_>, _>>()?;
-        Ok(rows.into_iter().filter_map(|(id, name, size, stamp, converted)| {
-            let at = fs::metadata(part(lib, id)).ok()?.len();
-            Some(json!({ "id": id, "name": name, "size": size, "stamp": stamp, "converted": converted, "at": at }))
-        }).collect())
-    }
+pub fn unfinished(lib: &Library) -> Done<Vec<Value>> {
+    let db = lock(&lib.db);
+    let mut q = db.prepare("SELECT id,name,size,stamp,converted FROM uploads WHERE path IS NULL ORDER BY id")?;
+    let rows = q.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, String>(3)?, r.get::<_, bool>(4)?)))?.collect::<Result<Vec<_>, _>>()?;
+    Ok(rows.into_iter().filter_map(|(id, name, size, stamp, converted)| {
+        let at = fs::metadata(part(lib, id)).ok()?.len();
+        Some(json!({ "id": id, "name": name, "size": size, "stamp": stamp, "converted": converted, "at": at }))
+    }).collect())
+}
 
-    /// Begins an upload, or finds the one that broke off.
-    pub fn start(&self, lib: &Library, s: Start) -> Done<Value> {
-        let name = s.name.rsplit(['/', '\\']).next().unwrap_or_default().trim().to_string();
-        if s.size == 0 || s.size > i64::MAX as u64 { return no(WRONG, "This file is empty.") }
-        if name.len() > 1000 || !ENDINGS.contains(&library::ending(&name).as_str()) { return no("415 Unsupported Media Type", "Ulduz takes MP4, M4V, MOV, MKV and WebM.") }
-        // never the movie folder itself: if it is missing, its disk is
-        match fs::create_dir(folder(lib)) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return no(BROKEN, "The folder of the films is not there. Is its disk plugged in?"),
-            Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e.into()),
-            _ => {}
-        }
-        let old: Option<i64> = lock(&lib.db).query_row("SELECT id FROM uploads WHERE name=? AND size=? AND stamp=? AND converted=? AND path IS NULL ORDER BY id DESC LIMIT 1", params![name, s.size as i64, s.stamp, s.converted], |r| r.get(0)).optional()?;
-        let old = old.filter(|id| part(lib, *id).exists());
-        if old.is_none() && !s.converted {
-            let twin: Option<String> = lock(&lib.db).query_row("SELECT title FROM movies WHERE size=? AND here=1", [s.size as i64], |r| r.get(0)).optional()?;
-            if let Some(title) = twin { return no(CLASH, format!("This film is already in Ulduz, as “{title}”.")) }
-        }
-        let here = old.map_or(0, |id| fs::metadata(part(lib, id)).map_or(0, |m| m.len()));
-        let needs = s.size.saturating_sub(here) + SPARE;
-        if let Some(free) = free(&lib.movies) && free < needs {
-            return no(FULL, format!("Not enough room: this film still needs {:.1} GB, and {:.1} GB are free.", (needs - SPARE) as f64 / 1e9, free.saturating_sub(SPARE) as f64 / 1e9));
-        }
-        let id = match old {
-            Some(id) => id,
-            None => {
-                let db = lock(&lib.db);
-                db.execute("INSERT INTO uploads(name,size,stamp,converted) VALUES(?,?,?,?)", params![name, s.size as i64, s.stamp, s.converted])?;
-                db.last_insert_rowid()
-            }
-        };
-        self.take_over(id);
-        // a conversion starts from the beginning each time
-        if old.is_none() || s.converted { File::create(part(lib, id))?; }
-        let stem = Path::new(&name).file_stem().unwrap_or_default().to_string_lossy().to_string();
-        let (title, year) = names::title(&stem, 1970 + (library::now() / 31_556_952) as i32);
-        Ok(json!({ "id": id, "at": fs::metadata(part(lib, id))?.len(), "title": title, "year": year }))
+/// Begins an upload, or finds the one that broke off.
+pub fn start(lib: &Library, s: Start) -> Done<Value> {
+    let name = s.name.rsplit(['/', '\\']).next().unwrap_or_default().trim().to_string();
+    if s.size == 0 || s.size > i64::MAX as u64 { return no(WRONG, "This file is empty.") }
+    if name.len() > 1000 || !ENDINGS.contains(&library::ending(&name).as_str()) { return no("415 Unsupported Media Type", "Ulduz takes MP4, M4V, MOV, MKV and WebM.") }
+    // never the movie folder itself: if it is missing, its disk is
+    match fs::create_dir(folder(lib)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return no(BROKEN, "The folder of the films is not there. Is its disk plugged in?"),
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e.into()),
+        _ => {}
     }
-
-    /// How much is here. Whoever asks wants to go on, so an older connection that still hangs loses its turn.
-    pub fn have(&self, lib: &Library, id: i64) -> Done<Value> {
-        if row(lib, id)?.path.is_some() { return no(CLASH, "This film is already complete.") }
-        self.take_over(id);
-        Ok(json!({ "at": fs::metadata(part(lib, id))?.len() }))
+    let old: Option<i64> = lock(&lib.db).query_row("SELECT id FROM uploads WHERE name=? AND size=? AND stamp=? AND converted=? AND path IS NULL ORDER BY id DESC LIMIT 1", params![name, s.size as i64, s.stamp, s.converted], |r| r.get(0)).optional()?;
+    let old = old.filter(|id| part(lib, *id).exists());
+    if old.is_none() && !s.converted {
+        let twin: Option<String> = lock(&lib.db).query_row("SELECT title FROM movies WHERE size=? AND here=1", [s.size as i64], |r| r.get(0)).optional()?;
+        if let Some(title) = twin { return no(CLASH, format!("This film is already in Ulduz, as “{title}”.")) }
     }
-
-    pub fn write(&self, lib: &Library, id: i64, at: u64, len: u64, body: &mut dyn Read) -> Done<Value> {
-        let r = row(lib, id)?;
-        if r.path.is_some() { return no(CLASH, "This film is already complete.") }
-        let (turn, mine) = self.take_over(id);
-        let file = OpenOptions::new().write(true).open(part(lib, id))?;
-        if at > file.metadata()?.len() { return no(CLASH, "A part in between is missing.") }
-        if !r.converted && at.saturating_add(len) > r.size { return no(WRONG, "This is more than the file holds.") }
-        let mut b = vec![0; 64 << 10];
-        let (mut to, end) = (at, at.saturating_add(len));
-        while to < end {
-            let most = (end - to).min(b.len() as u64) as usize;
-            // what came before a break stays: the browser goes on after it
-            let n = match body.read(&mut b[..most]) { Ok(0) => return no(WRONG, "The connection broke off."), Ok(n) => n, Err(e) if e.kind() == io::ErrorKind::Interrupted => continue, Err(_) => return no(WRONG, "The connection broke off.") };
-            let turn = lock(&turn);
-            if *turn != mine { return no(CLASH, "Another connection went on with this upload.") }
-            file.write_all_at(&b[..n], to)?;
-            drop(turn);
-            let before = to;
-            to += n as u64;
-            if before >> 21 != to >> 21 { nudge(&file, (to >> 21 << 21).saturating_sub(2 << 20)) }
-        }
-        // from here on the browser forgets this part, so it has to survive a power cut
-        file.sync_data()?;
-        Ok(json!({ "at": to }))
+    let here = old.map_or(0, |id| fs::metadata(part(lib, id)).map_or(0, |m| m.len()));
+    let needs = s.size.saturating_sub(here) + SPARE;
+    if let Some(free) = free(&lib.movies) && free < needs {
+        return no(FULL, format!("Not enough room: this film still needs {:.1} GB, and {:.1} GB are free.", (needs - SPARE) as f64 / 1e9, free.saturating_sub(SPARE) as f64 / 1e9));
     }
-
-    pub fn picture(&self, lib: &Library, id: i64, role: &str, len: u64, body: &mut dyn Read) -> Done<Value> {
-        let to = match row(lib, id)?.path { Some(p) => beside(lib, &p, picture_end(role)), None => picture(lib, id, role) };
-        keep_picture(&to, len, body)
-    }
-
-    /// A new picture for a movie that is in the library.
-    pub fn picture_of(&self, lib: &Library, movie: i64, role: &str, len: u64, body: &mut dyn Read) -> Done<Value> {
-        keep_picture(&beside(lib, &path_of(lib, movie)?, picture_end(role)), len, body)
-    }
-
-    /// New title, series and so on for a movie that is in the library.
-    pub fn save_of(&self, lib: &Arc<Library>, movie: i64, d: Details) -> Done<Value> {
-        let _one = lock(&self.placing);
-        let path = path_of(lib, movie)?;
-        describe(lib, &path, &d.clean(&path))?;
-        lib.refresh_now();
-        Ok(json!({ "movie": movie }))
-    }
-
-    /// Deletes a movie for good, with the files next to it that belong to it alone.
-    pub fn delete(&self, lib: &Arc<Library>, movie: i64) -> Done<Value> {
-        let _one = lock(&self.placing);
-        let path = path_of(lib, movie)?;
-        let full = lib.movies.join(&path);
-        let around = belongings(&full)?;
-        match fs::remove_file(&full) {
-            // its disk may only be unplugged, so Ulduz doesn't forget it
-            Err(e) if e.kind() == io::ErrorKind::NotFound => { lib.refresh_now(); return no("404 Not Found", "This film is no longer here.") }
-            done => done?,
-        }
-        println!("deleted: {path}");
-        for p in around { if let Err(e) = fs::remove_file(&p) { eprintln!("cannot delete {}: {e}", p.display()) } }
-        {
+    let id = match old {
+        Some(id) => id,
+        None => {
             let db = lock(&lib.db);
-            for (sql, id) in [("DELETE FROM pictures WHERE movie=?", movie), ("DELETE FROM movies WHERE id=?", movie)] { db.execute(sql, [id])?; }
-            db.execute("DELETE FROM uploads WHERE path=?", [&path])?;
+            db.execute("INSERT INTO uploads(name,size,stamp,converted) VALUES(?,?,?,?)", params![name, s.size as i64, s.stamp, s.converted])?;
+            db.last_insert_rowid()
         }
-        for role in ["cover", "wide"] { for w in crate::pictures::widths(role) { let _ = fs::remove_file(lib.data.join("pictures").join(format!("{movie}-{role}-{w}.webp"))); } }
-        lib.publish_now();
-        Ok(json!({ "free": free(&lib.movies) }))
+    };
+    Writer::take_over(&lib.data, id)?;
+    // a conversion starts from the beginning each time
+    if old.is_none() || s.converted { File::create(part(lib, id))?; }
+    let stem = Path::new(&name).file_stem().unwrap_or_default().to_string_lossy().to_string();
+    let (title, year) = names::title(&stem, 1970 + (library::now() / 31_556_952) as i32);
+    Ok(json!({ "id": id, "at": fs::metadata(part(lib, id))?.len(), "title": title, "year": year }))
+}
+
+/// How much is here. Whoever asks wants to go on, so an older connection that still hangs loses its turn.
+pub fn have(lib: &Library, id: i64) -> Done<Value> {
+    if row(lib, id)?.path.is_some() { return no(CLASH, "This film is already complete.") }
+    Writer::take_over(&lib.data, id)?;
+    Ok(json!({ "at": fs::metadata(part(lib, id))?.len() }))
+}
+
+pub fn write(lib: &Library, id: i64, at: u64, len: u64, body: &mut dyn Read) -> Done<Value> {
+    let r = row(lib, id)?;
+    if r.path.is_some() { return no(CLASH, "This film is already complete.") }
+    let writer = Writer::take_over(&lib.data, id)?;
+    let file = OpenOptions::new().write(true).open(part(lib, id))?;
+    if at > file.metadata()?.len() { return no(CLASH, "A part in between is missing.") }
+    if !r.converted && at.saturating_add(len) > r.size { return no(WRONG, "This is more than the file holds.") }
+    let mut b = vec![0; 64 << 10];
+    let (mut to, end) = (at, at.saturating_add(len));
+    while to < end {
+        let most = (end - to).min(b.len() as u64) as usize;
+        // what came before a break stays: the browser goes on after it
+        let n = match body.read(&mut b[..most]) { Ok(0) => return no(WRONG, "The connection broke off."), Ok(n) => n, Err(e) if e.kind() == io::ErrorKind::Interrupted => continue, Err(_) => return no(WRONG, "The connection broke off.") };
+        match writer.run(|| file.write_all_at(&b[..n], to))? { Some(done) => done?, None => return no(CLASH, "Another connection went on with this upload.") }
+        let before = to;
+        to += n as u64;
+        if before >> 21 != to >> 21 { nudge(&file, (to >> 21 << 21).saturating_sub(2 << 20)) }
     }
+    // from here on the browser forgets this part, so it has to survive a power cut
+    file.sync_data()?;
+    Ok(json!({ "at": to }))
+}
 
-    /// Saves title and story. The first time it also puts the complete movie in its place.
-    pub fn save(&self, lib: &Arc<Library>, id: i64, d: Details) -> Done<Value> {
-        let _one = lock(&self.placing);
-        let r = row(lib, id)?;
-        let note = d.clean(&r.name);
+pub fn take_picture(lib: &Library, id: i64, role: &str, len: u64, body: &mut dyn Read) -> Done<Value> {
+    let to = match row(lib, id)?.path { Some(p) => beside(lib, &p, picture_end(role)), None => picture(lib, id, role) };
+    keep_picture(&to, len, body)
+}
 
-        let path = match r.path {
-            Some(p) => { describe(lib, &p, &note)?; p }
-            None => {
-                let from = part(lib, id);
-                let file = OpenOptions::new().write(true).read(true).open(&from)?;
-                let len = file.metadata()?.len();
-                if !r.converted && len != r.size { return no(CLASH, "The film is not complete yet.") }
-                let ending = library::ending(&r.name);
-                if ["mp4", "m4v", "mov"].contains(&ending.as_str()) && !matches!(mp4::read(&file), Ok(mp4::Found::Movie(_))) { return no("422 Unprocessable Content", "This file is damaged, or it is not a film.") }
-                file.sync_all()?;
-                // the folder is looked at only after a rest, and this movie needs none
-                let _ = file.set_modified(SystemTime::now() - Duration::from_secs(library::REST as u64 + 1));
-                let stem = free_name(&lib.movies, &file_name(note.title.as_deref().unwrap_or_default(), note.year))?;
-                // the movie comes last: when it appears, everything around it is there
-                library::write_whole(&lib.movies.join(format!("{stem}.nfo")), nfo::write(None, &note).unwrap_or_default().as_bytes())?;
-                for (role, end) in [("cover", ".jpg"), ("wide", "-fanart.jpg")] {
-                    let p = picture(lib, id, role);
-                    if p.exists() { fs::rename(p, lib.movies.join(format!("{stem}{end}")))? }
-                }
-                let path = format!("{stem}.{ending}");
-                fs::rename(from, lib.movies.join(&path))?;
-                lock(&lib.db).execute("UPDATE uploads SET path=? WHERE id=?", params![path, id])?;
-                println!("new movie: {path}");
-                path
+/// A new picture for a movie that is in the library.
+pub fn picture_of(lib: &Library, movie: i64, role: &str, len: u64, body: &mut dyn Read) -> Done<Value> {
+    keep_picture(&beside(lib, &path_of(lib, movie)?, picture_end(role)), len, body)
+}
+
+/// New title, series and so on for a movie that is in the library.
+pub fn save_of(lib: &Arc<Library>, movie: i64, d: Details) -> Done<Value> {
+    let _one = one_at_a_time(lib)?;
+    let path = path_of(lib, movie)?;
+    describe(lib, &path, &d.clean(&path))?;
+    lib.refresh_now();
+    Ok(json!({ "movie": movie }))
+}
+
+/// Deletes a movie for good, with the files next to it that belong to it alone.
+pub fn delete(lib: &Arc<Library>, movie: i64) -> Done<Value> {
+    let _one = one_at_a_time(lib)?;
+    let path = path_of(lib, movie)?;
+    let full = lib.movies.join(&path);
+    let around = belongings(&full)?;
+    match fs::remove_file(&full) {
+        // its disk may only be unplugged, so Ulduz doesn't forget it
+        Err(e) if e.kind() == io::ErrorKind::NotFound => { lib.refresh_now(); return no("404 Not Found", "This film is no longer here.") }
+        done => done?,
+    }
+    println!("deleted: {path}");
+    for p in around { if let Err(e) = fs::remove_file(&p) { eprintln!("cannot delete {}: {e}", p.display()) } }
+    {
+        let db = lock(&lib.db);
+        for (sql, id) in [("DELETE FROM pictures WHERE movie=?", movie), ("DELETE FROM movies WHERE id=?", movie)] { db.execute(sql, [id])?; }
+        db.execute("DELETE FROM uploads WHERE path=?", [&path])?;
+    }
+    for role in ["cover", "wide"] { for w in crate::pictures::widths(role) { let _ = fs::remove_file(lib.data.join("pictures").join(format!("{movie}-{role}-{w}.webp"))); } }
+    lib.publish_now();
+    Ok(json!({ "free": free(&lib.movies) }))
+}
+
+/// Saves title and story. The first time it also puts the complete movie in its place.
+pub fn save(lib: &Arc<Library>, id: i64, d: Details) -> Done<Value> {
+    let _one = one_at_a_time(lib)?;
+    let r = row(lib, id)?;
+    let note = d.clean(&r.name);
+
+    let path = match r.path {
+        Some(p) => { describe(lib, &p, &note)?; p }
+        None => {
+            let from = part(lib, id);
+            let file = OpenOptions::new().write(true).read(true).open(&from)?;
+            let len = file.metadata()?.len();
+            if !r.converted && len != r.size { return no(CLASH, "The film is not complete yet.") }
+            let ending = library::ending(&r.name);
+            if ["mp4", "m4v", "mov"].contains(&ending.as_str()) && !matches!(mp4::read(&file), Ok(mp4::Found::Movie(_))) { return no("422 Unprocessable Content", "This file is damaged, or it is not a film.") }
+            file.sync_all()?;
+            // the folder is looked at only after a rest, and this movie needs none
+            let _ = file.set_modified(SystemTime::now() - Duration::from_secs(library::REST as u64 + 1));
+            let stem = free_name(&lib.movies, &file_name(note.title.as_deref().unwrap_or_default(), note.year))?;
+            // the movie comes last: when it appears, everything around it is there
+            library::write_whole(&lib.movies.join(format!("{stem}.nfo")), nfo::write(None, &note).unwrap_or_default().as_bytes())?;
+            for (role, end) in [("cover", ".jpg"), ("wide", "-fanart.jpg")] {
+                let p = picture(lib, id, role);
+                if p.exists() { fs::rename(p, lib.movies.join(format!("{stem}{end}")))? }
             }
-        };
-        lib.refresh_now();
-        Ok(json!({ "movie": lib.movie_at(&path) }))
-    }
+            let path = format!("{stem}.{ending}");
+            fs::rename(from, lib.movies.join(&path))?;
+            Writer::end(&lib.data, id);
+            lock(&lib.db).execute("UPDATE uploads SET path=? WHERE id=?", params![path, id])?;
+            println!("new movie: {path}");
+            path
+        }
+    };
+    lib.refresh_now();
+    Ok(json!({ "movie": lib.movie_at(&path) }))
+}
 
-    /// Throws away an upload that was not finished. A movie that is in its place stays.
-    pub fn drop(&self, lib: &Library, id: i64) -> Done<Value> {
-        if row(lib, id)?.path.is_some() { return no(CLASH, "This film is already complete.") }
-        self.take_over(id);
-        for p in [part(lib, id), picture(lib, id, "cover"), picture(lib, id, "wide")] { let _ = fs::remove_file(p); }
-        lock(&lib.db).execute("DELETE FROM uploads WHERE id=?", [id])?;
-        Ok(json!({}))
-    }
+/// Throws away an upload that was not finished. A movie that is in its place stays.
+pub fn throw_away(lib: &Library, id: i64) -> Done<Value> {
+    if row(lib, id)?.path.is_some() { return no(CLASH, "This film is already complete.") }
+    Writer::end(&lib.data, id);
+    for p in [part(lib, id), picture(lib, id, "cover"), picture(lib, id, "wide")] { let _ = fs::remove_file(p); }
+    lock(&lib.db).execute("DELETE FROM uploads WHERE id=?", [id])?;
+    Ok(json!({}))
 }
 
 /// Starts writing to the disk now. Otherwise the system collects hundreds of MB first and then stands still while it writes them.
