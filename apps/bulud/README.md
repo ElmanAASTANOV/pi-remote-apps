@@ -32,7 +32,7 @@ Bulud does not move files when you choose another folder. Move them first, then 
 |---|---|
 | Word (`.docx`) | Read and edit |
 | Excel (`.xlsx`) | Read and edit cells and formulas. Saving changes only these cells, so charts, colours and the rest stay. It can't change the look of cells or add rows yet |
-| PDF | Read, fill in, write, draw, mark, and turn, move, remove or add pages |
+| PDF | Read. **Edit** lets you fill in, write, draw, mark, and turn, move, remove or add pages |
 | Pictures | Crop, size, turn, light, draw, and save as JPG, PNG or WebP |
 | Text, Markdown, code | Read and edit |
 | Films and music | Play, if the browser knows the format |

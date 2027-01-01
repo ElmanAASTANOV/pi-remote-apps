@@ -24,6 +24,7 @@ function viewer(item, { items = [item], guest, change = true, back } = {}) {
         const blob = await editor.save();
         const i = await api(`items/${item.id}/content?was=${item.changed}`, { method: "PUT", body: blob });
         Object.assign(item, i);
+        editor?.saved?.();
         if (n === at) { dirty = false; say(t("edit.saved")); }
         return true;
       } catch (e) {
@@ -52,7 +53,7 @@ function viewer(item, { items = [item], guest, change = true, back } = {}) {
     clean(); fill(box, h("div.center", null, spinner()));
     const mine = item.id;
     const m = await load(tool);
-    const e = await m.open(KIT, item, box, { bytes: () => bytesOf(item), url: content(item), tools, changed, save, say, change: change && !guest, leave: show, saveAs: async (name, blob) => { const i = await api(`new?parent=${item.parent ?? 0}&name=${encodeURIComponent(name)}&choice=both`, { method: "PUT", body: blob }); items = [...items, i]; item = i; viewing.item = i; history.replaceState(history.state, "", `/open/${i.id}`); tell(t("edit.copied", { name: i.name })); show(); }, done: i => { Object.assign(item, i); dirty = false; show(); }, ...opts });
+    const e = await m.open(KIT, item, box, { bytes: () => bytesOf(item), url: content(item), tools, changed, save, say, change: change && !guest, leave: show, dirty: () => dirty, drop() { clearTimeout(timer); dirty = false; say(""); }, saveAs: async (name, blob) => { const i = await api(`new?parent=${item.parent ?? 0}&name=${encodeURIComponent(name)}&choice=both`, { method: "PUT", body: blob }); items = [...items, i]; item = i; viewing.item = i; history.replaceState(history.state, "", `/open/${i.id}`); tell(t("edit.copied", { name: i.name })); show(); }, done: i => { Object.assign(item, i); dirty = false; show(); }, ...opts });
     if (gone || item.id !== mine) return e?.close?.();
     editor = e;
   };
