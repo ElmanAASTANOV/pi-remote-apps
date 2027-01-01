@@ -77,6 +77,7 @@ pub fn me(store: &Store, p: &Person) -> Result<Value> {
     v["language"] = json!(p.language);
     v["code"] = json!(p.code_on);
     v["must"] = json!(p.must);
+    v["news"] = json!(store.news(&db, p.id)?);
     v["shared"] = json!(db.prepare_cached("SELECT count(*) FROM shares WHERE person = ?")?.query_row([p.id], |r| r.get::<_, i64>(0))?);
     Ok(v)
 }
@@ -159,6 +160,7 @@ pub fn read(store: &Store, p: &Person, r: &Request, path: &[&str]) -> Result<Rep
         (["folder", _], Some(id)) => folder(store, p, id)?,
         (["search"], _) => search(store, p, &r.get("q").unwrap_or_default())?,
         (["space"], _) => space(store, p)?,
+        (["activity"], _) => activity(store, p, r)?,
         (["devices"], _) => devices(store, p, r)?,
         (["starred"], _) => { let db = store.db(); let i = rows(&db, &format!("SELECT {ITEM} FROM items WHERE owner = ? AND trash = 0 AND star = 1 ORDER BY dir DESC, low"), [p.id])?; with_ways(store, &db, p, &i)? }
         (["photos"], _) => { let i = rows(&store.db(), &format!("SELECT {ITEM} FROM items WHERE owner = ? AND photo = 1 AND trash = 0 AND changed < ? ORDER BY changed DESC LIMIT 200"), [p.id, r.number("before").unwrap_or(i64::MAX)])?; all(&i) }
@@ -207,6 +209,36 @@ pub fn read(store: &Store, p: &Person, r: &Request, path: &[&str]) -> Result<Rep
 
 // ---- changing things
 
+/// Writes down that something has another name or lies somewhere else now.
+pub fn carried(store: &Store, db: &Connection, p: &Person, was: &Item) -> Result<()> {
+    let i = store.get(db, was.id)?;
+    if i.parent != was.parent { let to = if i.parent == 0 { String::new() } else { store.get(db, i.parent)?.name }; store.note(db, p.id, "move", &i, &to, 0) }
+    // a program saves under another name first
+    else if crate::dav::passing(&was.name) { store.note(db, p.id, "add", &i, "", 0) }
+    else if i.name != was.name { store.note(db, p.id, "rename", &i, &was.name, 0) }
+    Ok(())
+}
+/// What happened to the files of this person, and to those that others share, since they do. The newest first.
+fn activity(store: &Store, p: &Person, r: &Request) -> Result<Value> {
+    const LINES: usize = 60;
+    let db = store.db();
+    let mut q = db.prepare_cached("WITH RECURSIVE t(n, since) AS (SELECT item, made FROM shares WHERE person = ?1 UNION SELECT i.id, t.since FROM items i JOIN t ON i.parent = t.n),
+        a AS (SELECT * FROM (SELECT id, made, who, owner, item, what, name, more, whom, many FROM acts WHERE owner = ?1 AND made < ?2 AND (?3 = 0 OR who <> ?1) ORDER BY made DESC, id DESC LIMIT ?4)
+            UNION SELECT a.id, a.made, a.who, a.owner, a.item, a.what, a.name, CASE WHEN a.what <> 'move' OR EXISTS (SELECT 1 FROM t WHERE t.n = a.parent) THEN a.more END, a.whom, CASE WHEN EXISTS (SELECT 1 FROM t WHERE t.n = a.parent) THEN a.many ELSE 1 END
+            FROM t CROSS JOIN acts a ON a.item = t.n AND a.made >= t.since WHERE a.owner <> ?1 AND a.made < ?2 AND (?3 = 0 OR a.who <> ?1) AND (a.what NOT IN ('share', 'unshare', 'link', 'unlink') OR a.what = 'share' AND a.whom = ?1))
+        SELECT made, who, owner, item, what, name, more, whom, many FROM a ORDER BY made DESC, id DESC LIMIT ?4")?;
+    type Line = (i64, i64, i64, i64, String, String, Option<String>, i64, i64);
+    let lines: Vec<Line> = q.query_map(params![p.id, r.number("before").unwrap_or(i64::MAX), r.number("others").unwrap_or(0), LINES as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?)))?.collect::<rusqlite::Result<_>>()?;
+    let mut people: std::collections::HashMap<i64, Value> = Default::default();
+    // somebody may be gone by now
+    let mut person = |id: i64| people.entry(id).or_insert_with(|| person_json(&db, id).unwrap_or(Value::Null)).clone();
+    let all: Vec<Value> = lines.iter().map(|(made, who, owner, item, what, name, more, whom, many)| {
+        let now = store.right(&db, p.id, *item).ok().filter(|(i, _)| i.trash == 0).map(|(i, right)| { let mut v = i.json(); v["change"] = json!(right >= Right::Change); if i.owner != p.id { v["owner"] = person(i.owner) } v });
+        json!({ "made": made, "who": person(*who), "owner": if *owner == p.id { Value::Null } else { person(*owner) }, "what": what, "name": name, "more": more, "whom": if *whom == 0 { Value::Null } else { person(*whom) }, "many": many, "item": now })
+    }).collect();
+    Ok(json!({ "acts": all, "more": lines.len() == LINES }))
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "do", rename_all = "lowercase")]
 enum Deed {
@@ -226,20 +258,21 @@ fn deed(store: &Store, p: &Person, d: Deed) -> Result<Value> {
         Ok(json!({ "ids": ids }))
     };
     match d {
-        Deed::Rename { id, name } => { let db = store.db(); let i = store.may(&db, p.id, id, Right::Change)?; store.rename(&db, &i, i.parent, &name)?; Ok(store.get(&db, id)?.json()) }
+        Deed::Rename { id, name } => { let db = store.db(); let i = store.may(&db, p.id, id, Right::Change)?; store.rename(&db, &i, i.parent, &name)?; carried(store, &db, p, &i)?; Ok(store.get(&db, id)?.json()) }
         Deed::Move { ids, to } => each(ids, Right::Change, &|db, i| {
             let (owner, parent) = store.target(db, p.id, to)?;
             if owner != i.owner { return bad("This belongs to somebody else. Copy it instead") }
             if parent == i.parent { return Ok(()) }
             // who may change only one shared folder can't take things out of it
             if i.owner != p.id && parent == 0 { return crate::http::denied() }
-            store.rename(db, i, parent, &i.name)
+            store.rename(db, i, parent, &i.name)?;
+            carried(store, db, p, i)
         }),
-        Deed::Copy { ids, to } => { let new = ids.into_iter().map(|id| store.copy(p.id, id, to, None)).collect::<Result<Vec<_>>>()?; Ok(json!({ "ids": new })) }
-        Deed::Trash { ids } => each(ids, Right::Change, &|db, i| store.to_trash(db, i)),
-        Deed::Restore { ids } => each(ids, Right::Own, &|db, i| store.restore(db, i)),
-        Deed::Delete { ids } => each(ids, Right::Own, &|db, i| store.delete(db, i)),
-        Deed::Empty => { let ids: Vec<i64> = store.db().prepare("SELECT id FROM items WHERE owner = ? AND trash = id")?.query_map([p.id], |r| r.get(0))?.flatten().collect(); each(ids, Right::Own, &|db, i| store.delete(db, i)) }
+        Deed::Copy { ids, to } => { let new = ids.into_iter().map(|id| { let new = store.copy(p.id, id, to, None)?; let db = store.db(); store.note(&db, p.id, "copy", &store.get(&db, new)?, "", 0); Ok(new) }).collect::<Result<Vec<_>>>()?; Ok(json!({ "ids": new })) }
+        Deed::Trash { ids } => each(ids, Right::Change, &|db, i| { store.to_trash(db, i)?; store.note(db, p.id, "trash", i, "", 0); Ok(()) }),
+        Deed::Restore { ids } => each(ids, Right::Own, &|db, i| { store.restore(db, i)?; store.note(db, p.id, "restore", &store.get(db, i.id)?, "", 0); Ok(()) }),
+        Deed::Delete { ids } => each(ids, Right::Own, &|db, i| { store.delete(db, i)?; store.note(db, p.id, "delete", i, "", 0); Ok(()) }),
+        Deed::Empty => { let ids: Vec<i64> = store.db().prepare("SELECT id FROM items WHERE owner = ? AND trash = id")?.query_map([p.id], |r| r.get(0))?.flatten().collect(); deed(store, p, Deed::Delete { ids }) }
         Deed::Star { ids, on } => each(ids, Right::Own, &|db, i| { db.prepare_cached("UPDATE items SET star = ? WHERE id = ?")?.execute(params![on, i.id])?; Ok(()) }),
     }
 }
@@ -295,6 +328,7 @@ fn go_on(store: &Store, p: &Person, id: i64, at: u64, body: &mut Incoming) -> Re
     let old = if u.instead != 0 { store.get(&db, u.instead).ok().filter(|i| i.trash == 0) } else { None };
     let i = store.place(&db, p.id, u.owner, u.parent, &u.name, &part, old.as_ref())?;
     db.prepare_cached("DELETE FROM uploads WHERE id = ?")?.execute([id])?;
+    store.note(&db, p.id, if old.is_some() { "change" } else { "add" }, &i, "", 0);
     Ok(json!({ "have": have, "item": i.json() }))
 }
 
@@ -321,15 +355,16 @@ fn share(store: &Store, p: &Person, id: i64, s: Share) -> Result<Value> {
         let i = store.may(&db, p.id, id, Right::Own)?;
         if i.trash != 0 { return missing() }
         match s {
-            Share::Give { person, change } => { if person == p.id { return bad("This is yours already") } db.execute("INSERT INTO shares (item, person, change, made) SELECT ?1, id, ?3, ?4 FROM people WHERE id = ?2 ON CONFLICT (person, item) DO UPDATE SET change = ?3", params![id, person, change, now()])?; }
-            Share::Take { person } => { db.execute("DELETE FROM shares WHERE item = ? AND person = ?", [id, person])?; }
+            Share::Give { person, change } => { if person == p.id { return bad("This is yours already") } db.execute("INSERT INTO shares (item, person, change, made) SELECT ?1, id, ?3, ?4 FROM people WHERE id = ?2 ON CONFLICT (person, item) DO UPDATE SET change = ?3", params![id, person, change, Store::moment(&db, p.id)?])?; store.note(&db, p.id, "share", &i, "", person) }
+            Share::Take { person } => { if db.execute("DELETE FROM shares WHERE item = ? AND person = ?", [id, person])? > 0 { store.note(&db, p.id, "unshare", &i, "", person) } }
             Share::Link { days, password } => {
                 let until = if days > 0 { now() + days.min(3650) * DAY } else { 0 };
                 db.execute("DELETE FROM links WHERE item = ? AND until > 0 AND until <= ?", [id, now()])?;
                 db.execute("INSERT INTO links (token, item, until, lock, made) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (item) DO UPDATE SET until = ?3", params![accounts::token(14)?, id, until, lock, now()])?;
+                store.note(&db, p.id, "link", &i, "", 0);
                 if password.is_some() { db.execute("UPDATE links SET lock = ? WHERE item = ?", params![lock, id])?; }
             }
-            Share::Unlink => { db.execute("DELETE FROM links WHERE item = ?", [id])?; }
+            Share::Unlink => { if db.execute("DELETE FROM links WHERE item = ?", [id])? > 0 { store.note(&db, p.id, "unlink", &i, "", 0) } }
         }
     }
     sharing(store, p, id)
@@ -353,7 +388,7 @@ pub fn change(store: &Store, door: &Door, p: &Person, r: &Request, path: &[&str]
             let n: New = http::json(body)?;
             let db = store.db();
             let (owner, parent) = store.target(&db, p.id, n.parent)?;
-            match store.child(&db, owner, parent, n.name.trim())? { Some(i) if n.any && i.dir => i.json(), _ => { let id = store.make_folder(&db, owner, parent, &n.name)?; store.get(&db, id)?.json() } }
+            match store.child(&db, owner, parent, n.name.trim())? { Some(i) if n.any && i.dir => i.json(), _ => { let id = store.make_folder(&db, owner, parent, &n.name)?; let i = store.get(&db, id)?; store.note(&db, p.id, "folder", &i, "", 0); i.json() } }
         }
         // a small file in one go
         ("PUT", ["new"], _) => {
@@ -363,7 +398,7 @@ pub fn change(store: &Store, door: &Door, p: &Person, r: &Request, path: &[&str]
             let part = receive(store, body, r.number("changed"))?;
             let db = store.db();
             let old = instead(store, &db, owner, parent, &name, &choice);
-            old.and_then(|old| store.place(&db, p.id, owner, parent, &name, &part, old.as_ref())).inspect_err(|_| { let _ = fs::remove_file(&part); })?.json()
+            old.and_then(|old| store.place(&db, p.id, owner, parent, &name, &part, old.as_ref()).inspect(|i| store.note(&db, p.id, if old.is_some() { "change" } else { "add" }, i, "", 0))).inspect_err(|_| { let _ = fs::remove_file(&part); })?.json()
         }
         ("PUT", ["items", _, "content"], Some(id)) => {
             let was = r.number("was");
@@ -371,9 +406,9 @@ pub fn change(store: &Store, door: &Door, p: &Person, r: &Request, path: &[&str]
             { let db = store.db(); let i = store.may(&db, p.id, id, Right::Change)?; same(&i)?; store.room(&db, i.owner, body.left as i64 - i.size)? }
             let part = receive(store, body, None)?;
             let db = store.db();
-            store.may(&db, p.id, id, Right::Change).and_then(|i| { same(&i)?; store.place(&db, p.id, i.owner, i.parent, &i.name, &part, Some(&i)) }).inspect_err(|_| { let _ = fs::remove_file(&part); })?.json()
+            store.may(&db, p.id, id, Right::Change).and_then(|i| { same(&i)?; store.place(&db, p.id, i.owner, i.parent, &i.name, &part, Some(&i)).inspect(|i| store.note(&db, p.id, "change", i, "", 0)) }).inspect_err(|_| { let _ = fs::remove_file(&part); })?.json()
         }
-        ("POST", ["items", _, "versions", v], Some(id)) => { let db = store.db(); let i = store.may(&db, p.id, id, Right::Change)?; store.bring_back(&db, p.id, &i, v.parse().unwrap_or(0))?.json() }
+        ("POST", ["items", _, "versions", v], Some(id)) => { let db = store.db(); let i = store.may(&db, p.id, id, Right::Change)?; let i = store.bring_back(&db, p.id, &i, v.parse().unwrap_or(0))?; store.note(&db, p.id, "back", &i, "", 0); i.json() }
         ("POST", ["items", _, "sharing"], Some(id)) => share(store, p, id, http::json(body)?)?,
         ("DELETE", ["shared", _], Some(id)) => { store.db().execute("DELETE FROM shares WHERE item = ? AND person = ?", [id, p.id])?; json!({}) }
         ("POST", ["uploads"], _) => begin(store, p, http::json(body)?)?,
@@ -391,6 +426,7 @@ pub fn change(store: &Store, door: &Door, p: &Person, r: &Request, path: &[&str]
             json!({})
         }
         ("POST", ["me"], _) => { let a: About = http::json(body)?; store.db().execute("UPDATE people SET name = ?, surname = ? WHERE id = ?", params![accounts::short(&a.name), accounts::short(&a.surname), p.id])?; me(store, &accounts::by_id(store, p.id)?)? }
+        ("POST", ["me", "looked"], _) => { store.db().execute("INSERT INTO looks (person, made) VALUES (?1, max(?2, (SELECT coalesce(max(made), 0) FROM acts))) ON CONFLICT (person) DO UPDATE SET made = ?2", [p.id, now()])?; json!({}) }
         ("POST", ["me", "language"], _) => { let s: Says = http::json(body)?; if !["", "en", "de", "az"].contains(&s.language.as_str()) { return bad("Nobody knows this language") } store.db().execute("UPDATE people SET language = ? WHERE id = ?", params![s.language, p.id])?; json!({}) }
         ("PUT", ["me", "photo"], _) => {
             let b = http::bytes(body, 400 << 10)?;

@@ -116,8 +116,8 @@ export async function open(kit, item, box, o) {
   async function finish() {
     const [b, c] = await make(), base = item.name.slice(0, item.name.lastIndexOf(".")) || item.name;
     const small = async i => { for (const w of [400, 1600]) { if (w === 1600 && b.size < 700_000) continue; const k = Math.min(1, w / Math.max(c.width, c.height)), m = h("canvas", { width: Math.round(c.width * k), height: Math.round(c.height * k) }), x = m.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, m.width, m.height); x.imageSmoothingQuality = "high"; x.drawImage(c, 0, 0, m.width, m.height); await kit.api(`small/${i.id}?w=${w}`, { method: "PUT", body: await new Promise(ok => m.toBlob(ok, "image/jpeg", 0.8)) }).catch(() => {}); } };
-    if (FORMATS[ending === "jpeg" ? "jpg" : ending] && format === own) { const i = await kit.api(`items/${item.id}/content?was=${item.changed}`, { method: "PUT", body: b }); await small(i); kit.tell(t("edit.saved")); o.done(i); }
-    else await o.saveAs(`${base}.${format}`, b);
+    if (FORMATS[ending === "jpeg" ? "jpg" : ending] && format === own) { o.done(await o.during(async () => { const i = await kit.api(`items/${item.id}/content?was=${item.changed}`, { method: "PUT", body: b }); await small(i); return i; })); }
+    else await o.during(() => o.saveAs(`${base}.${format}`, b));
   }
   fill(box, h("div.picture", null, place, side));
   panel();

@@ -220,11 +220,15 @@ export async function open(kit, item, box, o) {
 
   async function turn(on) { end(); editing = on; done.length = undone.length = 0; all(); bar(); move(Math.min(at.r, Math.max(0, order.length - 1)), Math.min(at.c, many - 1)); hold.focus({ preventScroll: true }); }
   async function cancel() { end(); if (o.dirty() && !await kit.sure(t("edit.lose"), t("edit.loseText"), t("edit.leave"), { sign: "warn" })) return; o.drop(); rows = kept; sorted = null; await turn(false); }
+  let shown = null, before, after;
   function bar() {
     if (!o.change) return;
+    if (shown === editing) { if (editing) { before.disabled = !done.length; after.disabled = !undone.length; } return; }
+    shown = editing;
     if (!editing) return fill(o.tools, button(t("edit"), () => turn(true), { sign: "pen" }));
-    const add = (label, run) => h("button.key.quiet", { type: "button", title: label, onclick: run }, icon("plus", 18), h("span", null, label));
-    fill(o.tools, round("undo", t("undo"), () => back(done, undone, 0), { disabled: !done.length }), round("redo", t("redo"), () => back(undone, done, 1), { disabled: !undone.length }), add(t("csv.row"), () => addRow(1)), add(t("csv.column"), () => addColumn(range().c2 + 1)), round("x", t("cancel"), kit.tries(cancel)), button(t("save"), kit.tries(async () => { end(); if (!o.dirty() || await o.save()) await turn(false); }), { main: true }));
+    const add = (label, run) => h("button.key.quiet.named", { type: "button", title: label, onclick: run }, icon("plus", 18), h("span", null, label));
+    before = round("undo", t("undo"), () => back(done, undone, 0), { disabled: true }); after = round("redo", t("redo"), () => back(undone, done, 1), { disabled: true });
+    fill(o.tools, before, after, add(t("csv.row"), () => addRow(1)), add(t("csv.column"), () => addColumn(range().c2 + 1)), round("x", t("cancel"), kit.tries(cancel)), button(t("save"), kit.tries(async () => { end(); if (!o.dirty() || await o.save()) await turn(false); }), { main: true }));
   }
   inner.append(names, body, input);
   fill(box, h("div.sheet-pane", null, h("div.formula-bar", null, where, long), hold, h("footer", null, h("label.seek", null, icon("search", 17), seek), heading, h("span.grow"), count)));

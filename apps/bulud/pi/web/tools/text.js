@@ -8,6 +8,7 @@ export async function open(kit, item, box, o) {
   area.value = text;
   kit.fill(box, area);
   if (odd && o.change) kit.tell(kit.t("text.old"));
+  if (o.change) kit.fill(o.tools, kit.button(kit.t("save"), () => o.save(), { main: true }));
   area.focus(); area.setSelectionRange(0, 0);
   return { auto: true, save: async () => new Blob([wide ? area.value.replace(/\r?\n/g, "\r\n") : area.value]) };
 }

@@ -98,15 +98,23 @@ const rename = tries(async i => {
   if (name && name !== i.name) { await act("rename", { id: i.id, name }); page.refresh?.(); }
 });
 
-/// The bar that comes up while something is chosen.
+/// What comes up while something is chosen: the things themselves, how many and how large, and what one can do with them.
 function bar(items, o) {
   let el = $("#chosen");
   if (!items.length) return el?.remove();
-  el ??= document.body.appendChild(h("div", { id: "chosen", role: "toolbar" }));
+  el ??= document.body.appendChild(h("div", { id: "chosen", role: "toolbar" }, h("span.fan", { "aria-hidden": "true" }), h("span.sum"), h("span.tiles"), h("span.end")));
   el.setAttribute("aria-label", t("chosen", { n: items.length }));
-  const all = choices(items, o).filter(c => c && c !== "-");
-  const few = all.filter(c => o.trash || ["download", "move", "star", "trash"].includes(c.sign));
-  fill(el, round("x", t("chosen.none"), o.none), h("b", null, t("chosen", { n: items.length })), h("span.grow"), few.map(c => h(`button.key.quiet${c.bad ? ".bad" : ""}`, { type: "button", onclick: c.run, title: c.label }, icon(c.sign, 18), h("span", null, c.label))), all.length > few.length && round("more", t("more"), e => menu([{ sign: "check", label: t("choose.all"), run: o.all }, "-", ...all.filter(c => !few.includes(c))], e.currentTarget)));
+  const [fan, sum, tiles, last] = el.children, size = items.reduce((n, i) => n + (i.size || 0), 0);
+  // only a new one flies in, and the others make room
+  const top = items.slice(-3), old = new Map([...fan.children].map(c => [c.dataset.id, c]));
+  fan.replaceChildren(...top.map((i, n) => { const c = old.get(String(i.id)) ?? h("span.leaf", { "data-id": i.id }, thumb(i)); c.style.setProperty("--n", n - (top.length - 1) / 2); return c; }));
+  fan.style.setProperty("--more", top.length - 1);
+  fill(sum, h("b", null, num(items.length)), h("span", null, h("span", null, t("chosen.only")), size > 0 && h("small", null, bytes(size))));
+  const all = choices(items, o).filter(c => c && c !== "-"), few = all.filter(c => o.trash || ["download", "share", "move", "star", "trash"].includes(c.sign));
+  const tile = (sign, label, run, bad) => h(`button.tile${bad ? ".bad" : ""}`, { type: "button", onclick: run }, icon(sign, 21), h("span", null, label));
+  const short = { download: "chosen.get", move: "chosen.move", star: items.every(i => i.star) ? "unstar" : "chosen.star", trash: o.trash ? null : "trash" };
+  fill(tiles, few.filter(c => !c.bad).map(c => tile(c.sign, short[c.sign] ? t(short[c.sign]) : c.label, c.run)), all.length > few.length && tile("more", t("more"), e => menu([{ sign: "check", label: t("choose.all"), run: o.all }, "-", ...all.filter(c => !few.includes(c))], e.currentTarget)), few.filter(c => c.bad).map(c => tile(c.sign, short[c.sign] ? t(short[c.sign]) : c.label, c.run, true)));
+  fill(last, round("x", t("chosen.none"), o.none));
 }
 
 /// Click the way to a folder, or make a new one. Gives its id, or null.

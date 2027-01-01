@@ -22,6 +22,11 @@ const MOST_VERSIONS: usize = 10;
 /// Programs save again and again while somebody types. Those in between are not worth keeping.
 const SAME_WORK: i64 = 5 * 60_000;
 const TRASH_DAYS: i64 = 30;
+/// What happened stays known for so long, and so many lines of it at most.
+const ACT_DAYS: i64 = 180;
+const MOST_ACTS: i64 = 20_000;
+/// What one person does in a row becomes one line.
+const IN_A_ROW: i64 = 10 * 60_000;
 pub const DAY: i64 = 86_400_000;
 const DEEPEST: u32 = 64;
 
@@ -87,6 +92,11 @@ impl Store {
             CREATE TABLE IF NOT EXISTS versions (id INTEGER PRIMARY KEY AUTOINCREMENT, item INTEGER NOT NULL, owner INTEGER NOT NULL, size INTEGER NOT NULL, changed INTEGER NOT NULL, who INTEGER NOT NULL, made INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS versions_item ON versions (item);
             CREATE INDEX IF NOT EXISTS versions_owner ON versions (owner, size);
+            CREATE TABLE IF NOT EXISTS acts (id INTEGER PRIMARY KEY, made INTEGER NOT NULL, who INTEGER NOT NULL, owner INTEGER NOT NULL REFERENCES people ON DELETE CASCADE, item INTEGER NOT NULL, parent INTEGER NOT NULL, what TEXT NOT NULL, name TEXT NOT NULL, more TEXT NOT NULL, whom INTEGER NOT NULL, many INTEGER NOT NULL DEFAULT 1);
+            CREATE INDEX IF NOT EXISTS acts_owner ON acts (owner, made);
+            CREATE INDEX IF NOT EXISTS acts_item ON acts (item, made);
+            CREATE INDEX IF NOT EXISTS acts_whom ON acts (whom, made) WHERE whom > 0;
+            CREATE TABLE IF NOT EXISTS looks (person INTEGER PRIMARY KEY REFERENCES people ON DELETE CASCADE, made INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS uploads (id INTEGER PRIMARY KEY AUTOINCREMENT, person INTEGER NOT NULL REFERENCES people ON DELETE CASCADE, parent INTEGER NOT NULL, owner INTEGER NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, changed INTEGER NOT NULL, instead INTEGER NOT NULL DEFAULT 0, made INTEGER NOT NULL);")?;
         fs::set_permissions(data.join("bulud.db"), fs::Permissions::from_mode(0o600))?;
         let store = Store { db: Mutex::new(db), base: RwLock::new(base) };
@@ -259,6 +269,38 @@ impl Store {
     pub fn small(&self, id: i64, changed: i64, width: u32) -> PathBuf { self.own("small").join(format!("{:02x}", id & 0xff)).join(format!("{id}-{changed:x}-{width}")) }
     pub fn drop_small(&self, id: i64, changed: i64) { for w in crate::small::WIDTHS { let _ = fs::remove_file(self.small(id, changed, w)); } }
 
+    // ---- what happened
+
+    /// Now, or right after the last line if that was written in the same moment.
+    pub fn moment(db: &Connection, owner: i64) -> rusqlite::Result<i64> { Ok(now().max(1 + db.prepare_cached("SELECT coalesce(max(made), 0) FROM acts WHERE owner = ?")?.query_row([owner], |r| r.get::<_, i64>(0))?)) }
+    /// Writes down who did what. `more` is the old name or the folder it went to, `whom` the person it was shared with.
+    pub fn note(&self, db: &Connection, who: i64, what: &str, i: &Item, more: &str, whom: i64) {
+        if crate::dav::passing(&i.name) { return }
+        let run = || -> rusqlite::Result<()> {
+            // each line has a moment of its own, so that the order is clear
+            let made = Self::moment(db, i.owner)?;
+            let last: Vec<(i64, i64, String, String, i64, i64)> = db.prepare_cached("SELECT id, item, what, more, parent, whom FROM acts WHERE owner = ? AND made > ? AND who = ? ORDER BY made DESC, id DESC LIMIT 4")?
+                .query_map([i.owner, now() - IN_A_ROW, who], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<rusqlite::Result<_>>()?;
+            if let Some((id, item, before, _, _, to)) = last.first() && *item == i.id && *to == whom && (before == what && matches!(what, "change" | "rename" | "share" | "link") || what == "change" && before == "add") {
+                db.prepare_cached("UPDATE acts SET made = ?, name = ? WHERE id = ?")?.execute(params![made, i.name, id])?;
+                return Ok(());
+            }
+            let row = matches!(what, "add" | "folder" | "copy" | "move" | "trash" | "restore" | "delete");
+            if row && let Some((id, ..)) = last.iter().find(|(_, item, before, m, parent, _)| *item != i.id && before == what && m == more && (*parent == i.parent || what == "delete")) {
+                db.prepare_cached("UPDATE acts SET made = ?, item = ?, name = ?, many = many + 1 WHERE id = ?")?.execute(params![made, i.id, i.name, id])?;
+                return Ok(());
+            }
+            db.prepare_cached("INSERT INTO acts (made, who, owner, item, parent, what, name, more, whom) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")?.execute(params![made, who, i.owner, i.id, i.parent, what, i.name, more, whom])?;
+            Ok(())
+        };
+        // whatever somebody did is done, with or without this line
+        if let Err(e) = run() { eprintln!("activity: {e}") }
+    }
+    /// How many things others did since this person looked last.
+    pub fn news(&self, db: &Connection, person: i64) -> Result<i64> {
+        Ok(db.prepare_cached("WITH l(made) AS (SELECT coalesce((SELECT made FROM looks WHERE person = ?1), 0)) SELECT (SELECT count(*) FROM acts, l WHERE owner = ?1 AND acts.made > l.made AND who <> ?1) + (SELECT count(*) FROM acts, l WHERE whom = ?1 AND acts.made > l.made AND what = 'share' AND EXISTS (SELECT 1 FROM shares s WHERE s.person = ?1 AND s.item = acts.item))")?.query_row([person], |r| r.get(0))?)
+    }
+
     // ---- changing things
 
     pub fn free_name(&self, db: &Connection, owner: i64, parent: i64, name: &str) -> Result<String> {
@@ -412,6 +454,7 @@ impl Store {
         let _ = db.execute("DELETE FROM sessions WHERE seen < ?", [now() - 180 * DAY]);
         let _ = db.execute("DELETE FROM links WHERE until > 0 AND until < ?", [now()]);
         let _ = db.execute("DELETE FROM uploads WHERE made < ?", [now() - 7 * DAY]);
+        let _ = db.execute("DELETE FROM acts WHERE made < ? OR id <= (SELECT max(id) FROM acts) - ?", [now() - ACT_DAYS * DAY, MOST_ACTS]);
         let uploads: Vec<String> = db.prepare("SELECT id FROM uploads").and_then(|mut q| q.query_map([], |r| r.get::<_, i64>(0)).map(|r| r.flatten().map(|n| n.to_string()).collect())).unwrap_or_default();
         for e in fs::read_dir(self.own("parts")).into_iter().flatten().flatten() {
             let name = e.file_name().to_string_lossy().into_owned();

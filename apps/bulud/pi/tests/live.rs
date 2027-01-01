@@ -382,6 +382,42 @@ fn remembers_after_a_restart() {
 }
 
 #[test]
+fn remembers_what_happened() {
+    let (b, u) = start(&[("leyla", 50 * MB), ("kamran", 50 * MB), ("aysel", 50 * MB)]);
+    let [l, k, a] = &u[..] else { panic!() };
+    let said = |u: &User, q: &str| -> Vec<String> { b.get(u, &format!("/api/activity{q}")).ok()["acts"].as_array().unwrap().iter().map(|a| format!("{} {} {} {}{}", a["who"]["username"].as_str().unwrap_or("?"), a["what"].as_str().unwrap(), a["name"].as_str().unwrap(), a["many"], a["more"].as_str().filter(|m| !m.is_empty()).map(|m| format!(" {m}")).unwrap_or_default())).collect() };
+    let act = |u: &User, j: Value| b.post(u, "/api/items", j);
+    let trip = b.folder(l, 0, "Trip");
+    let files: Vec<i64> = (0..5).map(|n| b.new(l, trip, &format!("{n}.txt"), b"x")).collect();
+    let own = b.new(l, 0, "own.txt", b"x");
+    b.put(l, &format!("/api/items/{own}/content"), b"y").ok();
+    assert_eq!(said(l, ""), ["leyla add own.txt 1", "leyla add 4.txt 5", "leyla folder Trip 1"], "many files in a row are one line, and saving a new file is none");
+    act(l, json!({ "do": "rename", "id": own, "name": "b.txt" })).ok();
+    act(l, json!({ "do": "rename", "id": own, "name": "c.txt" })).ok();
+    act(l, json!({ "do": "move", "ids": [own], "to": trip })).ok();
+    assert_eq!(said(l, "")[..2], ["leyla move c.txt 1 Trip", "leyla rename c.txt 1 own.txt"]);
+    // others see what happens since something is shared, and nothing of the rest
+    assert!(said(k, "").is_empty() && b.get(k, "/api/me").ok()["news"] == 0);
+    b.post(l, &format!("/api/items/{trip}/sharing"), json!({ "do": "give", "person": k.id, "change": true })).ok();
+    b.post(l, &format!("/api/items/{trip}/sharing"), json!({ "do": "give", "person": a.id, "change": false })).ok();
+    b.post(l, &format!("/api/items/{trip}/sharing"), json!({ "do": "link", "days": 1 })).ok();
+    b.new(l, 0, "secret.txt", b"x");
+    assert_eq!((said(k, ""), b.get(k, "/api/me").ok()["news"].as_i64()), (vec!["leyla share Trip 1".to_string()], Some(1)));
+    b.post(k, "/api/me/looked", json!({})).ok();
+    b.put(k, &format!("/api/items/{}/content", files[0]), b"by Kamran").ok();
+    act(k, json!({ "do": "trash", "ids": [files[1], files[2]] })).ok();
+    assert_eq!((b.get(k, "/api/me").ok()["news"].as_i64(), b.get(l, "/api/me").ok()["news"].as_i64()), (Some(0), Some(2)));
+    assert_eq!(said(a, ""), ["kamran trash 2.txt 2", "kamran change 0.txt 1", "leyla share Trip 1"]);
+    assert_eq!(said(l, "?others=1"), ["kamran trash 2.txt 2", "kamran change 0.txt 1"]);
+    let first = b.get(l, "/api/activity").ok()["acts"][0]["made"].as_i64().unwrap();
+    assert_eq!(said(l, &format!("?before={first}"))[0], said(l, "")[1]);
+    act(l, json!({ "do": "empty" })).ok();
+    assert_eq!(said(l, "")[0], "leyla delete 1.txt 2".replace("1.txt", said(l, "")[0].split(' ').nth(2).unwrap()));
+    b.post(l, &format!("/api/items/{trip}/sharing"), json!({ "do": "take", "person": a.id })).ok();
+    assert!(said(a, "").is_empty());
+}
+
+#[test]
 fn makes_small_pictures() {
     let (b, u) = start(&[("leyla", 50 * MB)]);
     let im = image::RgbImage::from_fn(2400, 1600, |x, y| image::Rgb([(x / 10) as u8, (y / 7) as u8, 90]));
@@ -402,11 +438,12 @@ fn makes_small_pictures() {
     b.get(&u[0], &format!("/api/small/{broken}")).no(404, "missing");
 }
 
-/// Kilobytes in memory that are its own.
+/// Kilobytes that it has written itself. The program's code is not in it: how much of that counts as its own depends on
+/// how many other tests run the same program right now.
 #[cfg(target_os = "linux")]
 fn kb(b: &Bulud) -> u64 {
     let all = fs::read_to_string(format!("/proc/{}/smaps_rollup", b.child.id())).unwrap();
-    all.lines().filter(|l| l.starts_with("Private_") || l.starts_with("Pss_Anon:")).filter(|l| !l.starts_with("Pss")).filter_map(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok()).sum()
+    all.lines().find_map(|l| l.strip_prefix("Anonymous:")?.split_whitespace().next()?.parse().ok()).unwrap()
 }
 #[cfg(target_os = "linux")]
 #[test]
