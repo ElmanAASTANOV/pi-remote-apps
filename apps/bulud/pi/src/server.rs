@@ -1,12 +1,12 @@
 //! Takes requests, one thread for each connection. A thread that waits costs about 10 KB.
-use crate::{accounts::{self, Door, Drive}, dav, files, http::{self, ASK, Body, FOREVER, Incoming, No, Reply, Request, Result, missing, no}, settings::Settings, store::{DAY, Store, lock, now}};
+use crate::{accounts::{self, Door, Drive}, dav, files, http::{self, ASK, Body, FOREVER, Incoming, No, Reply, Request, Result, missing, no}, store::{DAY, Store, now}};
 use anyhow::Context;
 use serde_json::json;
 use std::{
     io::{self, Read, Write},
     net::{TcpListener, TcpStream},
-    path::{Path, PathBuf},
-    sync::{Arc, Mutex, atomic::{AtomicI64, AtomicU32, Ordering}},
+    path::Path,
+    sync::{Arc, atomic::{AtomicI64, AtomicU32, Ordering}},
     time::Duration,
 };
 
@@ -26,33 +26,20 @@ struct Count(&'static AtomicU32);
 impl Count { fn new(n: &'static AtomicU32) -> (Self, u32) { let now = n.fetch_add(1, Ordering::Relaxed) + 1; (Count(n), now) } }
 impl Drop for Count { fn drop(&mut self) { self.0.fetch_sub(1, Ordering::Relaxed); } }
 
-pub struct App { pub store: Store, pub door: Door, data: PathBuf, pub settings: Mutex<Settings>, secret: String, tidied: AtomicI64 }
+pub struct App { pub store: Store, pub door: Door, secret: String, tidied: AtomicI64 }
 impl App {
     pub fn open(data: &Path) -> anyhow::Result<App> {
-        let settings = Settings::read(data)?;
-        // until somebody has chosen, it looks at a folder that does not exist
-        let folder = settings.folder.clone().unwrap_or_else(|| data.join("no-folder-yet"));
-        Ok(App { store: Store::open(data, folder)?, door: Door::default(), data: data.into(), settings: Mutex::new(settings), secret: accounts::token(32).map_err(|e| anyhow::anyhow!(e.2))?, tidied: AtomicI64::new(0) })
-    }
-    pub fn set(&self) -> bool { lock(&self.settings).folder.is_some() }
-    pub fn choose(&self, folder: PathBuf) -> Result<()> {
-        let mut s = lock(&self.settings);
-        self.store.move_to(folder.clone())?;
-        s.folder = Some(folder);
-        s.save(&self.data)?;
-        Ok(())
-    }
-    /// A browser that says no language gets the one of Pi Remote.
-    pub fn speak(&self, language: &str) {
-        let mut s = lock(&self.settings);
-        if ["en", "de", "az"].contains(&language) && s.language != language { s.language = language.into(); if s.folder.is_some() && let Err(e) = s.save(&self.data) { eprintln!("{e:#}") } }
+        let store = Store::open(data)?;
+        // the same for all instances, or a drive would have to sign in anew each time it comes to another one
+        let secret = store.kept("secret", || accounts::token(32)).map_err(|e| anyhow::anyhow!(e.2))?;
+        Ok(App { door: Door::new(data)?, store, secret, tidied: AtomicI64::new(0) })
     }
     /// Nothing runs by itself. The first visitor of a day sets this off, and does not wait for it.
     fn tidy(self: &Arc<App>) {
         let last = self.tidied.load(Ordering::Relaxed);
         if now() - last < DAY || self.tidied.compare_exchange(last, now(), Ordering::Relaxed, Ordering::Relaxed).is_err() { return }
         let app = self.clone();
-        let _ = std::thread::Builder::new().stack_size(512 << 10).spawn(move || app.store.tidy());
+        let _ = std::thread::Builder::new().stack_size(512 << 10).spawn(move || if app.store.is_due("tidied").unwrap_or(false) { app.store.tidy() });
     }
 }
 
@@ -168,7 +155,7 @@ fn api(app: &Arc<App>, r: &Request, path: &[&str], body: &mut Incoming) -> Resul
         (_, ["s", rest @ ..]) => return files::link(store, r, rest, body),
         _ => {}
     }
-    let Some(p) = accounts::who(store, r)? else { return Err(No("401 Unauthorized", if app.set() { "out" } else { "new" }, "Sign in first".into())) };
+    let Some(p) = accounts::who(store, r)? else { return Err(No("401 Unauthorized", if store.is_set() { "out" } else { "new" }, "Sign in first".into())) };
     app.tidy();
     if r.is_get() { files::read(store, &p, r, path) } else { files::change(store, &app.door, &p, r, path, body) }
 }

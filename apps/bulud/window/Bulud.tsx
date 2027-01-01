@@ -132,9 +132,16 @@ function Home({ u, now, add, open }: { u: Data; now: Now | null; add: () => void
       {now && <People now={now} add={add} open={open} />}
       {on && <Watch u={u} />}
       {now && <Folder u={u} now={now} places={u.look!.places} />}
+      {on && u.service!.instances && <Instances {...u.service!.instances} />}
       <p className="pale note">{say('note')}</p>
     </div>
   )
+}
+
+/** How many instances run. Service Manager changes it, and an older Pi Remote does not tell. */
+function Instances({ up, all }: { up: number; all: number }) {
+  const change = () => { pi.service.instances().catch((e) => pi.tell(toPiError(e).message, { bad: true })) }
+  return <section className="line"><Icon name="copy" size={20} /><span><b>{up < all ? say('instances.some', { up, all }) : say('instances.all', { n: all })}</b><small>{say('instances.text')}</small></span><button className="plain" onClick={change}>{say('change')}</button></section>
 }
 
 function People({ now, add, open }: { now: Now; add: () => void; open: (id: number) => void }) {
@@ -165,7 +172,7 @@ function Watch({ u }: { u: Data }) {
   return (
     <section className="watch"><div><h2>{say('address.title')}</h2><p className="pale">{say('address.text')}</p>
       <div className="address">{addresses.length > 1 && <button className="icon" aria-label={say('address.others')} title={say('address.others')} onClick={more}><Icon name="link" size={18} /></button>}<code>{plainly(address)}</code><CopyButton text={address} name="plain" /></div>
-      <button className="plain" onClick={give}><Icon name="plus" size={16} />{say(addresses.some(isNamed) ? 'address.another' : 'address.easy')}</button></div><Code text={address} /></section>
+      {addresses.some(isNamed) && u.service!.instances ? <button className="plain" onClick={give}>{say('change')}</button> : <button className="plain" onClick={give}><Icon name="plus" size={16} />{say(addresses.some(isNamed) ? 'address.another' : 'address.easy')}</button>}</div><Code text={address} /></section>
   )
 }
 function Code({ text }: { text: string }) {
