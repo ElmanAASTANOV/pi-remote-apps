@@ -39,8 +39,8 @@ async function drawNext() {
 
 /// A small picture of what is inside, or the sign of the kind if there is none.
 function thumb(i, width = 400) {
-  const kind = kindOf(i), paper = PAPER.has(kind), el = h(`span.thumb.k-${kind}`, null);
-  const sign = () => { el.classList.remove("paper"); fill(el, icon(SIGN[kind], 20, 1.6)); };
+  const kind = kindOf(i), paper = PAPER.has(kind), el = h(`span.thumb.k-${kind}${i.dir && i.count === 0 ? ".none" : ""}`, null);
+  const sign = () => { el.classList.remove("paper"); fill(el, icon(i.count > 0 ? "folderfull" : SIGN[kind], 20, 1.6)); };
   const show = (src, onerror) => { el.classList.toggle("paper", paper); fill(el, h("img", { src, alt: "", loading: "lazy", decoding: "async", draggable: "false", onerror })); };
   if (i.cover && width) { const [id, changed] = i.cover.split("-"); show(small({ id, changed: +changed }), sign); el.append(h("span.fold", null, icon("folder", 15, 2))); }
   else if (endingOf(i.name) === "svg" && !i.dir && i.size < 400_000) show(content(i), sign);

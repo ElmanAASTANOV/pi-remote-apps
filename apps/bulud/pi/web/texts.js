@@ -147,7 +147,7 @@ const TEXTS = {
   "files.top": ["Files", "Dateien", "Fayllar"],
   "filter": ["Filter", "Filter", "Filtr"],
   "filter.all": ["All", "Alle", "Hamısı"],
-  "filter.clear": ["Clear filter", "Filter löschen", "Filtri təmizlə"],
+  "filter.more": ["Show {n} more", "{n} weitere zeigen", "Daha {n} göstər"],
   "filter.none": ["Nothing fits the filter", "Nichts passt zum Filter", "Filtrə uyğun heç nə yoxdur"],
   "filter.noneText": ["Without it there is 1 thing here¦Without it there are {n} things here", "Ohne ihn ist hier 1 Element¦Ohne ihn sind hier {n} Elemente", "Filtrsiz burada {n} element var"],
   "filter.shared": ["Shared", "Geteilt", "Paylaşılan"],

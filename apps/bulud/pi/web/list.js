@@ -26,7 +26,7 @@ function collection(items, o = {}) {
     const box = h("label.pick", null, h("input", { type: "checkbox", "aria-label": t("choose", { name: i.name }), onclick(e) { e.stopPropagation(); choose(i, e); } }));
     const signs = [i.star && h("span.star", { title: t("starred") }, icon("star", 14, 2.2)), i.shared & 1 ? h("span", { title: t("shared.yes") }, icon("people", 15)) : null, i.shared & 2 ? h("span", { title: t("link.yes") }, icon("link", 15)) : null];
     const second = o.way ? [i.owner && t("from", { name: fullName(i.owner) }), i.way || (!i.owner && t("files.top"))].filter(Boolean).join(", ") : i.dir ? t("things", { n: i.count ?? 0 }) : lines ? "" : `${bytes(i.size)}, ${when(i.changed)}`;
-    const link = h("a.it", { href: into(i), draggable: "false", onclick: open }, thumb(i), h("span.grow", null, h("b.one", null, PAPER.has(kindOf(i)) && h(`i.kind.k-${kindOf(i)}`, null, icon(SIGN[kindOf(i)], 16, 2)), h("span.one", { title: !lines && large === " small" ? i.name : null }, i.name), signs), second && h("small.dim.one", null, second)));
+    const link = h("a.it", { href: into(i), draggable: "false", onclick: open }, thumb(i, lines && i.dir ? 0 : 400), h("span.grow", null, h("b.one", null, PAPER.has(kindOf(i)) && h(`i.kind.k-${kindOf(i)}`, null, icon(SIGN[kindOf(i)], 16, 2)), h("span.one", { title: !lines && large === " small" ? i.name : null }, i.name), signs), second && h("small.dim.one", null, second)));
     let press;
     return h("li", {
       "data-id": i.id, draggable: o.change && !o.trash ? "true" : null, class: i.dir ? "dir" : null,
@@ -60,10 +60,12 @@ function dropHere(id) {
   };
 }
 async function moveTo(ids, to) {
-  const from = page.folder, all = page.items ?? [], items = all.filter(i => ids.includes(i.id)), where = to === 0 ? t("files") : all.find(i => i.id === to)?.name;
-  await act("move", { ids, to });
+  const all = page.items ?? [], items = all.filter(i => ids.includes(i.id)), where = to === 0 ? t("files") : all.find(i => i.id === to)?.name;
+  ({ ids } = await act("move", { ids, to }));
+  // back means: each to where it was
+  const from = Map.groupBy(items.filter(i => ids.includes(i.id)), i => i.parent);
   chosen.clear(); page.refresh?.();
-  tell(where ? t("moved.to", { n: ids.length, where }) : t("moved", { n: ids.length }), { items, sign: "move", ...(from != null && { label: t("undo"), run: tries(async () => { await act("move", { ids, to: from }); page.refresh?.(); }) }) });
+  tell(where ? t("moved.to", { n: ids.length, where }) : t("moved", { n: ids.length }), { items, sign: "move", ...(from.size > 0 && items.every(i => !i.owner) && { label: t("undo"), run: tries(async () => { for (const [to, some] of from) await act("move", { ids: some.map(i => i.id), to }); page.refresh?.(); }) }) });
 }
 
 /// What one can do with these, for the menu and for the bar.
@@ -87,8 +89,7 @@ function choices(items, o) {
 }
 const downloadAll = items => { const a = h("a", { href: items.length === 1 && !items[0].dir ? content(items[0], true) : zipOf(items.map(i => i.id)), download: "" }); document.body.append(a); a.click(); a.remove(); };
 const toTrash = tries(async items => {
-  const ids = items.map(i => i.id);
-  await act("trash", { ids });
+  const { ids } = await act("trash", { ids: items.map(i => i.id) });
   chosen.clear(); page.refresh?.();
   tell(t("trashed", { n: ids.length, name: items[0].name }), { items, label: t("undo"), run: tries(async () => { await act("restore", { ids }); page.refresh?.(); }) });
 });

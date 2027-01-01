@@ -71,7 +71,7 @@ impl Bulud {
     fn get(&self, u: &User, path: &str) -> Said { self.send("GET", path, &format!("Cookie: {}\r\n", u.cookie), b"") }
     fn post(&self, u: &User, path: &str, v: Value) -> Said { self.send("POST", path, &format!("Cookie: {}\r\n", u.cookie), v.to_string().as_bytes()) }
     fn put(&self, u: &User, path: &str, b: &[u8]) -> Said { self.send("PUT", path, &format!("Cookie: {}\r\n", u.cookie), b) }
-    fn new(&self, u: &User, parent: i64, name: &str, b: &[u8]) -> i64 { self.put(u, &format!("/api/new?parent={parent}&name={name}"), b).ok()["id"].as_i64().unwrap() }
+    fn add(&self, u: &User, parent: i64, name: &str, b: &[u8]) -> i64 { self.put(u, &format!("/api/new?parent={parent}&name={name}"), b).ok()["id"].as_i64().unwrap() }
     fn folder(&self, u: &User, parent: i64, name: &str) -> i64 { self.post(u, "/api/folder", json!({ "parent": parent, "name": name })).ok()["id"].as_i64().unwrap() }
     fn names(&self, u: &User, folder: i64) -> Vec<String> { let mut n: Vec<String> = self.get(u, &format!("/api/folder/{folder}")).ok()["items"].as_array().unwrap().iter().map(|i| i["name"].as_str().unwrap().into()).collect(); n.sort(); n }
     fn used(&self, u: &User) -> i64 { self.get(u, "/api/me").ok()["used"].as_i64().unwrap() }
@@ -96,7 +96,7 @@ fn keeps_plain_files() {
     let (b, u) = start(&[("leyla", 50 * MB)]);
     let u = &u[0];
     let trips = b.folder(u, 0, "Trips");
-    let id = b.new(u, trips, "G%C9%99d%C9%99b%C9%99y.txt", b"Hello, hills");
+    let id = b.add(u, trips, "G%C9%99d%C9%99b%C9%99y.txt", b"Hello, hills");
     assert_eq!(fs::read(b.files().join("leyla/Trips/Gədəbəy.txt")).unwrap(), b"Hello, hills", "a plain file with its real name");
     let got = b.get(u, &format!("/api/items/{id}/content?save=1"));
     assert_eq!((got.status, got.body.as_slice()), (200, &b"Hello, hills"[..]));
@@ -130,7 +130,7 @@ fn moves_and_throws_away() {
     let u = &u[0];
     let (a, c) = (b.folder(u, 0, "A"), b.folder(u, 0, "C"));
     let inner = b.folder(u, a, "Inner");
-    let f = b.new(u, inner, "f.txt", b"1234");
+    let f = b.add(u, inner, "f.txt", b"1234");
     let act = |v: Value| b.post(u, "/api/items", v);
     act(json!({ "do": "move", "ids": [a], "to": inner })).no(400, "invalid");
     act(json!({ "do": "move", "ids": [inner], "to": c })).ok();
@@ -156,6 +156,19 @@ fn moves_and_throws_away() {
     act(json!({ "do": "trash", "ids": [c, f] })).ok();
     act(json!({ "do": "empty" })).ok();
     assert_eq!((b.used(u), fs::read_dir(b.files().join(".bulud/trash")).unwrap().count()), (4, 0));
+    // a folder and what lies in it, chosen together, as the filter allows
+    let (d, e) = (b.folder(u, 0, "D"), b.folder(u, 0, "E"));
+    let g = b.folder(u, d, "Deep");
+    let h = b.add(u, g, "h.txt", b"1");
+    let mut all: Vec<i64> = b.get(u, "/api/folder/0/under").ok().as_array().unwrap().iter().map(|i| i["id"].as_i64().unwrap()).collect();
+    all.retain(|i| [g, h].contains(i));
+    assert_eq!(all.len(), 2);
+    assert_eq!(b.get(u, &format!("/api/folder/{d}/under")).ok().as_array().unwrap().len(), 1);
+    assert_eq!(act(json!({ "do": "move", "ids": [h, d, g], "to": e })).ok()["ids"], json!([d]));
+    assert!(b.files().join("leyla/E/D/Deep/h.txt").exists());
+    assert_eq!(act(json!({ "do": "trash", "ids": [d, h] })).ok()["ids"], json!([d]));
+    act(json!({ "do": "restore", "ids": [d] })).ok();
+    assert_eq!(b.get(u, &format!("/api/folder/{e}/under")).ok().as_array().unwrap().len(), 2);
     act(json!({ "do": "star", "ids": [a], "on": true })).ok();
     assert_eq!(b.get(u, "/api/starred").ok()[0]["name"], "A");
 }
@@ -166,13 +179,13 @@ fn holds_the_limit() {
     let u = &u[0];
     b.ask(json!({ "do": "limit", "id": u.id, "most": 1 })).unwrap_err();
     let big = vec![7u8; 30_000_000];
-    let f = b.new(u, 0, "a.bin", &big);
-    b.new(u, 0, "b.bin", &big);
+    let f = b.add(u, 0, "a.bin", &big);
+    b.add(u, 0, "b.bin", &big);
     // a new version keeps the old one, as long as there is room
     b.put(u, &format!("/api/items/{f}/content"), &big).ok();
     assert_eq!(b.used(u), 90 * MB);
     // for more, the old version goes first
-    b.new(u, 0, "c.bin", &big);
+    b.add(u, 0, "c.bin", &big);
     assert_eq!((b.used(u), b.get(u, &format!("/api/items/{f}/versions")).ok()), (90 * MB, json!([])));
     b.put(u, "/api/new?parent=0&name=d.bin", &big).no(507, "full");
     b.post(u, "/api/uploads", json!({ "parent": 0, "name": "d.bin", "size": 11 * MB })).no(507, "full");
@@ -207,7 +220,7 @@ fn takes_large_files_in_parts() {
     assert_eq!(done["item"]["changed"], 1_700_000_000_123i64);
     assert!(fs::read(b.files().join("leyla/film.mp4")).unwrap() == all, "every byte");
     assert_eq!(b.get(u, "/api/photos").ok()[0]["name"], "film.mp4");
-    assert_eq!(b.new(u, 0, "empty.txt", b"") > 0, true);
+    assert!(b.add(u, 0, "empty.txt", b"") > 0);
 }
 
 #[test]
@@ -216,8 +229,8 @@ fn shares_with_others() {
     let [l, k, a] = &u[..] else { panic!() };
     let trip = b.folder(l, 0, "Trip");
     let inner = b.folder(l, trip, "Inner");
-    let f = b.new(l, inner, "f.txt", b"ours");
-    let secret = b.new(l, 0, "secret.txt", b"mine");
+    let f = b.add(l, inner, "f.txt", b"ours");
+    let secret = b.add(l, 0, "secret.txt", b"mine");
     for path in [format!("/api/items/{f}/content"), format!("/api/folder/{trip}"), format!("/api/items/{f}/versions"), format!("/api/small/{f}"), format!("/api/zip?ids={f}"), format!("/api/items/{f}")] { b.get(k, &path).no(404, "missing") }
     b.post(k, "/api/items", json!({ "do": "trash", "ids": [f] })).no(404, "missing");
     b.post(l, &format!("/api/items/{trip}/sharing"), json!({ "do": "give", "person": k.id, "change": false })).ok();
@@ -232,7 +245,7 @@ fn shares_with_others() {
     b.post(k, &format!("/api/items/{trip}/sharing"), json!({ "do": "give", "person": a.id, "change": true })).no(403, "denied");
     // who may change saves into the space of the owner
     b.put(a, &format!("/api/items/{f}/content"), b"by Aysel").ok();
-    b.new(a, trip, "new.txt", b"12345");
+    b.add(a, trip, "new.txt", b"12345");
     assert_eq!((b.used(a), fs::read(b.files().join("leyla/Trip/new.txt")).unwrap().len()), (0, 5));
     assert_eq!(b.get(l, &format!("/api/items/{f}/versions")).ok()[0]["username"], "aysel");
     b.post(a, "/api/items", json!({ "do": "move", "ids": [f], "to": 0 })).no(400, "invalid");
@@ -248,8 +261,8 @@ fn shares_with_others() {
 fn gives_links_to_anybody() {
     let (b, u) = start(&[("leyla", 50 * MB)]);
     let u = &u[0];
-    let (trip, other) = (b.folder(u, 0, "Trip"), b.new(u, 0, "other.txt", b"no"));
-    let f = b.new(u, trip, "page.html", b"<script>alert(1)</script>");
+    let (trip, other) = (b.folder(u, 0, "Trip"), b.add(u, 0, "other.txt", b"no"));
+    let f = b.add(u, trip, "page.html", b"<script>alert(1)</script>");
     let link = b.post(u, &format!("/api/items/{trip}/sharing"), json!({ "do": "link", "days": 7, "password": "dunes" })).ok()["link"].clone();
     let t = link["token"].as_str().unwrap().to_string();
     let look = |path: &str| b.send("GET", &format!("/api/s/{path}"), "", b"");
@@ -275,7 +288,7 @@ fn gives_links_to_anybody() {
 fn looks_after_accounts() {
     let (b, u) = start(&[("leyla", 50 * MB)]);
     let u = &u[0];
-    b.new(u, 0, "a.txt", b"a");
+    b.add(u, 0, "a.txt", b"a");
     for bad in ["Leyla", "x", "../etc", "a b"] { b.ask(json!({ "do": "create", "username": bad, "most": 50 * MB })).unwrap_err(); }
     let login = |name: &str, word: &str| b.send("POST", "/api/login", "", json!({ "username": name, "password": word }).to_string().as_bytes());
     login("leyla", "wrong").no(403, "wrong");
@@ -339,7 +352,7 @@ fn works_as_a_drive() {
     assert_eq!(d(&["-X", "MOVE", "-H", &to], "/dav/My%20work/save.tmp").0, "204");
     assert_eq!((d(&[], "/dav/My%20work/report.docx").1, b.get(&u[0], &format!("/api/items/{id}/versions")).ok().as_array().unwrap().len()), (b"newer".to_vec(), 1), "the same file, with its earlier version");
     assert!(!before.is_empty());
-    let copy = format!("Destination: /dav/copy.docx");
+    let copy = "Destination: /dav/copy.docx".to_string();
     assert_eq!(d(&["-X", "COPY", "-H", &copy], "/dav/My%20work/report.docx").0, "201");
     assert_eq!(fs::read(b.files().join("leyla/copy.docx")).unwrap(), b"newer");
     assert_eq!(d(&["-X", "LOCK"], "/dav/copy.docx").0, "200");
@@ -368,7 +381,7 @@ fn lets_nobody_in() {
 #[test]
 fn remembers_after_a_restart() {
     let (mut b, u) = start(&[("leyla", 50 * MB)]);
-    b.new(&u[0], 0, "a.txt", b"a");
+    b.add(&u[0], 0, "a.txt", b"a");
     let _ = b.child.kill();
     let _ = b.child.wait();
     fs::create_dir(b.files().join("leyla/Deep")).unwrap();
@@ -388,8 +401,8 @@ fn remembers_what_happened() {
     let said = |u: &User, q: &str| -> Vec<String> { b.get(u, &format!("/api/activity{q}")).ok()["acts"].as_array().unwrap().iter().map(|a| format!("{} {} {} {}{}", a["who"]["username"].as_str().unwrap_or("?"), a["what"].as_str().unwrap(), a["name"].as_str().unwrap(), a["many"], a["more"].as_str().filter(|m| !m.is_empty()).map(|m| format!(" {m}")).unwrap_or_default())).collect() };
     let act = |u: &User, j: Value| b.post(u, "/api/items", j);
     let trip = b.folder(l, 0, "Trip");
-    let files: Vec<i64> = (0..5).map(|n| b.new(l, trip, &format!("{n}.txt"), b"x")).collect();
-    let own = b.new(l, 0, "own.txt", b"x");
+    let files: Vec<i64> = (0..5).map(|n| b.add(l, trip, &format!("{n}.txt"), b"x")).collect();
+    let own = b.add(l, 0, "own.txt", b"x");
     b.put(l, &format!("/api/items/{own}/content"), b"y").ok();
     assert_eq!(said(l, ""), ["leyla add own.txt 1", "leyla add 4.txt 5", "leyla folder Trip 1"], "many files in a row are one line, and saving a new file is none");
     act(l, json!({ "do": "rename", "id": own, "name": "b.txt" })).ok();
@@ -401,7 +414,7 @@ fn remembers_what_happened() {
     b.post(l, &format!("/api/items/{trip}/sharing"), json!({ "do": "give", "person": k.id, "change": true })).ok();
     b.post(l, &format!("/api/items/{trip}/sharing"), json!({ "do": "give", "person": a.id, "change": false })).ok();
     b.post(l, &format!("/api/items/{trip}/sharing"), json!({ "do": "link", "days": 1 })).ok();
-    b.new(l, 0, "secret.txt", b"x");
+    b.add(l, 0, "secret.txt", b"x");
     assert_eq!((said(k, ""), b.get(k, "/api/me").ok()["news"].as_i64()), (vec!["leyla share Trip 1".to_string()], Some(1)));
     b.post(k, "/api/me/looked", json!({})).ok();
     b.put(k, &format!("/api/items/{}/content", files[0]), b"by Kamran").ok();
@@ -423,7 +436,7 @@ fn makes_small_pictures() {
     let im = image::RgbImage::from_fn(2400, 1600, |x, y| image::Rgb([(x / 10) as u8, (y / 7) as u8, 90]));
     let mut jpg = vec![];
     im.write_to(&mut std::io::Cursor::new(&mut jpg), image::ImageFormat::Jpeg).unwrap();
-    let id = b.new(&u[0], 0, "photo.jpg", &jpg);
+    let id = b.add(&u[0], 0, "photo.jpg", &jpg);
     let small = b.get(&u[0], &format!("/api/small/{id}"));
     let im = image::load_from_memory(&small.body).unwrap();
     assert_eq!((im.width(), im.height()), (400, 267));
@@ -440,13 +453,13 @@ fn makes_small_pictures() {
     assert!(b.send("DELETE", "/api/me/back", &format!("Cookie: {}\r\n", u[0].cookie), b"").ok()["back"].is_null());
     b.get(&u[0], "/api/back").no(404, "missing");
     // the browser brings its own
-    let other = b.new(&u[0], 0, "photo.heic", b"not for us");
+    let other = b.add(&u[0], 0, "photo.heic", b"not for us");
     b.get(&u[0], &format!("/api/small/{other}")).no(404, "missing");
     b.put(&u[0], &format!("/api/small/{other}"), &small.body).ok();
     assert_eq!(b.get(&u[0], &format!("/api/small/{other}")).body, small.body);
     b.put(&u[0], &format!("/api/small/{other}"), b"<script>").no(400, "invalid");
     b.put(&u[0], &format!("/api/small/{other}?was=5"), &small.body).no(409, "changed");
-    let broken = b.new(&u[0], 0, "broken.png", b"\x89PNG....");
+    let broken = b.add(&u[0], 0, "broken.png", b"\x89PNG....");
     b.get(&u[0], &format!("/api/small/{broken}")).no(404, "missing");
 }
 
@@ -463,9 +476,9 @@ fn stays_small() {
     let (b, u) = start(&[("leyla", 500 * MB)]);
     let u = &u[0];
     let idle = kb(&b);
-    for n in 0..300 { b.new(u, 0, &format!("file%20{n}.txt"), b"some words"); }
+    for n in 0..300 { b.add(u, 0, &format!("file%20{n}.txt"), b"some words"); }
     let big = vec![1u8; 100_000_000];
-    let f = b.new(u, 0, "big.bin", &big);
+    let f = b.add(u, 0, "big.bin", &big);
     assert_eq!(b.get(u, &format!("/api/items/{f}/content")).body.len(), big.len());
     let after_files = kb(&b);
     // the same visits before and after, so that only what it forgets to give back makes a difference

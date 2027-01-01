@@ -94,7 +94,8 @@ pub fn cookie(ticket: &str, stay: bool) -> String { format!("bulud={ticket}; Pat
 #[derive(Deserialize)]
 pub struct Login { username: String, password: String, #[serde(default)] code: String, #[serde(default)] pub stay: bool }
 pub fn login(store: &Store, door: &Door, l: &Login, agent: &str) -> Result<String> {
-    let found: Option<(i64, Option<String>, bool, Option<String>, bool)> = store.db().prepare("SELECT id, lock, off, code, code_on FROM people WHERE username = ?")?.query_row([l.username.trim().to_lowercase()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).optional()?;
+    type Found = (i64, Option<String>, bool, Option<String>, bool);
+    let found: Option<Found> = store.db().prepare("SELECT id, lock, off, code, code_on FROM people WHERE username = ?")?.query_row([l.username.trim().to_lowercase()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).optional()?;
     let (id, lock, off, secret, code_on) = found.unwrap_or((0, None, false, None, false));
     if !door.fits(&l.password, lock.as_deref())? { return no("403 Forbidden", "wrong", "The username or the password is not right") }
     if off { return no("403 Forbidden", "off", "This account is deactivated") }

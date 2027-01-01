@@ -5,10 +5,11 @@ const viewButtons = () => h("span.views", null,
   round("sort", t("order"), e => menu(Object.keys(ORDERS).map(o => ({ label: t("order." + o), on: memory.get("order", "name") === o, run() { memory.set("order", o); page.refresh(); } })), e.currentTarget)),
   round(VIEWS[viewNow()], t("view"), e => menu(Object.entries(VIEWS).map(([v, sign]) => ({ sign, label: t("view." + v), on: viewNow() === v, run() { memory.set("view", v); page.refresh(); } })), e.currentTarget)),
   filterButton());
-const filterButton = () => h("button.round.sifts", { type: "button", "aria-label": t("filter"), title: t("filter"), "aria-pressed": String(memory.get("filter", "") === "on"), onclick(e) {
-  const on = memory.get("filter", "") !== "on";
+const filterOn = () => memory.get("filter", "") === "on";
+const filterButton = () => h("button.round.sifts", { type: "button", "aria-label": t("filter"), title: t("filter"), "aria-pressed": String(filterOn()), onclick(e) {
+  const on = !filterOn();
   memory.set("filter", on ? "on" : ""); e.currentTarget.setAttribute("aria-pressed", String(on));
-  page.sift?.();
+  page.sift?.(true);
 } }, icon("filter"));
 
 /// The kinds as somebody looks for them, each with its sign.
@@ -23,28 +24,43 @@ const noSieve = () => (sieve = { path: page.path, types: new Set(), time: null, 
 const sieves = () => sieve.types.size > 0 || sieve.time || sieve.size || sieve.star || sieve.shared;
 const fits = i => (!sieve.time || i.changed >= TIMES[sieve.time]()) && (!sieve.size || !i.dir && i.size >= sieve.size) && (!sieve.star || i.star) && (!sieve.shared || (i.shared & 3) > 0);
 
-/// A list with the filter above it. Everything is here already, so the device does it without asking the Pi.
+/// What lies inside of the folders here, however deep, each with the way to it.
+const hasInside = items => items.some(i => i.dir && i.count);
+async function under(id, items) {
+  const all = await api(`folder/${id}/under`), dirs = new Map([...items, ...all].filter(i => i.dir).map(i => [i.id, i]));
+  const way = id => { const f = dirs.get(id); return !f ? "" : f.inside ??= [way(f.parent), f.name].filter(Boolean).join(" / "); };
+  for (const i of all) { i.way = way(i.parent); if (i.dir) i.count ??= 0; const f = dirs.get(i.parent); if (f && !items.includes(f)) f.count = (f.count ?? 0) + 1; }
+  return all;
+}
+const MANY = 400;
+/// A list with the filter above it. The device gets the names once, and then does everything itself.
+/// `o.folder`: looks into the folders of this one too. `o.deep`: what is in them, if it is here already.
 function filtered(items, o = {}) {
-  const at = h("div.sifted");
+  const at = h("div.sifted"), { folder, here, none, ...rest } = o;
+  let deep = o.deep, asked = !!deep, most = MANY;
   if (sieve.path !== page.path) noSieve();
-  const paint = () => {
-    if (memory.get("filter", "") !== "on") { noSieve(); return fill(at, collection(items, { ...o, items })); }
+  const list = (some, more) => some.length ? collection(some, { ...rest, ...more, items: some }) : null;
+  const paint = opens => {
+    if (!filterOn()) { noSieve(); fill(at, list(items) ?? none?.()); return; }
+    if (!asked && sieves() && folder != null && hasInside(items)) { asked = true; under(folder, items).then(all => { deep = all; paint(); }, e => tell(e.message, { bad: true })); }
     const old = $(".sift", at), left = old?.scrollLeft ?? 0, was = old?.contains(document.activeElement) ? document.activeElement.dataset.k : null;
-    const rest = items.filter(fits), count = {};
-    for (const i of rest) { const n = typeOf(i); count[n] = (count[n] ?? 0) + 1; }
-    const shown = sieve.types.size ? rest.filter(i => sieve.types.has(typeOf(i))) : rest;
-    const set = more => { Object.assign(sieve, more); paint(); };
-    const chip = (k, on, onclick, ...inside) => h("button.chip", { type: "button", disabled: !on && k in TYPES && !count[k], "data-k": k, "aria-pressed": String(!!on), onclick }, inside);
+    const all = deep?.length ? arrange([...items, ...deep]) : items, some = all.filter(fits);
+    const shown = !sieves() ? items : sieve.types.size ? some.filter(i => sieve.types.has(typeOf(i))) : some;
+    const set = more => { Object.assign(sieve, more); most = MANY; paint(); };
+    const chip = (k, on, onclick, ...inside) => h("button.chip", { type: "button", "data-k": k, "aria-pressed": String(!!on), onclick }, inside);
     const ask = (k, now, all) => chip(k, now, e => menu(all, e.currentTarget), h("span", null, all.find(a => a.on).label), icon("down", 15, 2));
-    const types = Object.keys(TYPES).filter(n => items.some(i => typeOf(i) === n));
-    const row = h(`div.sift${old ? "" : ".new"}`, { role: "toolbar", "aria-label": t("filter") },
-      types.length > 1 && [chip("all", !sieve.types.size, () => { sieve.types.clear(); paint(); }, t("filter.all")), types.map(n => chip(n, sieve.types.has(n), () => { sieve.types.has(n) ? sieve.types.delete(n) : sieve.types.add(n); paint(); }, h(`i.k-${n}`, null, icon(SIGN[n], 17, 1.9)), h("span", null, t("type." + n)), h("small", null, num(count[n] ?? 0)))), h("hr")],
+    const kinds = n => { const types = new Set(sieve.types); types.has(n) ? types.delete(n) : types.add(n); set({ types }); };
+    // always the same ones, so each keeps its place in every folder
+    const row = h(`div.sift${opens === true ? ".new" : ""}`, { role: "toolbar", "aria-label": t("filter") },
+      chip("all", !sieves(), () => { noSieve(); most = MANY; paint(); }, t("filter.all")),
+      Object.keys(TYPES).map(n => chip(n, sieve.types.has(n), () => kinds(n), h(`i.k-${n}`, null, icon(SIGN[n], 17, 1.9)), h("span", null, t("type." + n)))), h("hr"),
       ask("time", sieve.time, [null, ...Object.keys(TIMES)].map(k => ({ label: t(k ? "time." + k : "time.any"), on: sieve.time === k, run: () => set({ time: k }) }))),
       ask("size", sieve.size, [null, ...SIZES].map(n => ({ label: n ? t("size.over", { size: bytes(n) }) : t("size.any"), on: sieve.size === n, run: () => set({ size: n }) }))),
-      (sieve.star || items.some(i => i.star) && items.some(i => !i.star)) && chip("star", sieve.star, () => set({ star: !sieve.star }), icon("star", 16, 2), h("span", null, t("starred"))),
-      (sieve.shared || items.some(i => i.shared & 3)) && chip("shared", sieve.shared, () => set({ shared: !sieve.shared }), icon("people", 16, 2), h("span", null, t("filter.shared"))),
-      sieves() && h("button.chip.clear", { type: "button", "data-k": "clear", onclick() { noSieve(); paint(); } }, icon("x", 16, 2), h("span", null, t("filter.clear"))));
-    fill(at, row, shown.length ? collection(shown, { ...o, items: shown }) : empty("filter", t("filter.none"), t("filter.noneText", { n: items.length })));
+      chip("star", sieve.star, () => set({ star: !sieve.star }), icon("star", 16, 2), h("span", null, t("starred"))),
+      chip("shared", sieve.shared, () => set({ shared: !sieve.shared }), icon("people", 16, 2), h("span", null, t("filter.shared"))));
+    if (sieves() && deep?.length) for (const i of items) i.way = here ?? "";
+    fill(at, row, list(shown.slice(0, most), sieves() && deep?.length ? { way: true } : null) ?? (all.length ? empty("filter", t("filter.none"), t("filter.noneText", { n: all.length })) : none?.()),
+      shown.length > most && h("div.more-things", null, button(t("filter.more", { n: shown.length - most }), () => { most += MANY * 2; paint(); })));
     if (!shown.length) { chosen.clear(); page.ids = page.items = null; $("#chosen")?.remove(); }
     row.scrollLeft = left;
     if (was) ($(`[data-k="${was}"]`, row) ?? $("button", row)).focus({ preventScroll: true });

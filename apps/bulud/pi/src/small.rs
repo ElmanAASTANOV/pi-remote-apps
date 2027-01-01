@@ -74,7 +74,7 @@ fn jpeg(file: impl BufRead, size: u32) -> Result<DynamicImage> {
     let im: Option<DynamicImage> = match info.pixel_format {
         PixelFormat::L8 => GrayImage::from_raw(w, h, dots).map(Into::into),
         PixelFormat::RGB24 => RgbImage::from_raw(w, h, dots).map(Into::into),
-        PixelFormat::CMYK32 => RgbImage::from_raw(w, h, dots.chunks_exact(4).flat_map(|p| [0, 1, 2].map(|i| ((255 - p[i] as u32) * (255 - p[3] as u32) / 255) as u8)).collect()).map(Into::into),
+        PixelFormat::CMYK32 => RgbImage::from_raw(w, h, dots.as_chunks::<4>().0.iter().flat_map(|p| [0, 1, 2].map(|i| ((255 - p[i] as u32) * (255 - p[3] as u32) / 255) as u8)).collect()).map(Into::into),
         PixelFormat::L16 => None,
     };
     let mut im = im.ok_or_else(|| anyhow!("this kind of picture is not known"))?;
