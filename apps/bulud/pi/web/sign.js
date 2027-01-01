@@ -1,5 +1,5 @@
 // ---- coming in: signing in, choosing a password, and links for people without an account ----
-const gate = (...inside) => h("main.gate", null, h("div.side-form", null, h("div.box", null, inside)), h("div.view", { "aria-hidden": "true" }, h("picture", null, h("source", { media: "(prefers-color-scheme: dark)", srcset: FILES["sky-night"] }), h("img", { src: FILES["sky-day"], alt: "" }))));
+const gate = (...inside) => h("main.gate", null, h("div.side-form", null, h("div.box", null, inside)), h("div.view", { "aria-hidden": "true" }, h("picture", null, h("source", { media: nightly(), srcset: FILES["sky-night"] }), h("img", { src: FILES["sky-day"], alt: "" }))));
 const head = (title, text) => h("header", null, mark(52), h("h1", null, title), text && h("p.dim", null, text));
 function busy(form, run) {
   const say = h("p.wrong", { role: "alert", hidden: true });

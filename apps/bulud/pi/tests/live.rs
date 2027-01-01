@@ -397,6 +397,7 @@ fn makes_small_pictures() {
     b.put(&u[0], &format!("/api/small/{other}"), &small.body).ok();
     assert_eq!(b.get(&u[0], &format!("/api/small/{other}")).body, small.body);
     b.put(&u[0], &format!("/api/small/{other}"), b"<script>").no(400, "invalid");
+    b.put(&u[0], &format!("/api/small/{other}?was=5"), &small.body).no(409, "changed");
     let broken = b.new(&u[0], 0, "broken.png", b"\x89PNG....");
     b.get(&u[0], &format!("/api/small/{broken}")).no(404, "missing");
 }

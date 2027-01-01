@@ -1,15 +1,15 @@
 // ---- looking at a file, and changing it ----
 /// What the tools for each kind of file may use.
-const KIT = { h, $, $$, t, icon, button, round, field, menu, dialog, answers, askText, sure, tell, tries, fill, clamp, night, narrow, calm, num, bytes, load, style, FILES, spinner, toggle, api, zip: zipFiles, unzip, get lang() { return lang; }, get me() { return S.me; } };
+const KIT = { h, $, $$, t, icon, button, round, field, menu, chooseFiles, dialog, answers, askText, sure, tell, tries, fill, clamp, night, narrow, calm, num, bytes, load, style, FILES, spinner, toggle, api, zip: zipFiles, unzip, get lang() { return lang; }, get me() { return S.me; } };
 let viewing = null;
 function openFile(i, items) { viewing = { item: i, items: items.filter(x => !x.dir), ready: true }; go(`/open/${i.id}`); }
 
 function viewer(item, { items = [item], guest, change = true, back } = {}) {
   const ends = [], box = h("div.stage"), name = h("b.one", null, item.name), state = h("small", { "aria-live": "polite" }), tools = h("span.tools"), side = h("span.acts");
   const el = h("div.viewer", { role: "dialog", "aria-label": item.name }, h("header", null, round("back", t("back"), () => leave()), h("span.grow", null, name, state), tools, side), box);
-  let editor = null, dirty = false, saves = null, timer, kind = kindOf(item), gone = false, n = 0;
+  let last = null, editor = null, dirty = false, saves = null, timer, kind = kindOf(item), gone = false, n = 0;
   const own = () => !guest && !item.owner;
-  const clean = () => { clearTimeout(timer); editor?.close?.(); editor = null; for (const e of ends.splice(0)) e(); fill(tools); dirty = false; };
+  const clean = () => { clearTimeout(timer); if (last) { preview(...last); last = null; } editor?.close?.(); editor = null; for (const e of ends.splice(0)) e(); fill(tools); dirty = false; };
   const say = (text, bad) => { state.textContent = text ?? ""; state.className = bad ? "wrong" : "dim"; };
   const changed = () => { dirty = true; n++; say(t("edit.unsaved")); if (editor?.auto) { clearTimeout(timer); timer = setTimeout(save, 2500); } };
   /// One save at a time. What changes meanwhile is saved after it.
@@ -24,6 +24,7 @@ function viewer(item, { items = [item], guest, change = true, back } = {}) {
         const blob = await editor.save();
         const i = await api(`items/${item.id}/content?was=${item.changed}`, { method: "PUT", body: blob });
         Object.assign(item, i);
+        last = [{ ...item }, blob];
         editor?.saved?.();
         if (n === at) { dirty = false; say(t("edit.saved")); }
         return true;

@@ -64,7 +64,7 @@ function menu(items, at) {
   items = items.filter(Boolean);
   const before = document.activeElement;
   const close = () => { el.remove(); removeEventListener("keydown", keys, true); removeEventListener("resize", close); before?.focus?.({ preventScroll: true }); };
-  const list = h("div.list", { role: "menu" }, items.map(i => i === "-" ? h("hr") : h(`button${i.bad ? ".bad" : ""}`, { type: "button", role: "menuitem", onclick() { close(); i.run(); } }, i.sign ? icon(i.sign, 18) : h("span.nosign"), h("span", null, i.label), i.on && icon("check", 17, 2.2))));
+  const list = h("div.list", { role: "menu" }, items.map(i => i === "-" ? h("hr") : h(`button${i.bad ? ".bad" : ""}`, { type: "button", role: "menuitem", onclick() { close(); i.run(); } }, i.sign ? h(`i.${i.kind ? `k-${i.kind}` : "plain"}`, null, icon(i.sign, 19)) : h("span.nosign"), h("span", null, i.label), i.hint && !narrow.matches && h("kbd", null, i.hint), i.on && icon("check", 17, 2.2))));
   const el = h("div", { id: "menu", onpointerdown(e) { if (e.target === el) { e.preventDefault(); close(); } }, oncontextmenu(e) { e.preventDefault(); } }, list);
   const keys = e => {
     const all = $$("button", list), n = all.indexOf(document.activeElement);
@@ -84,13 +84,11 @@ function menu(items, at) {
   $("button", list)?.focus({ preventScroll: true });
 }
 
-/// A small picture, or the sign of the kind if there is none.
-function thumb(i, width = 400) {
-  const kind = kindOf(i), el = h(`span.thumb.k-${kind}`, null);
-  const sign = () => fill(el, icon(SIGN[kind], 20, 1.6));
-  if ((kind === "image" || kind === "video") && endingOf(i.name) !== "svg") el.append(h("img", { src: small(i, width), alt: "", loading: "lazy", decoding: "async", draggable: "false", onerror: sign }));
-  else if (i.cover && width) { const [id, changed] = i.cover.split("-"); el.append(h("img", { src: small({ id, changed: +changed }), alt: "", loading: "lazy", decoding: "async", draggable: "false", onerror: sign }), h("span.fold", null, icon("folder", 15, 2))); }
-  else sign();
-  return el;
+/// Asks for files. The page holds the field until there is an answer: without that a browser may drop it, and the answer with it.
+function chooseFiles(props, run) {
+  $("#chooser")?.remove();
+  const i = h("input", { id: "chooser", type: "file", hidden: true, ...props, oncancel: () => i.remove(), onchange() { const files = [...i.files]; i.remove(); run(files); } });
+  document.body.append(i);
+  i.click();
 }
 async function code(text) { const { qr } = await load("qr"); const rows = qr(text); if (!rows) return null; const n = rows.length + 4; const el = document.createElementNS("http://www.w3.org/2000/svg", "svg"); el.setAttribute("viewBox", `0 0 ${n} ${n}`); el.setAttribute("class", "code"); el.setAttribute("role", "img"); el.setAttribute("aria-label", t("code")); el.innerHTML = `<path d="${rows.map((r, y) => r.map((on, x) => on ? `M${x + 2} ${y + 2}h1v1h-1z` : "").join("")).join("")}"/>`; return el; }

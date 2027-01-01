@@ -383,6 +383,8 @@ pub fn change(store: &Store, door: &Door, p: &Person, r: &Request, path: &[&str]
             let b = http::bytes(body, 900 << 10)?;
             if !b.starts_with(&[0xff, 0xd8, 0xff]) { return bad("This is no picture") }
             let i = store.may(&store.db(), p.id, id, Right::Change)?;
+            // somebody may have changed the file while another browser was still drawing it
+            if r.number("was").is_some_and(|w| w != i.changed) { return no("409 Conflict", "changed", "This file has changed meanwhile") }
             let at = store.small(i.id, i.changed, if r.number("w") == Some(small::WIDTHS[1] as i64) { small::WIDTHS[1] } else { small::WIDTHS[0] });
             fs::create_dir_all(at.parent().unwrap_or(&at))?;
             fs::write(at, b)?;

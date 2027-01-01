@@ -14,30 +14,58 @@ async function folderPage(at, id) {
     f.items.length ? collection(f.items, { change: f.change, own: f.own, items: f.items }) : empty("folder", t("folder.empty"), f.change ? t("folder.emptyText") : null));
 }
 const addButtons = id => h("span.adds", null, button(t("new"), e => newMenu(id, e.currentTarget), { sign: "plus" }), button(t("upload"), e => menu([{ sign: "file", label: t("upload.files"), run: () => pick(id) }, !narrow.matches && { sign: "folder", label: t("upload.folder"), run: () => pick(id, true) }], e.currentTarget), { sign: "upload", main: true }));
-function newMenu(id, at) {
-  const make = (ask, name, run) => tries(async () => { const n = await askText(ask, t("name"), name, t("make"), { select: name.includes(".") ? name.lastIndexOf(".") : undefined }); if (n) await run(n); });
-  const file = (ask, name, bytesFor) => make(ask, name, async n => {
-    const end = name.slice(name.lastIndexOf("."));
+/// Where new things go from this page: the folder that shows, or the top one. Null if this person may not add anything there.
+const place = () => page.folder == null ? 0 : page.change ? page.folder : null;
+const makeFolder = tries(async id => {
+  const name = await askText(t("folder.new"), t("name"), t("folder.newName"), t("make"));
+  if (!name) return;
+  const made = await post("folder", { parent: id, name });
+  page.folder != null || location.pathname === "/" ? page.refresh?.() : go(`/folder/${made.id}`);
+});
+/// What one can add to this folder. A right click shows `all` of it, and the button leaves out the uploads, which have one of their own.
+function newThings(id, all) {
+  const file = (ask, name, bytesFor) => tries(async () => {
+    const end = name.slice(name.lastIndexOf(".")), n = await askText(ask, t("name"), name, t("make"), { select: name.lastIndexOf(".") });
+    if (!n) return;
     const i = await api(`new?parent=${id}&name=${encodeURIComponent(n.toLowerCase().endsWith(end) ? n : n + end)}`, { method: "PUT", body: await bytesFor() });
     page.refresh?.(); openFile(i, [i]);
   });
-  menu([
-    { sign: "folder", label: t("folder.new"), run: make(t("folder.new"), t("folder.newName"), async name => { await post("folder", { parent: id, name }); page.refresh?.(); }) }, "-",
-    { sign: "text", label: t("new.word"), run: file(t("new.word"), t("new.wordName") + ".docx", async () => (await load("word")).blank(KIT)) },
-    { sign: "sheet", label: t("new.sheet"), run: file(t("new.sheet"), t("new.sheetName") + ".xlsx", async () => (await load("sheet")).blank(KIT)) },
+  const key = k => all && (/Mac/.test(navigator.userAgent) ? `⇧ ${k}` : `Shift + ${k}`);
+  return [
+    { sign: "newfolder", label: t("folder.new"), hint: key("N"), run: () => makeFolder(id) }, "-",
+    ...(all ? [{ sign: "fileup", label: t("menu.files"), hint: key("U"), run: () => pick(id) }, !narrow.matches && { sign: "folderup", label: t("menu.folder"), hint: key("I"), run: () => pick(id, true) }, "-"] : []),
+    { sign: "text", kind: "word", label: t("new.word"), run: file(t("new.word"), t("new.wordName") + ".docx", async () => (await load("word")).blank(KIT)) },
+    { sign: "sheet", kind: "sheet", label: t("new.sheet"), run: file(t("new.sheet"), t("new.sheetName") + ".xlsx", async () => (await load("sheet")).blank(KIT)) },
     { sign: "code", label: t("new.text"), run: file(t("new.text"), t("new.textName") + ".txt", async () => "") },
-  ], at);
+  ];
 }
+const newMenu = (id, at) => menu(newThings(id), at);
+// A right click on free space. Things in a list have a menu of their own, and where somebody types the browser's one helps more.
+document.addEventListener("contextmenu", e => {
+  if (e.defaultPrevented || !S.me || !$("#frame") || e.target.closest("input, textarea, [contenteditable], dialog, .viewer") || e.pointerType === "touch") return;
+  e.preventDefault();
+  const id = place();
+  if (location.pathname === "/trash") { if (page.items?.length) menu([{ sign: "trash", label: t("trash.empty.do"), bad: true, run: emptyTrash }], e); }
+  else menu(id == null ? [{ sign: "download", label: t("download"), run: () => downloadAll([{ id: page.folder, dir: true }]) }] : newThings(id, true), e);
+});
+addEventListener("keydown", e => {
+  const run = e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && { N: makeFolder, U: pick, I: id => pick(id, true) }[e.key.toUpperCase()];
+  if (!run || e.defaultPrevented || !S.me || !$("#frame") || $("dialog[open], #menu, .viewer") || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== "checkbox" || location.pathname === "/trash") return;
+  const id = place();
+  if (id != null) { e.preventDefault(); run(id); }
+});
+const emptyTrash = tries(async () => { if (await sure(t("trash.empty.title"), t("delete.text"), t("trash.empty.do"))) { await act("empty"); chosen.clear(); page.refresh(); refreshMe(); } });
 const listPage = (path, name, sign, o) => async at => {
   const items = await api(path);
   fill(at, title(t(name), o?.buttons?.(items)), o?.note && items.length > 0 && h("p.dim.lead", null, t(o.note)), items.length ? collection(items, { way: true, lines: true, change: true, items, ...o }) : empty(sign, t(name + ".empty"), t(name + ".emptyText")));
 };
 const starredPage = listPage("starred", "starred", "star");
-const trashPage = listPage("trash", "trash", "trash", { trash: true, way: false, note: "trash.note", buttons: items => items.length > 0 && button(t("trash.empty.do"), tries(async () => { if (await sure(t("trash.empty.title"), t("delete.text"), t("trash.empty.do"))) { await act("empty"); chosen.clear(); page.refresh(); refreshMe(); } }), { sign: "trash", bad: true }) });
+const trashPage = listPage("trash", "trash", "trash", { trash: true, way: false, note: "trash.note", buttons: items => items.length > 0 && button(t("trash.empty.do"), emptyTrash, { sign: "trash", bad: true }) });
 async function sharedPage(at) {
   const items = await api("shared");
-  fill(at, title(t("shared")), items.length ? h("ul.lines.given", null, items.map(i => h("li", null, h("a.it", { href: into(i), onclick(e) { if (!i.dir) { e.preventDefault(); e.stopPropagation(); openFile(i, items); } } }, thumb(i), h("span.grow", null, h("b.one", null, i.name), h("small.dim.one", null, t("from", { name: fullName(i.owner) })))), face(i.owner, 34), h("span.dim.when", null, when(i.changed)),
-    round("more", t("more.for", { name: i.name }), e => menu([{ sign: "download", label: t("download"), run: () => downloadAll([i]) }, { sign: "x", label: t("shared.leave"), run: tries(async () => { await api(`shared/${i.id}`, { method: "DELETE" }); page.refresh(); }) }], e.currentTarget), { class: "round more" })))) : empty("people", t("shared.empty"), t("shared.emptyText")));
+  const what = (i, at) => menu([{ sign: "download", label: t("download"), run: () => downloadAll([i]) }, { sign: "x", label: t("shared.leave"), run: tries(async () => { await api(`shared/${i.id}`, { method: "DELETE" }); page.refresh(); }) }], at);
+  fill(at, title(t("shared")), items.length ? h("ul.lines.given", null, items.map(i => h("li", { oncontextmenu(e) { e.preventDefault(); what(i, e); } }, h("a.it", { href: into(i), onclick(e) { if (!i.dir) { e.preventDefault(); e.stopPropagation(); openFile(i, items); } } }, thumb(i), h("span.grow", null, h("b.one", null, i.name), h("small.dim.one", null, t("from", { name: fullName(i.owner) })))), face(i.owner, 34), h("span.dim.when", null, when(i.changed)),
+    round("more", t("more.for", { name: i.name }), e => what(i, e.currentTarget), { class: "round more" })))) : empty("people", t("shared.empty"), t("shared.emptyText")));
 }
 async function searchPage(at) {
   const q = new URLSearchParams(location.search).get("q") ?? "";
