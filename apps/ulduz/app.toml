@@ -9,7 +9,7 @@ points = [
   "Your films are plain files in a folder you choose, and stay when you remove Ulduz",
   "Goes on where you stopped, shows subtitles, and needs about 10 MB of memory",
 ]
-version = "0.2.0"
+version = "0.3.0"
 type = "service"
 pi-remote = "0.22.0"
 needs = ["stoker"]

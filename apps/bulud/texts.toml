@@ -1,5 +1,5 @@
 # What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
-version = "0.1.1"
+version = "0.2.0"
 
 [de]
 about = "Dein eigener Cloud-Speicher, für alle zu Hause"
@@ -10,7 +10,7 @@ points = [
   "Dateien mit echten Namen in einem Ordner deiner Wahl. Läuft auf dem ersten Pi Zero W",
 ]
 changes = [
-  "Behoben: Beim Verschieben zeigten ältere Browser einen Fehler, obwohl es geklappt hat",
+  "Neu: Läuft auch auf PCs und Servern mit einem Prozessor von Intel oder AMD. Das braucht Pi Remote 0.30.0",
 ]
 
 [az]
@@ -22,5 +22,5 @@ points = [
   "Seçdiyiniz qovluqda öz adları ilə adi fayllar. İlk Pi Zero W-də işləyir",
 ]
 changes = [
-  "Düzəldildi: köhnə brauzerlərdə fayl köçürəndə xəta görünürdü, halbuki fayl köçürdü",
+  "Yeni: Intel və ya AMD prosessorlu kompüter və serverlərdə də işləyir. Bunun üçün Pi Remote 0.30.0 lazımdır",
 ]

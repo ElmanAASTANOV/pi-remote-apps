@@ -9,8 +9,9 @@
  */
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
-import { allApps, hasWindow, isOlder, readApp, ROOT } from './app.mjs'
+import { allApps, hasProgram, hasWindow, isOlder, readApp, ROOT } from './app.mjs'
 
 const [what, ...args] = process.argv.slice(2)
 const out = () => (fs.existsSync(args[0]) ? JSON.parse(JSON.parse(fs.readFileSync(args[0], 'utf8')).list).apps : [])
@@ -45,14 +46,26 @@ if (what === 'raised') {
   const versionAt = (commit, id) => /^version = "(.*)"$/m.exec(tomlAt(commit, id))?.[1]
   // Nor do the category and the translations for the Store, see above.
   const besidesCategory = (commit, id) => tomlAt(commit, id).replace(/^category = .*\n/m, '')
-  const kit = changed.some((f) => f.startsWith('kit/') || f === 'scripts/build.mjs')
+  const [kit, build] = [changed.some((f) => f.startsWith('kit/')), changed.includes('scripts/build.mjs')]
+  /** What the build of that commit makes of an app without a program. */
+  const builtAt = (commit, id) => {
+    const at = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-apps-'))
+    try {
+      git('worktree', 'add', '--quiet', '--detach', at, commit)
+      fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(at, 'node_modules'))
+      execFileSync('node', ['scripts/build.mjs', id], { cwd: at, stdio: ['ignore', 'ignore', 'inherit'] })
+      return JSON.parse(fs.readFileSync(path.join(at, 'dist/apps.json'), 'utf8'))[0].files.all.sha256
+    } finally { git('worktree', 'remove', '--force', at) }
+  }
+  // Another build may still make the same files. Without a program that is quick to find out.
+  const comesOutNew = (id) => hasProgram(readApp(id)) || builtAt(from, id) !== builtAt(to, id)
   let bad = false
   for (const id of allApps()) {
     // Texts and tests don't reach the Pi.
     const mine = changed.filter((f) => f.startsWith(`apps/${id}/`) && !/\.(md|test\.tsx?)$|\/texts\.toml$|\/pi\/tests\//.test(f) && !(f === `apps/${id}/app.toml` && besidesCategory(from, id) === besidesCategory(to, id)))
     const before = versionAt(from, id)
     if (!before || before !== versionAt(to, id)) continue
-    if (mine.length || (kit && hasWindow(readApp(id)))) { bad = true; console.error(`${id} changed (${mine[0] ?? 'the kit'}), but its version is still ${before}. Raise it in app.toml, and say in CHANGES.md what is new.`) }
+    if (mine.length || (hasWindow(readApp(id)) && (kit || (build && comesOutNew(id))))) { bad = true; console.error(`${id} changed (${mine[0] ?? 'the kit or the build'}), but its version is still ${before}. Raise it in app.toml, and say in CHANGES.md what is new.`) }
   }
   process.exit(bad ? 1 : 0)
 }

@@ -1,5 +1,5 @@
 # What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
-version = "0.2.2"
+version = "0.3.0"
 
 [de]
 about = "Startet deine Apps und hält sie am Laufen"
@@ -9,7 +9,7 @@ points = [
   "Startet bis zu 20 Kopien einer App, die viel zu tun hat",
 ]
 changes = [
-  "Kommt jetzt aus dem Store. Sonst ist nichts neu",
+  "Neu: Läuft auch auf PCs und Servern mit einem Prozessor von Intel oder AMD. Das braucht Pi Remote 0.30.0",
 ]
 
 [az]
@@ -20,5 +20,5 @@ points = [
   "İşi çox olan proqramın 20-yə qədər nüsxəsini işlədir",
 ]
 changes = [
-  "İndi Mağazadan gəlir. Başqa yenilik yoxdur",
+  "Yeni: Intel və ya AMD prosessorlu kompüter və serverlərdə də işləyir. Bunun üçün Pi Remote 0.30.0 lazımdır",
 ]

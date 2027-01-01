@@ -1,8 +1,9 @@
 #!/bin/sh
-# The C compiler for both kinds of Pi: zig turns SQLite into code for them. It only compiles, and Rust links.
+# The C compiler for each processor: zig turns SQLite into code for them. It only compiles, and Rust links.
 case "$TARGET" in # cargo sets it
   arm-*) on=arm-linux-musleabihf cpu=arm1176jzf_s ;;
   aarch64-*) on=aarch64-linux-musl cpu=baseline ;;
+  x86_64-*) on=x86_64-linux-musl cpu=baseline ;;
   *) echo "cc-zig.sh doesn't know the target '$TARGET'" >&2; exit 1 ;;
 esac
 n=$#

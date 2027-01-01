@@ -1,5 +1,5 @@
 # What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
-version = "0.2.0"
+version = "0.3.0"
 
 [de]
 about = "Deine Filme, für alle, auf jedem Bildschirm"
@@ -10,8 +10,7 @@ points = [
   "Macht weiter, wo du warst, zeigt Untertitel und braucht etwa 10 MB Speicher",
 ]
 changes = [
-  "Neu: Deutsch und Aserbaidschanisch. Ulduz spricht die Sprache, die du in Pi Remote gewählt hast. Das braucht Pi Remote 0.26.0",
-  "Neu: Auch die Seite von Ulduz im Browser ist in dieser Sprache, für alle zu Hause",
+  "Neu: Läuft auch auf PCs und Servern mit einem Prozessor von Intel oder AMD. Das braucht Pi Remote 0.30.0",
 ]
 
 [az]
@@ -23,6 +22,5 @@ points = [
   "Qaldığınız yerdən davam edir, altyazı göstərir, təxminən 10 MB yaddaş istəyir",
 ]
 changes = [
-  "Yeni: alman və Azərbaycan dilləri. Ulduz Pi Remote-da seçdiyiniz dildə danışır. Bunun üçün Pi Remote 0.26.0 lazımdır",
-  "Yeni: Ulduz-un brauzerdəki səhifəsi də evdə hamı üçün bu dildədir",
+  "Yeni: Intel və ya AMD prosessorlu kompüter və serverlərdə də işləyir. Bunun üçün Pi Remote 0.30.0 lazımdır",
 ]

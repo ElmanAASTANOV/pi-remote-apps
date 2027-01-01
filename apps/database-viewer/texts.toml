@@ -1,5 +1,5 @@
 # What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
-version = "0.2.0"
+version = "0.3.0"
 
 [de]
 about = "Schaut in SQLite-Dateien, ohne sie zu kopieren"
@@ -9,7 +9,7 @@ points = [
   "Liest nur und hält die App, die schreibt, nie auf",
 ]
 changes = [
-  "Neu: Deutsch und Aserbaidschanisch. Database Viewer spricht die Sprache, die du in Pi Remote gewählt hast. Das braucht Pi Remote 0.26.0",
+  "Neu: Läuft auch auf PCs und Servern mit einem Prozessor von Intel oder AMD. Das braucht Pi Remote 0.30.0",
 ]
 
 [az]
@@ -20,5 +20,5 @@ points = [
   "Yalnız oxuyur və yazan proqramı heç vaxt gözlətmir",
 ]
 changes = [
-  "Yeni: alman və Azərbaycan dilləri. Database Viewer Pi Remote-da seçdiyiniz dildə danışır. Bunun üçün Pi Remote 0.26.0 lazımdır",
+  "Yeni: Intel və ya AMD prosessorlu kompüter və serverlərdə də işləyir. Bunun üçün Pi Remote 0.30.0 lazımdır",
 ]

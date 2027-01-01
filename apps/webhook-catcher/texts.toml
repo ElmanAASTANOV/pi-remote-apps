@@ -1,5 +1,5 @@
 # What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
-version = "0.3.0"
+version = "0.4.0"
 
 [de]
 about = "Zeigt sofort, was andere Dienste dir schicken"
@@ -9,7 +9,7 @@ points = [
   "Läuft nur, solange es Anfragen auffängt, und stoppt nach 8 Stunden von selbst",
 ]
 changes = [
-  "Neu: Deutsch und Aserbaidschanisch. Webhook Catcher spricht die Sprache, die du in Pi Remote gewählt hast. Das braucht Pi Remote 0.26.0",
+  "Neu: Läuft auch auf PCs und Servern mit einem Prozessor von Intel oder AMD. Das braucht Pi Remote 0.30.0",
 ]
 
 [az]
@@ -20,5 +20,5 @@ points = [
   "Yalnız sorğu qəbul etdiyi müddətdə işləyir və 8 saatdan sonra özü dayanır",
 ]
 changes = [
-  "Yeni: alman və Azərbaycan dilləri. Webhook Catcher Pi Remote-da seçdiyiniz dildə danışır. Bunun üçün Pi Remote 0.26.0 lazımdır",
+  "Yeni: Intel və ya AMD prosessorlu kompüter və serverlərdə də işləyir. Bunun üçün Pi Remote 0.30.0 lazımdır",
 ]

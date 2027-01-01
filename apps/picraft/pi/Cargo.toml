@@ -1,6 +1,6 @@
 [package]
 name = "picraft"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "A block world for friends at home, small enough for a Raspberry Pi Zero W"
 license = "MIT"

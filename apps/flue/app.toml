@@ -8,7 +8,7 @@ points = [
   "Encrypts them with https, and makes the certificates for home itself",
   "Shares visitors between copies, and asks for a key if you want",
 ]
-version = "0.1.4"
+version = "0.2.0"
 type = "system"
 pi-remote = "0.20.0"
 needs = ["stoker"]

@@ -1,4 +1,4 @@
-version = "0.1.0"
+version = "0.2.0"
 
 [de]
 about = "Eine Welt aus Blöcken, gemeinsam bauen und entdecken"
@@ -8,7 +8,9 @@ points = [
   "Nachts kommen Monster. Licht, Wände und ein Bett helfen",
   "Deine Welten bleiben auf deinem Pi. Zehn Spieler brauchen etwa 3 MB Speicher",
 ]
-changes = ["Die erste Version: gemeinsame Welten zum Graben, Bauen und Herstellen, mit Tieren, Monstern, Booten und Feldern"]
+changes = [
+  "Neu: Läuft auch auf PCs und Servern mit einem Prozessor von Intel oder AMD. Das braucht Pi Remote 0.30.0",
+]
 
 [az]
 about = "Birlikdə qurmaq və kəşf etmək üçün bloklardan dünya"
@@ -18,4 +20,6 @@ points = [
   "Gecə canavarlar gəlir. İşıq, divar və çarpayı kömək edir",
   "Dünyalarınız Pi-də qalır. On oyunçu təxminən 3 MB yaddaş istəyir",
 ]
-changes = ["İlk versiya: qazmaq, qurmaq və düzəltmək üçün ortaq dünyalar, heyvanlar, canavarlar, qayıqlar və tarlalar"]
+changes = [
+  "Yeni: Intel və ya AMD prosessorlu kompüter və serverlərdə də işləyir. Bunun üçün Pi Remote 0.30.0 lazımdır",
+]

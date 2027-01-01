@@ -82,7 +82,7 @@ Browsers warn about them until you trust the one that signs them. `sudo flue hom
 
 ## Build and test
 
-Needs Rust, zig and cargo-zigbuild. The tests on Linux need Docker and an ARM computer.
+Needs Rust, zig and cargo-zigbuild. The tests on Linux need Docker.
 
 | Command | |
 |---|---|

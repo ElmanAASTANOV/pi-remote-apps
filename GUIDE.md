@@ -298,7 +298,7 @@ People open the same Pi from a computer and a phone, and also change files by ha
 
 ## 5. Add a program
 
-The program is written in Rust and lies in `apps/<id>/pi`. Its name is the id of the app. GitHub builds it for every Pi, down to the first Zero, and the Store sends it along. `./new` makes an app of the type `window`, so take `pi/` from [Database Viewer](apps/database-viewer/pi) or [Webhook Catcher](apps/webhook-catcher/pi) and change `type` in `app.toml`.
+The program is written in Rust and lies in `apps/<id>/pi`. Its name is the id of the app. GitHub builds it for every Pi, down to the first Zero, and for PCs and servers with an Intel or AMD processor. The Store sends the one that fits. `./new` makes an app of the type `window`, so take `pi/` from [Database Viewer](apps/database-viewer/pi) or [Webhook Catcher](apps/webhook-catcher/pi) and change `type` in `app.toml`.
 
 ### How the window and the program talk
 
@@ -346,7 +346,7 @@ The first Zero has one slow core and 512 MB for everything.
 
 - Aim for a few MB of memory, also for large files. Read piece by piece.
 - Give each question a limit in time.
-- Write tests that run the finished program, in `pi/tests/live.rs`. `scripts/test-pi` runs them on Linux, a few of them on the chip of the Zero.
+- Write tests that run the finished program, in `pi/tests/live.rs`. `scripts/test-pi` runs them on Linux, on ARM and on Intel or AMD, and a few of them on the chip of the Zero.
 
 ## 6. Try it
 
