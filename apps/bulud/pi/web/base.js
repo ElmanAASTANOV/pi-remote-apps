@@ -85,11 +85,11 @@ const endingOf = name => { const i = name.lastIndexOf("."); return i > 0 ? name.
 const KIND = {};
 for (const [kind, all] of Object.entries({
   image: "jpg jpeg png webp gif avif bmp svg heic heif", video: "mp4 m4v mov webm mkv", audio: "mp3 m4a aac ogg opus wav flac", pdf: "pdf", word: "docx", sheet: "xlsx",
-  text: "txt md csv log json xml html htm css js ts tsx jsx py rs go java c h cpp sh yml yaml toml ini conf sql svg", zip: "zip rar 7z gz tar", oldword: "doc odt rtf", oldsheet: "xls ods", slides: "ppt pptx odp key",
+  csv: "csv tsv", json: "json geojson webmanifest", text: "txt md log jsonl xml html htm css js ts tsx jsx py rs go java c h cpp sh yml yaml toml ini conf sql svg", zip: "zip rar 7z gz tar", oldword: "doc odt rtf", oldsheet: "xls ods", slides: "ppt pptx odp key",
 })) for (const e of all.split(" ")) KIND[e] ??= kind;
 const kindOf = i => i.dir ? "folder" : KIND[endingOf(i.name)] ?? "file";
-const SIGN = { folder: "folder", image: "photos", video: "film", audio: "music", pdf: "text", word: "text", sheet: "sheet", text: "code", zip: "zip", oldword: "text", oldsheet: "sheet", slides: "file", file: "file" };
-const opens = new Set(["image", "video", "audio", "pdf", "word", "sheet", "text"]);
+const SIGN = { folder: "folder", image: "photos", video: "film", audio: "music", pdf: "text", word: "text", sheet: "sheet", text: "code", csv: "sheet", json: "braces", zip: "zip", oldword: "text", oldsheet: "sheet", slides: "file", file: "file" };
+const opens = new Set(["image", "video", "audio", "pdf", "word", "sheet", "text", "csv", "json"]);
 const fullName = p => [p.name, p.surname].filter(Boolean).join(" ") || p.username;
 
 // ---- where we are ----

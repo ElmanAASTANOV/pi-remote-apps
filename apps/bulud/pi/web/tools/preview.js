@@ -13,7 +13,7 @@ export async function draw(kit, name, kind, from) {
   const whole = async most => { if (from.blob) return from.blob.size > 8 * most ? null : from.blob.arrayBuffer(); if (from.size > most) return null; const r = await fetch(from.url); if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); };
   const head = async n => { if (from.blob) return from.blob.slice(0, n).arrayBuffer(); const r = await fetch(from.url, { headers: { Range: `bytes=0-${n - 1}` } }); if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); };
   if (!from.size) return sheetOfPaper().c;
-  if (kind === "text") return words(await head(6000), name);
+  if (["text", "csv", "json"].includes(kind)) return words(await head(6000), name);
   if (kind === "audio") return cover(new Uint8Array(await head(1 << 20)));
   if (kind === "pdf") return pdf(kit, from);
   const b = await whole(15e6);
@@ -62,8 +62,11 @@ async function pdf(kit, from) {
 function words(buffer, name) {
   const b = new Uint8Array(buffer), { c, x } = sheetOfPaper();
   let text; try { text = new TextDecoder("utf-8", { fatal: true }).decode(b, { stream: true }); } catch { text = new TextDecoder("windows-1252").decode(b); }
-  const end = name.slice(name.lastIndexOf(".") + 1).toLowerCase(), lines = text.split(/\r?\n/);
-  if (end === "csv") {
+  const end = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+  // JSON in one long line gets lines here
+  if (end === "json" && !text.slice(0, 300).trim().includes("\n")) { let deep = 0; text = text.replace(/"(?:[^"\\]|\\.)*"|[{}[\],:]/g, s => s === "{" || s === "[" ? `${s}\n${"  ".repeat(++deep)}` : s === "}" || s === "]" ? `\n${"  ".repeat(deep = Math.max(0, deep - 1))}${s}` : s === "," ? `,\n${"  ".repeat(deep)}` : s === ":" ? ": " : s); }
+  const lines = text.split(/\r?\n/);
+  if (end === "csv" || end === "tsv") {
     const by = [";", "\t", ","].find(s => lines[0].includes(s)) ?? ",", rows = lines.slice(0, 16).map(l => (l.match(by === ";" ? /("([^"]|"")*"|[^;]*)(;|$)/g : by === "\t" ? /[^\t]*(\t|$)/g : /("([^"]|"")*"|[^,]*)(,|$)/g) ?? []).map(v => v.replace(/[;,\t]$/, "").replace(/^"|"$/g, "").replaceAll('""', '"')));
     return grid(rows.map((r, n) => r.map(v => ({ text: v, bold: n === 0, right: /^-?[\d.,\s]+[€$%]?$/.test(v) && v !== "" }))), [], []);
   }
