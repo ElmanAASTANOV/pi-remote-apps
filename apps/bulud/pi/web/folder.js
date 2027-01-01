@@ -3,13 +3,14 @@ const title = (text, ...more) => h("header.title", null, h("h1.grow.one", null, 
 async function folderPage(at, id) {
   const f = await api(`folder/${id}`);
   arrange(f.items);
+  const deep = filterOn() && sieve.path === page.path && sieves() && hasInside(f.items) ? await under(id, f.items) : null;
   page.folder = id; page.mine = !f.owner; page.change = f.change;
   const here = f.path.at(-1), top = f.owner ? { href: "/shared", name: t("shared") } : { href: "/folder/0", name: t("files") };
   document.title = `${here?.name ?? t("files")} – Bulud`;
   fill(at,
     here && h("nav.way", { "aria-label": t("way") }, h("a", { href: top.href, ...(!f.owner && dropHere(() => 0)) }, top.name), f.path.slice(0, -1).map(p => [icon("right", 15), h("a", { href: `/folder/${p.id}`, ...dropHere(() => p.id) }, p.name)])),
     title(here?.name ?? t("files"), f.owner && h("span.owner", null, face(f.owner, 30), h("small.dim", null, t("from", { name: fullName(f.owner) }))), viewButtons(), here && f.own && round("share", t("share"), () => shareDialog({ id, name: here.name, dir: true })), f.change && addButtons(id)),
-    f.items.length ? filtered(f.items, { change: f.change, own: f.own }) : empty("folder", t("folder.empty"), f.change ? t("folder.emptyText") : null));
+    filtered(f.items, { change: f.change, own: f.own, folder: id, here: here?.name, deep, none: () => empty("folder", t("folder.empty"), f.change ? t("folder.emptyText") : null) }));
 }
 const addButtons = id => h("span.adds", null, button(t("new"), e => newMenu(id, e.currentTarget), { sign: "plus" }), button(t("upload"), e => menu([{ sign: "file", label: t("upload.files"), run: () => pick(id) }, !narrow.matches && { sign: "folder", label: t("upload.folder"), run: () => pick(id, true) }], e.currentTarget), { sign: "upload", main: true }));
 /// Where new things go from this page: the folder that shows, or the top one. Null if this person may not add anything there.
@@ -57,18 +58,18 @@ addEventListener("keydown", e => {
 const emptyTrash = tries(async () => { if (await sure(t("trash.empty.title"), t("delete.text"), t("trash.empty.do"), { items: page.items ?? [] })) { await act("empty"); chosen.clear(); page.refresh(); refreshMe(); } });
 const listPage = (path, name, sign, o) => async at => {
   const items = await api(path);
-  fill(at, title(t(name), o?.sift && items.length > 1 && h("span.views", null, filterButton()), o?.buttons?.(items)), o?.note && items.length > 0 && h("p.dim.lead", null, t(o.note)), items.length ? (o?.sift ? filtered : collection)(items, { way: true, lines: true, change: true, items, ...o }) : empty(sign, t(name + ".empty"), t(name + ".emptyText")));
+  fill(at, title(t(name), o?.sift && items.length > 0 && h("span.views", null, filterButton()), o?.buttons?.(items)), o?.note && items.length > 0 && h("p.dim.lead", null, t(o.note)), items.length ? (o?.sift ? filtered : collection)(items, { way: true, lines: true, change: true, items, ...o }) : empty(sign, t(name + ".empty"), t(name + ".emptyText")));
 };
 const starredPage = listPage("starred", "starred", "star", { sift: true });
 const trashPage = listPage("trash", "trash", "trash", { trash: true, way: false, note: "trash.note", buttons: items => items.length > 0 && button(t("trash.empty.do"), emptyTrash, { sign: "trash", bad: true }) });
 async function sharedPage(at) {
   const items = await api("shared");
   const what = (i, at) => menu([{ sign: "download", label: t("download"), run: () => downloadAll([i]) }, { sign: "x", label: t("shared.leave"), run: tries(async () => { await api(`shared/${i.id}`, { method: "DELETE" }); page.refresh(); }) }], at);
-  fill(at, title(t("shared")), items.length ? h("ul.lines.given", null, items.map(i => h("li", { oncontextmenu(e) { e.preventDefault(); what(i, e); } }, h("a.it", { href: into(i), onclick(e) { if (!i.dir) { e.preventDefault(); e.stopPropagation(); openFile(i, items); } } }, thumb(i), h("span.grow", null, h("b.one", null, i.name), h("small.dim.one", null, t("from", { name: fullName(i.owner) })))), face(i.owner, 34), h("span.dim.when", null, when(i.changed)),
+  fill(at, title(t("shared")), items.length ? h("ul.lines.given", null, items.map(i => h("li", { oncontextmenu(e) { e.preventDefault(); what(i, e); } }, h("a.it", { href: into(i), onclick(e) { if (!i.dir) { e.preventDefault(); e.stopPropagation(); openFile(i, items); } } }, thumb(i, i.dir ? 0 : 400), h("span.grow", null, h("b.one", null, i.name), h("small.dim.one", null, t("from", { name: fullName(i.owner) })))), face(i.owner, 34), h("span.dim.when", null, when(i.changed)),
     round("more", t("more.for", { name: i.name }), e => what(i, e.currentTarget), { class: "round more" })))) : empty("people", t("shared.empty"), t("shared.emptyText")));
 }
 async function searchPage(at) {
   const q = new URLSearchParams(location.search).get("q") ?? "";
   const items = q.trim() ? await api(`search?q=${encodeURIComponent(q)}`) : [];
-  fill(at, title(t("search.title", { q }), items.length > 1 && h("span.views", null, filterButton())), items.length ? filtered(items, { way: true, lines: true, change: true }) : empty("search", t("search.none"), t("search.noneText")));
+  fill(at, title(t("search.title", { q }), items.length > 0 && h("span.views", null, filterButton())), items.length ? filtered(items, { way: true, lines: true, change: true }) : empty("search", t("search.none"), t("search.noneText")));
 }

@@ -69,6 +69,30 @@ fn folder(store: &Store, p: &Person, id: i64) -> Result<Value> {
     Ok(json!({ "id": id, "path": path, "change": right >= Right::Change, "own": right == Right::Own, "owner": if owner == p.id { Value::Null } else { person_json(&db, owner)? }, "items": items }))
 }
 
+/// Everything inside of the folders of a folder, for the filter. It writes the answer row by row, so a long one needs little memory.
+fn under(store: &Store, p: &Person, r: &Request, id: i64) -> Result<Reply> {
+    use std::fmt::Write as _;
+    let db = store.db();
+    let owner = if id == 0 { p.id } else { store.may(&db, p.id, id, Right::Look)?.owner };
+    let mut q = db.prepare_cached("WITH RECURSIVE u(id) AS (SELECT id FROM items WHERE parent = ?2 AND owner = ?1 AND trash = 0 AND dir AND name NOT LIKE '.%' UNION ALL SELECT c.id FROM u JOIN items c ON c.parent = u.id AND c.owner = ?1 AND c.trash = 0 WHERE c.dir AND c.name NOT LIKE '.%') SELECT i.id, i.parent, i.name, i.dir, i.size, i.changed, i.star, (i.id IN (SELECT item FROM shares)) + 2 * (i.id IN (SELECT item FROM links)) FROM u JOIN items i ON i.parent = u.id AND i.owner = ?1 AND i.trash = 0 WHERE i.name NOT LIKE '.%' LIMIT 20000")?;
+    let (mut rows, mut out) = (q.query([owner, id])?, String::from("["));
+    while let Some(i) = rows.next()? {
+        if out.len() > 1 { out.push(',') }
+        let (dir, star): (bool, bool) = (i.get(3)?, i.get(6)?);
+        let _ = write!(out, r#"{{"id":{},"parent":{},"name":{},"dir":{dir},"size":{},"changed":{},"star":{star},"shared":{}}}"#, i.get::<_, i64>(0)?, i.get::<_, i64>(1)?, json!(i.get_ref(2)?.as_str().unwrap_or_default()), i.get::<_, i64>(4)?, i.get::<_, i64>(5)?, i.get::<_, i64>(7)?);
+    }
+    out.push(']');
+    Ok(Reply::new("200 OK", "application/json", "no-store", http::Body::Made(out.into_bytes())).packed(r))
+}
+/// Without those that lie in another one of them: they go with it.
+fn tops(store: &Store, ids: Vec<i64>) -> Result<Vec<i64>> {
+    if ids.len() < 2 { return Ok(ids) }
+    let (db, all) = (store.db(), ids.iter().copied().collect::<HashSet<_>>());
+    let mut keep = vec![];
+    for id in ids { if !store.chain(&db, id)?.iter().any(|f| f.id != id && all.contains(&f.id)) { keep.push(id) } }
+    Ok(keep)
+}
+
 pub fn me(store: &Store, p: &Person) -> Result<Value> {
     let db = store.db();
     let mut v = p.json();
@@ -112,6 +136,7 @@ fn with_ways(store: &Store, db: &Connection, p: &Person, items: &[Item]) -> Resu
         let way: Vec<String> = if i.owner == p.id && i.trash == 0 && i.parent != 0 { store.chain(db, i.parent)?.into_iter().map(|f| f.name).collect() } else { vec![] };
         v["way"] = json!(way.join(" / "));
         if i.owner != p.id { v["owner"] = person_json(db, i.owner)? }
+        if i.dir { v["count"] = json!(db.prepare_cached("SELECT count(*) FROM items WHERE parent = ? AND owner = ? AND trash = 0")?.query_row([i.id, i.owner], |r| r.get::<_, i64>(0))?) }
         Ok(v)
     }).collect::<Result<Vec<_>>>().map(Value::Array)
 }
@@ -165,6 +190,7 @@ pub fn read(store: &Store, p: &Person, r: &Request, path: &[&str]) -> Result<Rep
         (["me"], _) => me(store, p)?,
         (["home"], _) => home(store, p)?,
         (["folder", _], Some(id)) => folder(store, p, id)?,
+        (["folder", _, "under"], Some(id)) => return under(store, p, r, id),
         (["search"], _) => search(store, p, &r.get("q").unwrap_or_default())?,
         (["space"], _) => space(store, p)?,
         (["activity"], _) => activity(store, p, r)?,
@@ -204,8 +230,9 @@ pub fn read(store: &Store, p: &Person, r: &Request, path: &[&str]) -> Result<Rep
         (["photo", _], Some(id)) => return http::file(r, &store.own("small").join(format!("person-{id}")), "image/jpeg", &format!("\"p{id}-{}\"", r.number("v").unwrap_or(0)), FOREVER),
         (["back"], _) => return http::file(r, &store.own("small").join(format!("back-{}", p.id)), "image/jpeg", &format!("\"b{}-{}\"", p.id, r.number("v").unwrap_or(0)), FOREVER),
         (["zip"], _) => {
+            let ids = tops(store, numbers(r.get("ids")))?;
             let db = store.db();
-            let tops = numbers(r.get("ids")).into_iter().map(|id| store.may(&db, p.id, id, Right::Look)).collect::<Result<Vec<_>>>()?;
+            let tops = ids.into_iter().map(|id| store.may(&db, p.id, id, Right::Look)).collect::<Result<Vec<_>>>()?;
             if tops.is_empty() { return missing() }
             let name = if tops.len() == 1 { tops[0].name.clone() } else { "Bulud".into() };
             return zip_of(store, &db, &tops, &name);
@@ -267,7 +294,7 @@ fn deed(store: &Store, p: &Person, d: Deed) -> Result<Value> {
     };
     match d {
         Deed::Rename { id, name } => { let db = store.db(); let i = store.may(&db, p.id, id, Right::Change)?; store.rename(&db, &i, i.parent, &name)?; carried(store, &db, p, &i)?; Ok(store.get(&db, id)?.json()) }
-        Deed::Move { ids, to } => each(ids, Right::Change, &|db, i| {
+        Deed::Move { ids, to } => each(tops(store, ids)?, Right::Change, &|db, i| {
             let (owner, parent) = store.target(db, p.id, to)?;
             if owner != i.owner { return bad("This belongs to somebody else. Copy it instead") }
             if parent == i.parent { return Ok(()) }
@@ -276,8 +303,8 @@ fn deed(store: &Store, p: &Person, d: Deed) -> Result<Value> {
             store.rename(db, i, parent, &i.name)?;
             carried(store, db, p, i)
         }),
-        Deed::Copy { ids, to } => { let new = ids.into_iter().map(|id| { let new = store.copy(p.id, id, to, None)?; let db = store.db(); store.note(&db, p.id, "copy", &store.get(&db, new)?, "", 0); Ok(new) }).collect::<Result<Vec<_>>>()?; Ok(json!({ "ids": new })) }
-        Deed::Trash { ids } => each(ids, Right::Change, &|db, i| { store.to_trash(db, i)?; store.note(db, p.id, "trash", i, "", 0); Ok(()) }),
+        Deed::Copy { ids, to } => { let new = tops(store, ids)?.into_iter().map(|id| { let new = store.copy(p.id, id, to, None)?; let db = store.db(); store.note(&db, p.id, "copy", &store.get(&db, new)?, "", 0); Ok(new) }).collect::<Result<Vec<_>>>()?; Ok(json!({ "ids": new })) }
+        Deed::Trash { ids } => each(tops(store, ids)?, Right::Change, &|db, i| { store.to_trash(db, i)?; store.note(db, p.id, "trash", i, "", 0); Ok(()) }),
         Deed::Restore { ids } => each(ids, Right::Own, &|db, i| { store.restore(db, i)?; store.note(db, p.id, "restore", &store.get(db, i.id)?, "", 0); Ok(()) }),
         Deed::Delete { ids } => each(ids, Right::Own, &|db, i| { store.delete(db, i)?; store.note(db, p.id, "delete", i, "", 0); Ok(()) }),
         Deed::Empty => { let ids: Vec<i64> = store.db().prepare("SELECT id FROM items WHERE owner = ? AND trash = id")?.query_map([p.id], |r| r.get(0))?.flatten().collect(); deed(store, p, Deed::Delete { ids }) }

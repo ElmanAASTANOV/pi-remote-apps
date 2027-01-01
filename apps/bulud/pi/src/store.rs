@@ -242,6 +242,7 @@ impl Store {
             }
         }
     }
+    #[allow(clippy::too_many_arguments)]
     pub fn add(&self, db: &Connection, owner: i64, parent: i64, name: &str, dir: bool, size: i64, changed: i64) -> Result<i64> {
         let ending = name.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
         let photo = !dir && !name.starts_with('.') && matches!(ending.as_str(), "jpg" | "jpeg" | "png" | "webp" | "gif" | "heic" | "heif" | "avif" | "mp4" | "mov" | "m4v" | "webm");
@@ -363,6 +364,7 @@ impl Store {
         Ok(())
     }
     /// Takes a finished file from `parts` into a folder. It takes the place of `instead`, which stays as an earlier version.
+    #[allow(clippy::too_many_arguments)]
     pub fn place(&self, db: &Connection, who: i64, owner: i64, parent: i64, name: &str, from: &Path, instead: Option<&Item>) -> Result<Item> {
         let m = fs::symlink_metadata(from)?;
         let (size, changed) = (m.len() as i64, m.modified().map_or(0, ms));
