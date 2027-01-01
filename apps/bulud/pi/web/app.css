@@ -156,6 +156,13 @@ form.busy { opacity: .7; }
 .hero picture, .hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .hero > div { position: relative; padding: 32px 36px; }
 .hero h1 { font-size: clamp(30px, 4.4vw, 52px); letter-spacing: -.04em; line-height: 1.04; }
+.repaint { position: absolute; right: 18px; bottom: 18px; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: #ffffffb8; color: #10202e; backdrop-filter: blur(12px); transition: background .2s, transform .2s; }
+@media (hover: hover) { .repaint:hover { background: #fff; transform: scale(1.06); } }
+.hero.own::before { content: ""; position: absolute; inset: 0; z-index: 1; background: radial-gradient(110% 150% at 0 100%, rgb(var(--veil) / .62), rgb(var(--veil) / .46) 25%, rgb(var(--veil) / .22) 50%, rgb(var(--veil) / .07) 70%, transparent 88%); }
+.hero.own > div, .hero .repaint { z-index: 2; } .hero.own.day { --veil: 255 255 255; color: #10202e; } .hero.own.night { --veil: 8 14 22; color: #fff; }
+.placing { height: auto; aspect-ratio: 3.4; cursor: grab; touch-action: none; user-select: none; } .placing:active { cursor: grabbing; } .placing img { pointer-events: none; } .placing h1 { font-size: 30px; } .placing p { font-size: 14px; margin-top: 4px; } .placing > div { padding: 18px 22px; }
+dialog:has(.placing) { width: min(860px, calc(100vw - 32px)); }
+.wall-hold { max-height: 60dvh; overflow: auto; margin: 0 -8px; padding: 2px 8px; } .wall.choose { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
 .hero p { margin-top: 10px; font-size: 16px; }
 @media (prefers-color-scheme: dark) { .hero { color: #fff; } }
 .more-link { font-weight: 530; color: var(--dim); padding: 6px 0; }
@@ -432,7 +439,7 @@ textarea.raw { flex: 1; } .tree-hold[hidden], textarea.raw[hidden] { display: no
   #tabs > * { display: grid; justify-items: center; gap: 3px; min-width: 0; padding: 6px 2px; border-radius: 12px; font-size: 12px; font-weight: 520; color: var(--dim); }
   #tabs span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #tabs [aria-current] { color: var(--ink); background: var(--on); }
-  .hero { height: 232px; } .hero > div { padding: 22px; }
+  .hero { height: 232px; } .hero > div { padding: 22px 76px 22px 22px; } .repaint { right: 14px; bottom: 14px; } .placing { height: auto; aspect-ratio: 1.6; } .placing > div { padding: 18px; }
   .covers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; }
   .wall { grid-template-columns: repeat(3, 1fr); gap: 3px; } .wall button { border-radius: 6px; }

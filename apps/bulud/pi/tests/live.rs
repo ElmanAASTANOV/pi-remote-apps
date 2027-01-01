@@ -427,6 +427,18 @@ fn makes_small_pictures() {
     let small = b.get(&u[0], &format!("/api/small/{id}"));
     let im = image::load_from_memory(&small.body).unwrap();
     assert_eq!((im.width(), im.height()), (400, 267));
+    // the picture on the first page is for its owner only
+    assert!(b.get(&u[0], "/api/me").ok()["back"].is_null());
+    b.post(&u[0], "/api/me/back?x=1", json!({})).ok();
+    assert!(b.get(&u[0], "/api/me").ok()["back"].is_null(), "there is nothing to move");
+    b.put(&u[0], "/api/me/back?x=20&y=300&dark=1", &small.body).ok();
+    let back = b.get(&u[0], "/api/me").ok()["back"].clone();
+    assert_eq!((&back["x"], &back["y"], &back["dark"]), (&json!(20), &json!(100), &json!(true)));
+    assert_eq!(b.get(&u[0], "/api/back").body, small.body);
+    assert_eq!(b.post(&u[0], "/api/me/back?x=70&y=30", json!({})).ok()["back"]["made"], back["made"]);
+    b.put(&u[0], "/api/me/back", b"<svg>").no(400, "invalid");
+    assert!(b.send("DELETE", "/api/me/back", &format!("Cookie: {}\r\n", u[0].cookie), b"").ok()["back"].is_null());
+    b.get(&u[0], "/api/back").no(404, "missing");
     // the browser brings its own
     let other = b.new(&u[0], 0, "photo.heic", b"not for us");
     b.get(&u[0], &format!("/api/small/{other}")).no(404, "missing");

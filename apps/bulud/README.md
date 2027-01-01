@@ -5,6 +5,7 @@ Bulud is your own cloud drive. *Bulud* is Azerbaijani for cloud.
 - **Files in any browser.** Upload, sort, search, star and share them. A broken upload goes on where it stopped.
 - **Word, Excel, PDF, pictures and text** open and change right in the browser. The device only hands out and takes back the file, so this works on the first Pi Zero W too.
 - **CSV as a table and JSON as a tree.** Sort, find and change them. What you don't touch stays in the file as it was.
+- **Your own background** on the first page, from your computer or from your photos in Bulud.
 - **Activity.** Each person sees who added, changed, moved, shared or deleted something in their files and in those shared with them. It goes back 180 days. What somebody does directly on the disk of the device is not in it.
 - **A drive on your computer.** Finder, Explorer and the file managers of Linux show Bulud like a disk (WebDAV).
 - **An account for each person**, with as much space as you give them.

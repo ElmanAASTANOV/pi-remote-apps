@@ -16,6 +16,7 @@ const ICONS = {
   unfold: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
   foldup: '<path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>',
   up: '<path d="m18 15-6-6-6 6"/>',
+  repaint: '<path d="M10.3 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5.3"/><circle cx="9" cy="9" r="2"/><path d="m3 16.5 3.6-3.3a2 2 0 0 1 2.7 0l2.7 2.6"/><path d="M20.4 13.6a1.6 1.6 0 0 1 2.3 2.3L17 21.6l-3 .8.8-3z"/>',
   newfolder: '<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
   more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
