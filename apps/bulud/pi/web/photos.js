@@ -13,7 +13,7 @@ async function photosPage(at) {
       const key = dayOf(i.changed);
       let d = box.lastChild;
       if (d?.dataset.day !== String(key)) { d = h("section", { "data-day": key }, h("h2", null, day(i.changed)), h("div.wall")); box.append(d); }
-      d.lastChild.append(h("button", { type: "button", "aria-label": i.name, onclick: () => openFile(i, all) }, thumb(i), kindOf(i) === "video" && h("span.film", null, icon("play", 16, 2))));
+      d.lastChild.append(h("button", { type: "button", "aria-label": i.name, onclick: () => openFile(i, all), oncontextmenu(e) { e.preventDefault(); if (e.pointerType !== "touch") menu(choices([i], { change: true, items: all }), e); } }, thumb(i), kindOf(i) === "video" && h("span.film", null, icon("play", 16, 2))));
     }
     loads = false;
     if (done) end.remove();

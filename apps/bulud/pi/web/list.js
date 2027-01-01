@@ -26,7 +26,7 @@ function collection(items, o = {}) {
     const box = h("label.pick", null, h("input", { type: "checkbox", "aria-label": t("choose", { name: i.name }), onclick(e) { e.stopPropagation(); choose(i, e); } }));
     const signs = [i.star && h("span.star", { title: t("starred") }, icon("star", 14, 2.2)), i.shared & 1 ? h("span", { title: t("shared.yes") }, icon("people", 15)) : null, i.shared & 2 ? h("span", { title: t("link.yes") }, icon("link", 15)) : null];
     const second = o.way ? [i.owner && t("from", { name: fullName(i.owner) }), i.way || (!i.owner && t("files.top"))].filter(Boolean).join(", ") : i.dir ? t("things", { n: i.count ?? 0 }) : lines ? "" : `${bytes(i.size)}, ${when(i.changed)}`;
-    const link = h("a.it", { href: into(i), draggable: "false", onclick: open }, thumb(i), h("span.grow", null, h("b.one", null, h("span.one", null, i.name), signs), second && h("small.dim.one", null, second)));
+    const link = h("a.it", { href: into(i), draggable: "false", onclick: open }, thumb(i), h("span.grow", null, h("b.one", null, PAPER.has(kindOf(i)) && h(`i.kind.k-${kindOf(i)}`, null, icon(SIGN[kindOf(i)], 16, 2)), h("span.one", null, i.name), signs), second && h("small.dim.one", null, second)));
     let press;
     return h("li", {
       "data-id": i.id, draggable: o.change && !o.trash ? "true" : null, class: i.dir ? "dir" : null,

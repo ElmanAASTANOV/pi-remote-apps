@@ -8,10 +8,10 @@ async function smallOf(file, width) {
   if (kind !== "image" && kind !== "video" || endingOf(file.name) === "svg") return null;
   let from, url;
   try {
-    if (kind === "image") from = await createImageBitmap(file);
+    if (kind === "image") from = await createImageBitmap(file.blob ?? file);
     else {
       const v = h("video", { muted: true, playsinline: true, preload: "auto" });
-      v.muted = true; v.src = url = URL.createObjectURL(file);
+      v.muted = true; v.src = file.url || (url = URL.createObjectURL(file.blob ?? file));
       await Promise.race([new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; }), wait(8000).then(() => { throw 0; })]);
       v.currentTime = Math.min(1, v.duration / 3 || 0);
       await Promise.race([new Promise(ok => (v.onseeked = ok)), wait(3000)]);
@@ -62,6 +62,7 @@ async function sendOne(job) {
     job.choice = c; job.done = 0; job.now = 0;
   }
   job.item = item;
+  if (KIND[endingOf(file.name)] !== "image" && canDraw(item)) { preview(item, file); return; }
   for (const w of [400, 1600]) {
     if (w === 1600 && (file.size < 700_000 || KIND[endingOf(file.name)] !== "image")) continue;
     const picture = await smallOf(file, w);
@@ -126,7 +127,7 @@ const send = tries(async (files, parent) => {
   pump();
 });
 const tooLarge = (files, size, room) => dialog(files.length === 1 ? t("large.one") : t("large.many"), close => [h("p", null, files.length === 1 ? t("large.text", { name: files[0][0].name, size: bytes(size), room: bytes(Math.max(0, room)) }) : t("large.textMany", { size: bytes(size), room: bytes(Math.max(0, room)) })), h("span.meter.two", { "aria-hidden": "true" }, h("i", { style: { width: 100 * S.me.used / (S.me.used + size) + "%" } }), h("i.high", { style: { width: 100 * size / (S.me.used + size) + "%" } })), answers(button(t("cancel"), () => close(), { quiet: true }), button(t("large.look"), () => { close(); go("/space"); }, { main: true }))], { sign: "gauge" });
-const pick = (parent, folder) => { const i = h("input", { type: "file", multiple: true, webkitdirectory: folder }); i.onchange = () => send([...i.files].map(f => [f, folder ? f.webkitRelativePath.split("/").slice(0, -1).join("/") : ""]), parent); i.click(); };
+const pick = (parent, folder) => chooseFiles({ multiple: true, webkitdirectory: folder }, files => send(files.map(f => [f, folder ? f.webkitRelativePath.split("/").slice(0, -1).join("/") : ""]), parent));
 /// Files and folders that somebody drops on the page.
 async function dropped(data) {
   const entries = [...data.items].filter(i => i.kind === "file").map(i => i.webkitGetAsEntry?.() ?? i.getAsFile());

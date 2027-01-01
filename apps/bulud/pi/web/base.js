@@ -4,7 +4,6 @@ const $ = (q, el = document) => el.querySelector(q);
 const $$ = (q, el = document) => [...el.querySelectorAll(q)];
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const night = matchMedia("(prefers-color-scheme: dark)");
 const narrow = matchMedia("(max-width: 800px)");
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -29,6 +28,22 @@ const memory = {
   get(key, other) { try { return JSON.parse(localStorage.getItem("bulud." + key)) ?? other; } catch { return other; } },
   set(key, value) { try { localStorage.setItem("bulud." + key, JSON.stringify(value)); } catch { /* private window: works, but forgets */ } },
 };
+
+// ---- light or dark: as the browser says, or as somebody chose in this browser ----
+const NIGHT = "(prefers-color-scheme: dark)", system = matchMedia(NIGHT);
+const theme = () => memory.get("theme", "");
+const night = { get matches() { return theme() ? theme() === "dark" : system.matches; } };
+const nightly = () => theme() ? night.matches ? "all" : "not all" : NIGHT;
+const nights = new Set();
+/// Points every rule for the dark at what was chosen. Style sheets that come later call it again.
+function dress() {
+  for (const s of document.styleSheets) for (const r of s.cssRules) if (r.media?.mediaText.replace(/\s/g, "") === NIGHT.replace(/\s/g, "")) nights.add(r);
+  for (const r of nights) r.media.mediaText = nightly();
+  document.documentElement.style.colorScheme = theme() || "";
+  for (const m of $$("meta[name=theme-color]")) m.content = theme() ? night.matches ? "#0a0d14" : "#ffffff" : m.media === NIGHT ? "#0a0d14" : "#ffffff";
+}
+dress();
+addEventListener("storage", e => { if (e.key === "bulud.theme") { dress(); render(); } });
 
 // ---- the server ----
 class Trouble extends Error { constructor(word, text, status) { super(text); this.word = word; this.status = status; } }
@@ -89,4 +104,4 @@ document.addEventListener("click", e => {
 });
 const once = {};
 const load = async name => (once[name] ??= import(FILES[name]).catch(e => { delete once[name]; throw new Trouble("offline", t("error.offline"), e); }));
-function style(name) { if (!$(`link[href="${FILES[name]}"]`)) document.head.append(h("link", { rel: "stylesheet", href: FILES[name] })); }
+function style(name) { if (!$(`link[href="${FILES[name]}"]`)) document.head.append(h("link", { rel: "stylesheet", href: FILES[name], onload: dress })); }
