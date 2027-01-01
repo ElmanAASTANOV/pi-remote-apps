@@ -75,7 +75,7 @@ export const az: Same<typeof en> = {
   reachMenu: 'Mesajlar və vəziyyət səhifəsi…',
   stopMenu: 'İzləməni dayandır…',
   'stop.title': 'İzləmə dayandırılsın?',
-  'stop.text': 'Onda xidmət dayansa, heç kimin xəbəri olmaz. Qurduğunuz ayarlar qalır.',
+  'stop.text': 'Onda xidmət dayansa, heç kimin xəbəri olmaz. Qurduğunuz tənzimləmələr qalır.',
   'stop.yes': 'Dayandır',
   'remove.title': '{name} silinsin?',
   'remove.text': 'Onun haqqında toplanan məlumat da silinir.',

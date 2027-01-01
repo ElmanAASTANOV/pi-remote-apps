@@ -1,5 +1,9 @@
 # Changes
 
+## 0.4.1
+
+- Fixed: a better word for settings in Azerbaijani
+
 ## 0.4.0
 
 - Added: German and Azerbaijani. Uptime speaks the language that you chose in Pi Remote. This needs Pi Remote 0.26.0
