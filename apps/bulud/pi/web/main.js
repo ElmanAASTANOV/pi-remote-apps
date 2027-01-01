@@ -1,14 +1,14 @@
 // ---- the frame around every page, and which page to show ----
 let page = {}, view = null;
 const LANGUAGES = { en: "English", de: "Deutsch", az: "Azərbaycanca" };
-const MENU = [["home", "/", "home"], ["folder", "/folder/0", "files"], ["photos", "/photos", "photos"], ["people", "/shared", "shared"], ["star", "/starred", "starred"], ["device", "/devices", "devices"], ["trash", "/trash", "trash"]];
-const PAGES = { "": homePage, photos: photosPage, shared: sharedPage, starred: starredPage, trash: trashPage, devices: devicesPage, space: spacePage, profile: profilePage, search: searchPage };
+const MENU = [["home", "/", "home"], ["folder", "/folder/0", "files"], ["photos", "/photos", "photos"], ["people", "/shared", "shared"], ["bell", "/activity", "activity"], ["star", "/starred", "starred"], ["device", "/devices", "devices"], ["trash", "/trash", "trash"]];
+const PAGES = { "": homePage, photos: photosPage, shared: sharedPage, activity: activityPage, starred: starredPage, trash: trashPage, devices: devicesPage, space: spacePage, profile: profilePage, search: searchPage };
 
 function shell() {
   const at = $("#main") ?? h("main", { id: "main", tabindex: "-1" }), me = S.me;
   let typing;
   const search = h("label", { id: "find", role: "search" }, icon("search", 19), h("input", { type: "search", "aria-label": t("search"), placeholder: t("search.hint"), value: location.pathname === "/search" ? new URLSearchParams(location.search).get("q") ?? "" : "", autocapitalize: "off", spellcheck: "false", oninput(e) { clearTimeout(typing); const q = e.target.value; typing = setTimeout(() => { if (q.trim()) go(`/search?q=${encodeURIComponent(q)}`, location.pathname === "/search"); else if (location.pathname === "/search") goBack("/"); }, 260); } }));
-  const links = MENU.map(([sign, href, name]) => h("a", { href, "data-page": href }, icon(sign, 20), h("span.grow", null, t(name)), name === "shared" && me.shared > 0 && h("small", null, num(me.shared))));
+  const links = MENU.map(([sign, href, name]) => h("a", { href, "data-page": href }, icon(sign, 20), h("span.grow", null, t(name)), name === "shared" && me.shared > 0 && h("small", null, num(me.shared)), name === "activity" && me.news > 0 && h("small.new", null, num(me.news))));
   fill(document.body, h("div", { id: "frame" }, h("nav", { id: "side", "aria-label": t("menu") }, h("a.brand", { href: "/" }, mark(36), "Bulud"), links, h("span.grow"), h("a.space", { href: "/space", "data-page": "/space" })),
     h("div", { id: "body" }, h("header", { id: "top" }, h("a.brand", { href: "/", "aria-label": "Bulud" }, mark(34)), search, h("span.grow"), h("a.me", { href: "/profile", "aria-label": t("profile") }, face(me, 42))), at),
     h("nav", { id: "tabs", "aria-label": t("menu") }, MENU.slice(0, 4).map(([sign, href, name]) => h("a", { href, "data-page": href }, icon(sign, 22), h("span", null, t(name + ".tab")))), h("button", { type: "button", onclick: e => menu([...MENU.slice(4).map(([sign, href, name]) => ({ sign, label: t(name), run: () => go(href) })), { sign: "gauge", label: t("space"), run: () => go("/space") }], e.currentTarget) }, icon("more", 22), h("span", null, t("more"))))),

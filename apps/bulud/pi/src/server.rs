@@ -147,7 +147,7 @@ fn answer(app: &Arc<App>, r: &Request, body: &mut Incoming) -> Result<Reply> {
         _ => {}
     }
     // the page finds out by itself what to show
-    if !matches!(path[0], "" | "folder" | "photos" | "shared" | "starred" | "trash" | "devices" | "space" | "profile" | "search" | "open" | "start" | "s") { return missing() }
+    if !matches!(path[0], "" | "folder" | "photos" | "shared" | "activity" | "starred" | "trash" | "devices" | "space" | "profile" | "search" | "open" | "start" | "s") { return missing() }
     Ok(http::fresh(r, PAGE_TAG, ASK, || http::zipped(r, "text/html; charset=utf-8", ASK, PAGE)).with("Content-Security-Policy", SAFE))
 }
 

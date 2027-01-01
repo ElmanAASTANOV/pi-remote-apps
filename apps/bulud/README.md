@@ -4,6 +4,8 @@ Bulud is your own cloud drive. *Bulud* is Azerbaijani for cloud.
 
 - **Files in any browser.** Upload, sort, search, star and share them. A broken upload goes on where it stopped.
 - **Word, Excel, PDF, pictures and text** open and change right in the browser. The device only hands out and takes back the file, so this works on the first Pi Zero W too.
+- **CSV as a table and JSON as a tree.** Sort, find and change them. What you don't touch stays in the file as it was.
+- **Activity.** Each person sees who added, changed, moved, shared or deleted something in their files and in those shared with them. It goes back 180 days. What somebody does directly on the disk of the device is not in it.
 - **A drive on your computer.** Finder, Explorer and the file managers of Linux show Bulud like a disk (WebDAV).
 - **An account for each person**, with as much space as you give them.
 - **Plain files with real names**, in a folder that you choose.
@@ -34,6 +36,8 @@ Bulud does not move files when you choose another folder. Move them first, then 
 | Excel (`.xlsx`) | Read and edit cells and formulas. Saving changes only these cells, so charts, colours and the rest stay. It can't change the look of cells or add rows yet |
 | PDF | Read. **Edit** lets you fill in, write, draw, mark, and turn, move, remove or add pages |
 | Pictures | Crop, size, turn, light, draw, and save as JPG, PNG or WebP |
+| CSV, up to 25 MB | A table to sort and search. **Edit** changes cells, rows and columns |
+| JSON, up to 8 MB | A tree or its text, with the line of a mistake. **Edit** changes, adds, renames and deletes |
 | Text, Markdown, code | Read and edit |
 | Films and music | Play, if the browser knows the format |
 | `.doc`, `.xls`, PowerPoint | Only download |

@@ -11,20 +11,25 @@ let viewing = null;
 function openFile(i, items) { viewing = { item: i, items: items.filter(x => !x.dir), ready: true }; go(`/open/${i.id}`); }
 
 function viewer(item, { items = [item], guest, change = true, back } = {}) {
-  const ends = [], box = h("div.stage"), name = h("b.one", null, item.name), state = h("small", { "aria-live": "polite" }), tools = h("span.tools"), side = h("span.acts");
+  const ends = [], box = h("div.stage"), name = h("b.one", null, item.name), state = h("small.state", { "aria-live": "polite" }), tools = h("span.tools"), side = h("span.acts");
   const el = h("div.viewer", { role: "dialog", "aria-label": item.name }, h("header", null, round("back", t("back"), () => leave()), h("span.grow", null, name, state), tools, side), box);
   let last = null, editor = null, dirty = false, saves = null, timer, kind = kindOf(item), gone = false, n = 0;
   const own = () => !guest && !item.owner;
   const clean = () => { clearTimeout(timer); if (last) { preview(...last); last = null; } editor?.close?.(); editor = null; for (const e of ends.splice(0)) e(); fill(tools); dirty = false; };
-  const say = (text, bad) => { state.textContent = text ?? ""; state.className = bad ? "wrong" : "dim"; };
+  let after, holds = false;
+  const say = (text, bad, sign) => { clearTimeout(after); holds = false; state.className = `state ${bad ? "wrong" : "dim"}${sign === "check" ? " done" : ""}`; fill(state, sign === "turn" ? h("i.spinner", { "aria-hidden": "true" }) : sign && icon(sign, 15, 2.6), text && h("span", null, text)); };
+  // on a quick network saving is over at once, and nobody would see it
+  const saving = () => { say(t("edit.saves"), false, "turn"); holds = true; return performance.now(); };
+  const saved = (began = 0) => { clearTimeout(after); after = setTimeout(() => { holds = false; if (!dirty) say(t("edit.saved"), false, "check"); }, Math.max(0, began + 750 - performance.now())); };
+  const during = async run => { const began = saving(); try { const r = await run(); saved(began); return r; } catch (e) { say(e.message, true); throw e; } };
   const changed = () => { dirty = true; n++; say(t("edit.unsaved")); if (editor?.auto) { clearTimeout(timer); timer = setTimeout(save, 2500); } };
   /// One save at a time. What changes meanwhile is saved after it.
   const save = async () => {
     clearTimeout(timer);
-    if (!dirty || !editor?.save) return true;
+    if (!dirty || !editor?.save) { if (editor?.save && !saves) saved(); return true; }
     if (saves) { await saves; return save(); }
     const at = n;
-    say(t("edit.saves"));
+    const began = saving();
     saves = (async () => {
       try {
         const blob = await editor.save();
@@ -32,7 +37,7 @@ function viewer(item, { items = [item], guest, change = true, back } = {}) {
         Object.assign(item, i);
         last = [{ ...item }, blob];
         editor?.saved?.();
-        if (n === at) { dirty = false; say(t("edit.saved")); }
+        if (n === at) { dirty = false; saved(began); } else say(t("edit.unsaved"));
         return true;
       } catch (e) {
         if (e.word === "changed") { const c = await dialog(t("edit.conflict"), close => [h("p", null, t("edit.conflictText")), answers(button(t("edit.copy"), () => close("copy")), button(t("edit.over"), () => close("over"), { main: true }))], { sign: "warn", bad: true });
@@ -46,7 +51,7 @@ function viewer(item, { items = [item], guest, change = true, back } = {}) {
   const may = async () => { if (!dirty) return true; if (editor?.save && await save()) return true; return sure(t("edit.lose"), t("edit.loseText"), t("edit.leave"), { sign: "warn" }); };
   const leave = async () => { if (await may()) { dirty = false; back ? back() : guest ? close() : goBack(`/folder/${item.parent ?? 0}`); } };
   const close = () => { gone = true; clean(); el.remove(); removeEventListener("keydown", keys); removeEventListener("beforeunload", stay); document.body.classList.remove("viewing"); };
-  const step = async by => { const all = items.filter(i => opens.has(kindOf(i))), k = all.findIndex(i => i.id === item.id); const next = all[k + by]; if (!next || !await may()) return; item = next; if (!guest) { viewing.item = next; history.replaceState(history.state, "", `/open/${next.id}`); } show(); };
+  const step = async by => { const all = items.filter(i => opens.has(kindOf(i))), k = all.findIndex(i => i.id === item.id); const next = all[k + by]; if (!next || !await may()) return; item = next; holds = false; if (!guest) { viewing.item = next; history.replaceState(history.state, "", `/open/${next.id}`); } show(); };
   const keys = e => {
     if ($("dialog[open], #menu")) return;
     if ((e.metaKey || e.ctrlKey) && e.key === "s") { e.preventDefault(); editor?.finish ? editor.finish() : save(); }
@@ -60,13 +65,13 @@ function viewer(item, { items = [item], guest, change = true, back } = {}) {
     clean(); fill(box, h("div.center", null, spinner()));
     const mine = item.id;
     const m = await load(tool);
-    const e = await m.open(KIT, item, box, { bytes: () => bytesOf(item), url: content(item), tools, changed, save, say, change: change && !guest, leave: show, dirty: () => dirty, drop() { clearTimeout(timer); dirty = false; say(""); }, saveAs: async (name, blob) => { const i = await api(`new?parent=${item.parent ?? 0}&name=${encodeURIComponent(name)}&choice=both`, { method: "PUT", body: blob }); items = [...items, i]; item = i; viewing.item = i; history.replaceState(history.state, "", `/open/${i.id}`); tell(t("edit.copied", { name: i.name })); show(); }, done: i => { Object.assign(item, i); dirty = false; show(); }, ...opts });
+    const e = await m.open(KIT, item, box, { bytes: () => bytesOf(item), url: content(item), tools, changed, save, say, during, change: change && !guest, leave: show, dirty: () => dirty, drop() { clearTimeout(timer); dirty = false; say(""); }, saveAs: async (name, blob) => { const i = await api(`new?parent=${item.parent ?? 0}&name=${encodeURIComponent(name)}&choice=both`, { method: "PUT", body: blob }); items = [...items, i]; item = i; viewing.item = i; history.replaceState(history.state, "", `/open/${i.id}`); tell(t("edit.copied", { name: i.name })); show(); }, done: i => { Object.assign(item, i); dirty = false; show(); }, ...opts });
     if (gone || item.id !== mine) return e?.close?.();
     editor = e;
   };
   const edit = tries(tool => use(tool, { edit: true }));
   async function show() {
-    clean(); kind = kindOf(item); name.textContent = item.name; el.className = `viewer v-${kind}`; say(guest ? bytes(item.size) : "");
+    clean(); kind = kindOf(item); name.textContent = item.name; el.className = `viewer v-${kind}`; if (!holds) say(guest ? bytes(item.size) : "");
     const i = item, arrows = ["image", "video"].includes(kind) && items.filter(x => opens.has(kindOf(x))).length > 1;
     fill(side, kind === "image" && change && !guest && !/^(svg|gif)$/.test(endingOf(i.name)) && button(t("edit"), () => edit("picture"), { sign: "pen" }), own() && round("share", t("share"), () => shareDialog(i)), round("download", t("download"), () => downloadAll([i])), !guest && round("more", t("more"), e => menu([own() && { sign: "star", label: t(i.star ? "unstar" : "star"), run: tries(async () => { await act("star", { ids: [i.id], on: !i.star }); i.star = !i.star; }) }, { sign: "versions", label: t("versions"), run: async () => { await may(); await versionsDialog(i, change); const now = await api(`items/${i.id}`).catch(() => i); if (now.changed !== i.changed) { Object.assign(i, now); show(); } } }, change && { sign: "trash", label: t("trash.put"), bad: true, run: tries(async () => { dirty = false; await act("trash", { ids: [i.id] }); tell(t("trashed", { n: 1, name: i.name }), { label: t("undo"), run: tries(async () => { await act("restore", { ids: [i.id] }); page.refresh?.(); }) }); page.stale = true; goBack("/"); }) }], e.currentTarget)));
     try {

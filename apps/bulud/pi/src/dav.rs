@@ -4,7 +4,7 @@ use crate::{accounts::Person, files, http::{self, Body, Incoming, No, Reply, Req
 use std::fmt::Write as _;
 
 /// Programs leave these behind while they work. Nobody looks for them in the trash.
-fn passing(name: &str) -> bool { name.starts_with("._") || name.starts_with("~$") || name.starts_with(".~") || matches!(name, ".DS_Store" | "Thumbs.db" | "desktop.ini") || name.ends_with(".tmp") }
+pub fn passing(name: &str) -> bool { name.starts_with("._") || name.starts_with("~$") || name.starts_with(".~") || matches!(name, ".DS_Store" | "Thumbs.db" | "desktop.ini") || name.ends_with(".tmp") }
 fn xml(text: &str) -> String { text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
 /// Sun, 06 Nov 1994 08:49:37 GMT
 pub fn http_date(ms: i64) -> String {
@@ -60,7 +60,8 @@ pub fn answer(store: &Store, p: &Person, r: &Request, body: &mut Incoming) -> Re
             let db = store.db();
             let at = find(store, &db, p.id, &r.path)?;
             if at.id.is_some() { return no("405 Method Not Allowed", "exists", "There is something with this name already") }
-            store.make_folder(&db, p.id, at.parent, &at.name)?;
+            let id = store.make_folder(&db, p.id, at.parent, &at.name)?;
+            store.note(&db, p.id, "folder", &store.get(&db, id)?, "", 0);
             done(true)
         }
         "PUT" => put(store, p, r, body),
@@ -68,6 +69,7 @@ pub fn answer(store: &Store, p: &Person, r: &Request, body: &mut Incoming) -> Re
             let db = store.db();
             let Some(i) = find(store, &db, p.id, &r.path)?.item else { return missing() };
             remove(store, &db, &i)?;
+            store.note(&db, p.id, "trash", &i, "", 0);
             done(false)
         }
         "MOVE" | "COPY" => carry(store, p, r),
@@ -124,6 +126,7 @@ fn put(store: &Store, p: &Person, r: &Request, body: &mut Incoming) -> Result<Re
     // it may have come or gone meanwhile
     let now = find(store, &db, p.id, &r.path).inspect_err(|_| { let _ = std::fs::remove_file(&part); })?;
     let i = store.place(&db, p.id, p.id, now.parent, &now.name, &part, now.item.as_ref()).inspect_err(|_| { let _ = std::fs::remove_file(&part); })?;
+    store.note(&db, p.id, if now.item.is_some() { "change" } else { "add" }, &i, "", 0);
     Ok(Reply::empty(if now.item.is_some() { "204 No Content" } else { "201 Created" }).with("ETag", &i.tag()))
 }
 
@@ -141,7 +144,9 @@ fn carry(store: &Store, p: &Person, r: &Request) -> Result<Reply> {
     let new = old.is_none();
     if r.method == "COPY" {
         if let Some(o) = &old { remove(store, &store.db(), o)? }
-        store.copy(p.id, from.id, parent, Some(&name))?;
+        let id = store.copy(p.id, from.id, parent, Some(&name))?;
+        let db = store.db();
+        store.note(&db, p.id, "copy", &store.get(&db, id)?, "", 0);
         return done(new);
     }
     let db = store.db();
@@ -150,10 +155,10 @@ fn carry(store: &Store, p: &Person, r: &Request) -> Result<Reply> {
         Some(o) if !o.dir && !from.dir => {
             let (at, part) = (store.path(&db, p.id, from.id)?, store.part(&format!("over-{}", from.id)));
             std::fs::rename(&at, &part)?;
-            match store.place(&db, p.id, p.id, o.parent, &o.name, &part, Some(o)) { Ok(_) => store.scan(&db, p.id, from.parent)?, Err(e) => { std::fs::rename(&part, &at)?; return Err(e) } }
+            match store.place(&db, p.id, p.id, o.parent, &o.name, &part, Some(o)) { Ok(i) => { store.scan(&db, p.id, from.parent)?; store.note(&db, p.id, "change", &i, "", 0) } Err(e) => { std::fs::rename(&part, &at)?; return Err(e) } }
         }
-        Some(o) => { remove(store, &db, o)?; store.rename(&db, &from, parent, &name)? }
-        None => store.rename(&db, &from, parent, &name)?,
+        Some(o) => { remove(store, &db, o)?; store.rename(&db, &from, parent, &name)?; files::carried(store, &db, p, &from)? }
+        None => { store.rename(&db, &from, parent, &name)?; files::carried(store, &db, p, &from)? }
     }
     done(new)
 }
