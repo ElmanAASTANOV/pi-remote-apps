@@ -44,7 +44,7 @@ Two people can't type in the same file at once. Whoever saves second gets asked 
 
 | | |
 |---|---|
-| Memory | MEMORY |
+| Memory | About 4 MB, also after thousands of visits. Measured on a virtual Pi Zero W, not yet on a real one |
 | Small pictures | The browser makes them during the upload. For files that came another way the device makes them, one after the other, with up to 100 MB for a moment |
 | Disk | 200 MB always stay free |
 
