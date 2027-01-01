@@ -1,0 +1,26 @@
+# What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
+version = "0.1.0"
+
+[de]
+about = "Dein eigener Cloud-Speicher, für alle zu Hause"
+points = [
+  "Lade Dateien im Browser hoch, teile und finde sie, oder nutze Bulud als Laufwerk",
+  "Bearbeite Word, Excel, PDF, Bilder und Text im Browser. Nichts verlässt dein Gerät",
+  "Ein Konto für jede Person, mit dem Platz, den du mit einem Regler gibst",
+  "Dateien mit echten Namen in einem Ordner deiner Wahl. Läuft auf dem ersten Pi Zero W",
+]
+changes = [
+  "Die erste Version",
+]
+
+[az]
+about = "Evdə hamı üçün öz bulud yaddaşınız"
+points = [
+  "Faylları brauzerdə yükləyin, paylaşın və tapın, ya da Bulud-dan disk kimi istifadə edin",
+  "Word, Excel, PDF, şəkil və mətni brauzerdə redaktə edin. Fayllar başqa yerə getmir",
+  "Hər kəs üçün hesab, yaddaşını sürüşdürgəc ilə siz verirsiniz",
+  "Seçdiyiniz qovluqda öz adları ilə adi fayllar. İlk Pi Zero W-də işləyir",
+]
+changes = [
+  "İlk versiya",
+]

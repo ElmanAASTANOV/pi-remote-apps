@@ -90,6 +90,13 @@ jobs:
     with:
       id: picraft
       wanted: ${{ contains(needs.plan.outputs.fresh, ' picraft ') }}
+  bulud:
+    name: Bulud
+    needs: plan
+    uses: ./.github/workflows/program.yml
+    with:
+      id: bulud
+      wanted: ${{ contains(needs.plan.outputs.fresh, ' bulud ') }}
   speed-test:
     name: Speed Test
     needs: plan
@@ -99,7 +106,7 @@ jobs:
       wanted: ${{ contains(needs.plan.outputs.fresh, ' speed-test ') }}
   publish:
     name: Sign and publish
-    needs: [plan, stoker, flue, database-viewer, webhook-catcher, uptime, karvan, ulduz, picraft, speed-test]
+    needs: [plan, stoker, flue, database-viewer, webhook-catcher, uptime, karvan, ulduz, picraft, bulud, speed-test]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.fresh != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -124,7 +131,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FRESH: ${{ needs.plan.outputs.fresh }}
         run: |
-          for id in stoker flue database-viewer webhook-catcher uptime karvan ulduz picraft speed-test; do [ ! -e "programs/$id-arm" ] || { mkdir -p "apps/$id/pi/dist" && cp "programs/$id-arm" "programs/$id-arm64" "apps/$id/pi/dist/"; }; done
+          for id in stoker flue database-viewer webhook-catcher uptime karvan ulduz picraft bulud speed-test; do [ ! -e "programs/$id-arm" ] || { mkdir -p "apps/$id/pi/dist" && cp "programs/$id-arm" "programs/$id-arm64" "apps/$id/pi/dist/"; }; done
           gh release view store >/dev/null 2>&1 && gh release download store --pattern catalog.json --output old.json
           # shellcheck disable=SC2086
           [ -z "${FRESH// }" ] || node scripts/build.mjs $FRESH

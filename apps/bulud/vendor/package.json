@@ -1,0 +1,16 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "The libraries of others that open files in the browser. pack.mjs puts them into pi/web/vendor",
+  "dependencies": {
+    "@cantoo/pdf-lib": "2.11.1",
+    "@eigenpal/docx-editor-core": "1.9.0",
+    "@eigenpal/docx-editor-i18n": "1.9.0",
+    "@eigenpal/docx-editor-react": "1.9.0",
+    "@ironcalc/wasm-xlsx": "0.10.0",
+    "esbuild": "0.28.2",
+    "pdfjs-dist": "6.5.438",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}
