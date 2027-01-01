@@ -1,6 +1,6 @@
 [package]
 name = "database-viewer"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 description = "Reads SQLite files on a Raspberry Pi, a page at a time"
 license = "MIT"

@@ -8,7 +8,7 @@ points = [
   "Says in plain words what the result is good for, and which part is slow",
   "Keeps earlier tests, so you can compare after you move the Pi",
 ]
-version = "0.2.0"
+version = "0.2.1"
 type = "tool"
 pi-remote = "0.21.0"
 needs = []
