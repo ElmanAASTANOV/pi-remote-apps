@@ -78,8 +78,13 @@ pub fn me(store: &Store, p: &Person) -> Result<Value> {
     v["code"] = json!(p.code_on);
     v["must"] = json!(p.must);
     v["news"] = json!(store.news(&db, p.id)?);
+    v["back"] = back(&db, p)?;
     v["shared"] = json!(db.prepare_cached("SELECT count(*) FROM shares WHERE person = ?")?.query_row([p.id], |r| r.get::<_, i64>(0))?);
     Ok(v)
+}
+/// The picture that somebody chose for the first page: what of it shows, and whether it is dark there.
+fn back(db: &Connection, p: &Person) -> Result<Value> {
+    Ok(db.prepare_cached("SELECT made, x, y, dark FROM backs WHERE person = ?")?.query_row([p.id], |r| Ok(json!({ "made": r.get::<_, i64>(0)?, "x": r.get::<_, i64>(1)?, "y": r.get::<_, i64>(2)?, "dark": r.get::<_, bool>(3)? }))).optional()?.unwrap_or(Value::Null))
 }
 /// The first page, in one answer.
 fn home(store: &Store, p: &Person) -> Result<Value> {
@@ -195,6 +200,7 @@ pub fn read(store: &Store, p: &Person, r: &Request, path: &[&str]) -> Result<Rep
             return small_picture(store, r, &i, at);
         }
         (["photo", _], Some(id)) => return http::file(r, &store.own("small").join(format!("person-{id}")), "image/jpeg", &format!("\"p{id}-{}\"", r.number("v").unwrap_or(0)), FOREVER),
+        (["back"], _) => return http::file(r, &store.own("small").join(format!("back-{}", p.id)), "image/jpeg", &format!("\"b{}-{}\"", p.id, r.number("v").unwrap_or(0)), FOREVER),
         (["zip"], _) => {
             let db = store.db();
             let tops = numbers(r.get("ids")).into_iter().map(|id| store.may(&db, p.id, id, Right::Look)).collect::<Result<Vec<_>>>()?;
@@ -426,6 +432,20 @@ pub fn change(store: &Store, door: &Door, p: &Person, r: &Request, path: &[&str]
             json!({})
         }
         ("POST", ["me"], _) => { let a: About = http::json(body)?; store.db().execute("UPDATE people SET name = ?, surname = ? WHERE id = ?", params![accounts::short(&a.name), accounts::short(&a.surname), p.id])?; me(store, &accounts::by_id(store, p.id)?)? }
+        // the picture on the first page. Without a body it only moves
+        ("PUT" | "POST", ["me", "back"], _) => {
+            let at = |name| r.number(name).unwrap_or(50).clamp(0, 100);
+            if r.method == "PUT" {
+                let b = http::bytes(body, 900 << 10)?;
+                if !b.starts_with(&[0xff, 0xd8, 0xff]) { return bad("This is no picture") }
+                fs::write(store.own("small").join(format!("back-{}", p.id)), b)?;
+                store.db().execute("INSERT OR REPLACE INTO backs (person, made, x, y, dark) VALUES (?, ?, 50, 50, 0)", [p.id, now()])?;
+            }
+            let db = store.db();
+            db.execute("UPDATE backs SET x = ?, y = ?, dark = ? WHERE person = ?", params![at("x"), at("y"), r.number("dark") == Some(1), p.id])?;
+            json!({ "back": back(&db, p)? })
+        }
+        ("DELETE", ["me", "back"], _) => { let _ = fs::remove_file(store.own("small").join(format!("back-{}", p.id))); store.db().execute("DELETE FROM backs WHERE person = ?", [p.id])?; json!({ "back": null }) }
         ("POST", ["me", "looked"], _) => { store.db().execute("INSERT INTO looks (person, made) VALUES (?1, max(?2, (SELECT coalesce(max(made), 0) FROM acts))) ON CONFLICT (person) DO UPDATE SET made = ?2", [p.id, now()])?; json!({}) }
         ("POST", ["me", "language"], _) => { let s: Says = http::json(body)?; if !["", "en", "de", "az"].contains(&s.language.as_str()) { return bad("Nobody knows this language") } store.db().execute("UPDATE people SET language = ? WHERE id = ?", params![s.language, p.id])?; json!({}) }
         ("PUT", ["me", "photo"], _) => {

@@ -97,6 +97,7 @@ impl Store {
             CREATE INDEX IF NOT EXISTS acts_item ON acts (item, made);
             CREATE INDEX IF NOT EXISTS acts_whom ON acts (whom, made) WHERE whom > 0;
             CREATE TABLE IF NOT EXISTS looks (person INTEGER PRIMARY KEY REFERENCES people ON DELETE CASCADE, made INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS backs (person INTEGER PRIMARY KEY REFERENCES people ON DELETE CASCADE, made INTEGER NOT NULL, x INTEGER NOT NULL, y INTEGER NOT NULL, dark INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS uploads (id INTEGER PRIMARY KEY AUTOINCREMENT, person INTEGER NOT NULL REFERENCES people ON DELETE CASCADE, parent INTEGER NOT NULL, owner INTEGER NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, changed INTEGER NOT NULL, instead INTEGER NOT NULL DEFAULT 0, made INTEGER NOT NULL);")?;
         fs::set_permissions(data.join("bulud.db"), fs::Permissions::from_mode(0o600))?;
         let store = Store { db: Mutex::new(db), base: RwLock::new(base) };
@@ -475,7 +476,7 @@ impl Store {
         for v in db.prepare("SELECT id FROM versions WHERE owner = ?")?.query_map([id], |r| r.get::<_, i64>(0))?.flatten().collect::<Vec<_>>() { self.drop_version(&db, v)? }
         db.execute("DELETE FROM people WHERE id = ?", [id])?;
         t.commit()?;
-        let _ = fs::remove_file(self.own("small").join(format!("person-{id}")));
+        for what in ["person", "back"] { let _ = fs::remove_file(self.own("small").join(format!("{what}-{id}"))); }
         Ok(())
     }
 }
