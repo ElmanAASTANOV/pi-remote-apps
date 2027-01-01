@@ -69,9 +69,10 @@ export function readApp(id, from = path.join(APPS, id)) {
   need(pointsOk(app.points), 'points has to have 1 to 4 lines of up to 90 letters that say what the app is good for')
   if (app.opens !== undefined) need(hasWindow(app) && Array.isArray(app.opens) && app.opens.length >= 1 && app.opens.length <= 10 && app.opens.every((e) => /^[a-z0-9]{1,12}$/.test(e)), 'opens has to list the endings of files that Files opens with the app, such as ["db", "sqlite"]')
   if (app.type === 'service') {
-    const { port, memory_limit_mb: most, ...more } = app.service ?? {}
+    const { port, memory_limit_mb: most, copies, ...more } = app.service ?? {}
     need(Number.isInteger(port) && port >= 1024 && port <= 65535, 'port of [service] has to be a number from 1024 to 65535')
     need(Number.isInteger(most) && most >= 4 && most <= 256, 'memory_limit_mb of [service] has to be a number from 4 to 256. Stoker starts the program again above it')
+    need(copies === undefined || copies === true, 'copies of [service] can only be true. Leave it out for a program that runs only once')
     need(!Object.keys(more).length, `[service] has “${Object.keys(more)[0]}”, which nobody knows`)
     need(app.needs?.includes('stoker'), 'a service runs through Stoker, so needs has to list "stoker"')
     need(id.length <= 28, 'the name of a service may have up to 28 letters, since its user on the Pi is called after it')

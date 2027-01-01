@@ -93,6 +93,7 @@ const HERE: Record<string, (r: any) => unknown> = {
   },
   service: async ({ to }) => {
     if (to === 'address') return log('Pi Remote opens the form for a web address')
+    if (to === 'instances') return log('Pi Remote opens Service Manager, at the number of copies')
     return took(await (await fetch('/program/service', { method: 'POST', body: JSON.stringify({ to }) })).json())
   },
   pick: async ({ title, path, ending }) => {
