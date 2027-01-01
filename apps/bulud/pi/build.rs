@@ -2,7 +2,7 @@
 use std::{env, fmt::Write as _, fs, io::Write as _, path::Path};
 
 /// The page itself: one scope, in this order. Everything else is loaded only when somebody opens such a file.
-const SCRIPTS: [&str; 16] = ["texts.js", "base.js", "icons.js", "parts.js", "sign.js", "send.js", "preview.js", "list.js", "home.js", "folder.js", "photos.js", "activity.js", "share.js", "mine.js", "open.js", "main.js"];
+const SCRIPTS: [&str; 17] = ["texts.js", "base.js", "icons.js", "parts.js", "sign.js", "send.js", "preview.js", "list.js", "filter.js", "home.js", "folder.js", "photos.js", "activity.js", "share.js", "mine.js", "open.js", "main.js"];
 /// Modules of our own, each for one kind of file.
 const TOOLS: [&str; 9] = ["picture", "pdf", "word", "sheet", "text", "csv", "json", "qr", "preview"];
 

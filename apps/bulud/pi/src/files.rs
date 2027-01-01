@@ -20,6 +20,8 @@ pub fn kind(name: &str) -> &'static str {
 const SHUT: &str = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'";
 fn hand_out(r: &Request, i: &Item, path: &std::path::Path) -> Result<Reply> {
     let save = r.get("save").is_some();
+    // somebody who reads a file in parts shall not get parts of two different ones
+    if r.range.is_some() && r.if_range.is_none() && r.get("v").is_some_and(|v| i64::from_str_radix(&v, 36) != Ok(i.changed)) { return Ok(Reply::text("412 Precondition Failed", "The file has changed.")) }
     Ok(http::file(r, path, kind(&i.name), &i.tag(), ASK)?.with("Content-Security-Policy", SHUT)
         .with("Content-Disposition", &format!("{}; filename*=UTF-8''{}", if save { "attachment" } else { "inline" }, http::escaped(&i.name).replace('/', "%2F"))))
 }

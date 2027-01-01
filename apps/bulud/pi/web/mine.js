@@ -50,7 +50,7 @@ async function profilePage(at) {
   busy(form, async () => { S.me = { ...S.me, ...await post("me", { name: name.input.value, surname: surname.input.value }) }; tell(t("saved")); shell(); page.refresh(); });
   const put = async b => { S.me.photo = (await api("me/photo", b ? { method: "PUT", body: b } : { method: "DELETE" })).photo; shell(); page.refresh?.(); };
   const photo = () => chooseFiles({ accept: "image/*" }, tries(async ([file]) => { const b = await square(file); if (!b) throw new Trouble("invalid", t("photo.bad")); await put(b); }));
-  const remove = tries(async () => { const old = await (await fetch(`/api/photo/${me.id}?v=${me.photo}`)).blob(); await put(); tell(t("photo.removed"), { label: t("undo"), run: tries(() => put(old)) }); });
+  const remove = tries(async () => { const old = await (await fetch(`/api/photo/${me.id}?v=${me.photo}`)).blob(); await put(); tell(t("photo.removed"), { sign: "camera", label: t("undo"), run: tries(() => put(old)) }); });
   const line = (sign, name, text, what) => h("li", null, icon(sign, 21), h("span.grow", null, h("b", null, name), h("small.dim", null, text)), what);
   fill(at, h("section.who", null, h("span.photo", null, h("button.pic", { type: "button", tabindex: "-1", "aria-hidden": "true", onclick: photo }, face(me, 132)), me.photo > 0 && round("trash", t("photo.remove"), remove, { class: "round off" }), round("camera", t("photo.change"), photo)), h("div.grow", null, h("h1", null, fullName(me)), h("p.dim", null, me.username))),
     h("div.two", null, h("section", null, h("h2", null, t("profile.about")), form),
@@ -66,7 +66,7 @@ async function square(file) { try { const im = await createImageBitmap(file), s 
 const passwordDialog = () => dialog(t("password.change"), (close, form) => {
   const old = field(t("password.old"), { type: "password", autocomplete: "current-password", required: true }), w = newPassword(t("password.new"));
   const all = [h("input", { type: "text", autocomplete: "username", value: S.me.username, hidden: true }), old, w.parts, h("small.dim", null, t("password.others")), answers(button(t("cancel"), () => close(), { quiet: true }), button(t("save"), null, { main: true, type: "submit" }))];
-  setTimeout(() => busy(form, async () => { await post("me/password", { old: old.input.value, new: w.check() }); close(); tell(t("password.changed")); }));
+  setTimeout(() => busy(form, async () => { await post("me/password", { old: old.input.value, new: w.check() }); close(); tell(t("password.changed"), { sign: "key" }); }));
   return all;
 }, { sign: "key" });
 async function codeDialog(on) {

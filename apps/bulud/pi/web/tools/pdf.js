@@ -2,26 +2,42 @@
 const COLORS = ["#111111", "#1d4f9e", "#c2362f", "#1c7a55"], MARKS = ["#ffe629", "#8ce99a", "#80cbff", "#ff9ec7"];
 export async function open(kit, item, box, o) {
   const { h, t, fill, icon, round, button } = kit;
-  const [{ core, parts }, first] = await Promise.all([kit.load("pdf.js"), o.bytes()]);
+  const { core, parts } = await kit.load("pdf.js");
   kit.style("pdf.css");
   core.GlobalWorkerOptions.workerSrc = kit.FILES["pdf-worker.js"];
   const lib = await parts(), E = core.AnnotationEditorType, P = core.AnnotationEditorParamsType;
-  let bytes = new Uint8Array(first), file, task, viewer, bus, stop, tool = null, password = "", number = 1, quiet = false, scale = null;
+  // `bytes` stays empty while the device has only parts of the file
+  let bytes = null, file, task, viewer, bus, stop, tool = null, password = "", number = 1, quiet = false, scale = null;
   // it opens for reading. `kept` is what the device has, for those who leave the editing without saving
-  let editing = false, kept = bytes, sent = bytes;
+  let editing = false, kept = null, sent = null;
   const pens = { text: { color: COLORS[0], size: 14 }, draw: { color: COLORS[1], size: 2 }, mark: { color: MARKS[0], size: 12 } };
 
-  const start = data => core.getDocument({ data: data.slice(), standardFontDataUrl: "/a/v/", wasmUrl: "/a/v/", isEvalSupported: false });
+  // the first page shows as soon as its part is here, and the rest follows while somebody reads. Of very large files it gets only what is looked at
+  const part = () => ({ url: o.url, rangeChunkSize: 131072, disableStream: item.size > 3e5, disableAutoFetch: item.size > 3e7 });
+  const start = data => core.getDocument({ ...(data ? { data: data.slice() } : part()), standardFontDataUrl: "/a/v/", wasmUrl: "/a/v/", isEvalSupported: false });
   async function read() {
-    await task?.destroy();
+    // the old one stays open until the new one is ready, because its pages still show
+    const old = task;
     task = start(bytes);
+    if (!bytes) task.onProgress = e => o.way.step(e.loaded, item.size);
     task.onPassword = async (give, why) => {
       if (password && why !== core.PasswordResponses.INCORRECT_PASSWORD) return give(password);
       const word = await kit.askText(t("pdf.password"), t("password"), "", t("open"));
       word ? give(password = word) : o.leave && task.destroy();
     };
-    file = await task.promise;
+    try {
+      file = await task.promise;
+      // else the viewer asks for the beginning of every page before it shows the first one
+      if (!bytes) file.loadingParams.disableAutoFetch = true;
+    }
+    catch (e) {
+      if (bytes || e.name === "PasswordException" || task.destroyed) throw e;
+      // somebody changed it meanwhile, or its parts did not come
+      bytes = kept = sent = new Uint8Array(await o.bytes());
+      return await read();
+    } finally { old?.destroy(); }
   }
+  const whole = async () => { const now = file; if (!bytes) { const b = await now.getData(); if (now === file) bytes = kept = sent = b; return b; } return bytes; };
   const pageBox = h("input", { inputmode: "numeric", "aria-label": t("pdf.page"), onfocus: e => e.target.select(), onchange: e => { const n = +e.target.value; if (n >= 1 && n <= file.numPages) viewer.currentPageNumber = n; else e.target.value = number; } });
   const many = h("span.dim"), low = h("div.float", null, pageBox, many, round("zoomout", t("zoom.out"), () => viewer.decreaseScale()), round("zoomin", t("zoom.in"), () => viewer.increaseScale()), round("fit", t("zoom.fit"), () => (viewer.currentScaleValue = "page-width")));
   const hold = h("div.pdf-hold", { tabindex: "0" }, h("div.pdfViewer")), pane = h("div.pdf", null, hold, low);
@@ -51,7 +67,7 @@ export async function open(kit, item, box, o) {
     if (viewer.annotationEditorMode === E.NONE || viewer.annotationEditorMode === E.DISABLE) return;
     await Promise.race([new Promise(ok => { bus.on("annotationeditormodechanged", ok, { once: true }); viewer.annotationEditorMode = { mode: E.NONE }; }), new Promise(ok => setTimeout(ok, 1500))]);
   }
-  async function made() { await finish(); if (!file.annotationStorage.size) return bytes; return new Uint8Array(await file.saveDocument()); }
+  async function made() { await finish(); if (!file.annotationStorage.size) return whole(); return new Uint8Array(await file.saveDocument()); }
   function pen() {
     const set = (type, value) => bus.dispatch("switchannotationeditorparams", { source: null, type, value });
     if (tool === "text") { set(P.FREETEXT_COLOR, pens.text.color); set(P.FREETEXT_SIZE, pens.text.size); }
@@ -141,9 +157,10 @@ export async function open(kit, item, box, o) {
   }
 
   await read();
-  fill(box, pane);
+  box.prepend(pane);
   pane.append(row);
   paint(); bar();
+  bus.on("pagerendered", () => o.way.el.remove(), { once: true });
   return {
     async save() { quiet = true; try { bytes = sent = await made(); tool = null; bar(); } finally { setTimeout(() => (quiet = false), 50); } return new Blob([bytes], { type: "application/pdf" }); },
     saved() { kept = sent; },

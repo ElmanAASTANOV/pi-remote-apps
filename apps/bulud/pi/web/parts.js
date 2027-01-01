@@ -18,27 +18,38 @@ const spinner = () => h("i.spinner", { role: "status", "aria-label": t("loading"
 const fail = (e, again) => empty("warn", t("error.title"), e.message, again && button(t("again"), again));
 
 /// A short message at the bottom.
-function tell(text, { bad, label, run } = {}) {
-  let box = $("#tell") ?? document.body.appendChild(h("div", { id: "tell", "aria-live": "polite" }));
-  const one = h(`div.note${bad ? ".bad" : ""}`, null, h("span", null, text), label && h("button", { type: "button", onclick() { one.remove(); run(); } }, label));
+/// The things themselves, at most three, as a small fan.
+const fan = items => h("span.fan", { "aria-hidden": "true", style: { "--more": Math.min(3, items.length) - 1 } }, items.slice(-3).map((i, n, all) => h("span.leaf", { "data-id": i.id, style: { "--n": n - (all.length - 1) / 2 } }, thumb(i))));
+/// Says that something is done. With `label` and `run` one can take it back, as long as the line below runs.
+function tell(text, { bad, label, run, sign, items = [] } = {}) {
+  let box = $("#tell") ?? document.body.appendChild(h("div", { id: "tell", "aria-live": "polite", popover: "manual" }));
+  for (const old of [...box.children]) if (old.dataset.text === text) old.remove();
+  const long = label ? 9000 : bad ? 7000 : 4500, gone = () => { clearTimeout(timer); one.remove(); if (!box.children.length) box.remove(); };
+  const one = h(`div.note${bad ? ".bad" : ""}`, { "data-text": text, onpointerenter() { clearTimeout(timer); left -= performance.now() - since; }, onpointerleave: () => go() },
+    items.length ? fan(items) : h("span.mark-it", null, icon(bad ? "warn" : sign ?? "check", 20, 2.2)), h("span.says", null, text), label && h("button.tile", { type: "button", onclick() { gone(); run(); } }, icon("undo", 20), h("span", null, label)), round("x", t("close"), gone), label && h("i.left", { style: { "animation-duration": long + "ms" } }));
+  let left = long, since = 0, timer;
+  const go = () => { since = performance.now(); timer = setTimeout(gone, Math.max(800, left)); };
   box.append(one);
   while (box.children.length > 3) box.firstChild.remove();
-  setTimeout(() => one.remove(), label ? 9000 : 5000);
+  // above a window that is open, too
+  if (box.showPopover && (!box.matches(":popover-open") || $("dialog[open]"))) { if (box.matches(":popover-open")) box.hidePopover(); box.showPopover(); }
+  go();
 }
 const tries = run => async (...a) => { try { return await run(...a); } catch (e) { if (e.name !== "AbortError") { console.error(e); tell(e.message, { bad: true }); } } };
 async function copyText(text, el) {
   try { await navigator.clipboard.writeText(text); }
   catch { const a = h("textarea", { style: { position: "fixed", opacity: 0 } }); a.value = text; (el?.closest("dialog") ?? document.body).append(a); a.select(); document.execCommand("copy"); a.remove(); } // plain http has no clipboard
-  tell(t("copied"));
+  tell(t("copied"), { sign: "copy" });
 }
 
 /// A dialog gives what `close` was called with, or null.
-function dialog(title, make, { wide, sign, bad } = {}) {
+/// `ask` is for the short questions. They look like the bar for chosen things, and `items` are what it is about.
+function dialog(title, make, { wide, sign, bad, ask, items = [] } = {}) {
   return new Promise(done => {
     let answer = null;
     const close = v => { answer = v; el.close(); };
-    const el = h(`dialog${wide ? ".wide" : ""}`, { "aria-label": title, onclose() { el.remove(); done(answer); }, onclick(e) { if (e.target === el) el.close(); } });
-    const form = h("form", { method: "dialog", onsubmit: e => e.preventDefault() }, h("header", null, sign && h(`span.sign${bad ? ".bad" : ""}`, null, icon(sign, 22)), h("h2", null, title), round("x", t("close"), () => el.close(), { class: "round shut" })));
+    const el = h(`dialog${wide ? ".wide" : ""}${ask ? ".ask" : ""}`, { "aria-label": title, onclose() { el.remove(); done(answer); }, onclick(e) { if (e.target === el) el.close(); } });
+    const form = h("form", { method: "dialog", onsubmit: e => e.preventDefault() }, h("header", null, items.length ? fan(items) : sign && h(`span.sign${bad ? ".bad" : ""}`, null, icon(sign, 22)), h("h2", null, title), round("x", t("close"), () => el.close(), { class: "round shut" })));
     form.append(...[make(close, form)].flat(3).filter(c => c != null && c !== false));
     el.append(form);
     document.body.append(el);
@@ -48,7 +59,7 @@ function dialog(title, make, { wide, sign, bad } = {}) {
   });
 }
 const answers = (...b) => h("footer", null, b);
-const sure = (title, text, yes, { bad = true, sign = "trash", other } = {}) => dialog(title, close => [h("p", null, text), answers(button(t("cancel"), () => close(false), { quiet: true }), other && button(other, () => close("other")), h(`button.key.main${bad ? ".danger" : ""}`, { type: "button", autofocus: true, onclick: () => close(true) }, yes))], { sign, bad });
+const sure = (title, text, yes, { bad = true, sign = "trash", other, items } = {}) => dialog(title, close => [h("p", null, text), answers(button(t("cancel"), () => close(false), { quiet: true }), other && button(other, () => close("other")), h(`button.key.main${bad ? ".danger" : ""}`, { type: "button", autofocus: true, onclick: () => close(true) }, yes))], { sign, bad, items, ask: true });
 function askText(title, label, value, yes, { select } = {}) {
   return dialog(title, (close, form) => {
     const f = field(label, { value, maxlength: 250, autofocus: true });

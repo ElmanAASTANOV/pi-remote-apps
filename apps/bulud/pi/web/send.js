@@ -58,7 +58,7 @@ async function sendOne(job) {
   } catch (e) {
     if (e.word !== "exists" || job.choice) throw e;
     const c = sending.all ?? await chooseSame(job);
-    if (!c) throw Object.assign(new Error("skipped"), { name: "AbortError" });
+    if (c === "skip") throw Object.assign(new Error("skipped"), { name: "AbortError" });
     job.choice = c; job.done = 0; job.now = 0;
   }
   job.item = item;
@@ -75,9 +75,9 @@ const chooseSame = job => (asking = asking.then(async () => {
   if (sending.all) return sending.all;
   const all = h("input", { type: "checkbox" });
   const c = await dialog(t("same.title"), close => [h("p", null, t("same.text", { name: job.name })), sending.list.some(j => j !== job && (!j.state || j.state === "runs")) && h("label.check", null, all, h("span", null, t("same.all"))),
-    answers(button(t("skip"), () => close(null), { quiet: true }), button(t("same.both"), () => close("both")), button(t("same.replace"), () => close("replace"), { main: true }))], { sign: "copy" });
-  if (all.checked && c) sending.all = c;
-  return c;
+    answers(button(t("skip"), () => close(null), { quiet: true }), button(t("same.both"), () => close("both")), button(t("same.replace"), () => close("replace"), { main: true }))], { sign: "copy", ask: true });
+  if (all.checked) sending.all = c ?? "skip";
+  return c ?? "skip";
 }));
 function pump() {
   while (sending.running < 2) {
@@ -126,7 +126,7 @@ const send = tries(async (files, parent) => {
   sending.shut = false;
   pump();
 });
-const tooLarge = (files, size, room) => dialog(files.length === 1 ? t("large.one") : t("large.many"), close => [h("p", null, files.length === 1 ? t("large.text", { name: files[0][0].name, size: bytes(size), room: bytes(Math.max(0, room)) }) : t("large.textMany", { size: bytes(size), room: bytes(Math.max(0, room)) })), h("span.meter.two", { "aria-hidden": "true" }, h("i", { style: { width: 100 * S.me.used / (S.me.used + size) + "%" } }), h("i.high", { style: { width: 100 * size / (S.me.used + size) + "%" } })), answers(button(t("cancel"), () => close(), { quiet: true }), button(t("large.look"), () => { close(); go("/space"); }, { main: true }))], { sign: "gauge" });
+const tooLarge = (files, size, room) => dialog(files.length === 1 ? t("large.one") : t("large.many"), close => [h("p", null, files.length === 1 ? t("large.text", { name: files[0][0].name, size: bytes(size), room: bytes(Math.max(0, room)) }) : t("large.textMany", { size: bytes(size), room: bytes(Math.max(0, room)) })), h("span.meter.two", { "aria-hidden": "true" }, h("i", { style: { width: 100 * S.me.used / (S.me.used + size) + "%" } }), h("i.high", { style: { width: 100 * size / (S.me.used + size) + "%" } })), answers(button(t("cancel"), () => close(), { quiet: true }), button(t("large.look"), () => { close(); go("/space"); }, { main: true }))], { sign: "gauge", ask: true });
 const pick = (parent, folder) => chooseFiles({ multiple: true, webkitdirectory: folder }, files => send(files.map(f => [f, folder ? f.webkitRelativePath.split("/").slice(0, -1).join("/") : ""]), parent));
 /// Files and folders that somebody drops on the page.
 async function dropped(data) {

@@ -13,6 +13,8 @@ function shell() {
     h("div", { id: "body" }, h("header", { id: "top" }, h("a.brand", { href: "/", "aria-label": "Bulud" }, mark(34)), search, h("span.grow"), h("a.me", { href: "/profile", "aria-label": t("profile") }, face(me, 42))), at),
     h("nav", { id: "tabs", "aria-label": t("menu") }, MENU.slice(0, 4).map(([sign, href, name]) => h("a", { href, "data-page": href }, icon(sign, 22), h("span", null, t(name + ".tab")))), h("button", { type: "button", onclick: e => menu([...MENU.slice(4).map(([sign, href, name]) => ({ sign, label: t(name), run: () => go(href) })), { sign: "gauge", label: t("space"), run: () => go("/space") }], e.currentTarget) }, icon("more", 22), h("span", null, t("more"))))),
     $("#sending"), $("#tell"), $(".viewer"));
+  // what is moved on the page comes off its top layer
+  const said = $("#tell"); if (said?.showPopover && !said.matches(":popover-open")) said.showPopover();
   paintMe(); markMenu();
 }
 function paintMe() { const at = $("#side .space"), me = S.me; if (!at || !me) return; const free = Math.max(0, Math.min(me.most - me.used, me.disk ?? Infinity)); fill(at, h("b", null, t("free", { size: bytes(free) })), meter(me.used / me.most, t("space.used", { used: bytes(me.used), most: bytes(me.most) })), h("small.dim", null, t("space.used", { used: bytes(me.used), most: bytes(me.most) }))); }

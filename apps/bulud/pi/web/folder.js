@@ -1,7 +1,5 @@
 // ---- a folder, and the other pages that are lists ----
 const title = (text, ...more) => h("header.title", null, h("h1.grow.one", null, text), more);
-const viewButtons = () => h("span.views", null, round("sort", t("order"), e => menu(Object.keys(ORDERS).map(o => ({ label: t("order." + o), on: memory.get("order", "name") === o, run() { memory.set("order", o); page.refresh(); } })), e.currentTarget)),
-  round(memory.get("view", "cards") === "cards" ? "list" : "grid", t(memory.get("view", "cards") === "cards" ? "view.lines" : "view.cards"), () => { memory.set("view", memory.get("view", "cards") === "cards" ? "lines" : "cards"); page.refresh(); }));
 async function folderPage(at, id) {
   const f = await api(`folder/${id}`);
   arrange(f.items);
@@ -11,7 +9,7 @@ async function folderPage(at, id) {
   fill(at,
     here && h("nav.way", { "aria-label": t("way") }, h("a", { href: top.href, ...(!f.owner && dropHere(() => 0)) }, top.name), f.path.slice(0, -1).map(p => [icon("right", 15), h("a", { href: `/folder/${p.id}`, ...dropHere(() => p.id) }, p.name)])),
     title(here?.name ?? t("files"), f.owner && h("span.owner", null, face(f.owner, 30), h("small.dim", null, t("from", { name: fullName(f.owner) }))), viewButtons(), here && f.own && round("share", t("share"), () => shareDialog({ id, name: here.name, dir: true })), f.change && addButtons(id)),
-    f.items.length ? collection(f.items, { change: f.change, own: f.own, items: f.items }) : empty("folder", t("folder.empty"), f.change ? t("folder.emptyText") : null));
+    f.items.length ? filtered(f.items, { change: f.change, own: f.own }) : empty("folder", t("folder.empty"), f.change ? t("folder.emptyText") : null));
 }
 const addButtons = id => h("span.adds", null, button(t("new"), e => newMenu(id, e.currentTarget), { sign: "plus" }), button(t("upload"), e => menu([{ sign: "file", label: t("upload.files"), run: () => pick(id) }, !narrow.matches && { sign: "folder", label: t("upload.folder"), run: () => pick(id, true) }], e.currentTarget), { sign: "upload", main: true }));
 /// Where new things go from this page: the folder that shows, or the top one. Null if this person may not add anything there.
@@ -56,12 +54,12 @@ addEventListener("keydown", e => {
   const id = place();
   if (id != null) { e.preventDefault(); run(id); }
 });
-const emptyTrash = tries(async () => { if (await sure(t("trash.empty.title"), t("delete.text"), t("trash.empty.do"))) { await act("empty"); chosen.clear(); page.refresh(); refreshMe(); } });
+const emptyTrash = tries(async () => { if (await sure(t("trash.empty.title"), t("delete.text"), t("trash.empty.do"), { items: page.items ?? [] })) { await act("empty"); chosen.clear(); page.refresh(); refreshMe(); } });
 const listPage = (path, name, sign, o) => async at => {
   const items = await api(path);
-  fill(at, title(t(name), o?.buttons?.(items)), o?.note && items.length > 0 && h("p.dim.lead", null, t(o.note)), items.length ? collection(items, { way: true, lines: true, change: true, items, ...o }) : empty(sign, t(name + ".empty"), t(name + ".emptyText")));
+  fill(at, title(t(name), o?.sift && items.length > 1 && h("span.views", null, filterButton()), o?.buttons?.(items)), o?.note && items.length > 0 && h("p.dim.lead", null, t(o.note)), items.length ? (o?.sift ? filtered : collection)(items, { way: true, lines: true, change: true, items, ...o }) : empty(sign, t(name + ".empty"), t(name + ".emptyText")));
 };
-const starredPage = listPage("starred", "starred", "star");
+const starredPage = listPage("starred", "starred", "star", { sift: true });
 const trashPage = listPage("trash", "trash", "trash", { trash: true, way: false, note: "trash.note", buttons: items => items.length > 0 && button(t("trash.empty.do"), emptyTrash, { sign: "trash", bad: true }) });
 async function sharedPage(at) {
   const items = await api("shared");
@@ -72,5 +70,5 @@ async function sharedPage(at) {
 async function searchPage(at) {
   const q = new URLSearchParams(location.search).get("q") ?? "";
   const items = q.trim() ? await api(`search?q=${encodeURIComponent(q)}`) : [];
-  fill(at, title(t("search.title", { q })), items.length ? collection(items, { way: true, lines: true, change: true, items }) : empty("search", t("search.none"), t("search.noneText")));
+  fill(at, title(t("search.title", { q }), items.length > 1 && h("span.views", null, filterButton())), items.length ? filtered(items, { way: true, lines: true, change: true }) : empty("search", t("search.none"), t("search.noneText")));
 }
