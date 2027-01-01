@@ -1,6 +1,6 @@
 // ---- the parts that every page is made of ----
 const mark = size => h("img.mark", { src: $("link[rel=icon]").href, width: size, height: size, alt: "" });
-const button = (label, onclick, { sign, main, quiet, bad, type = "button", ...more } = {}) => h(`button.key${main ? ".main" : ""}${quiet ? ".quiet" : ""}${bad ? ".bad" : ""}`, { type, onclick, ...more }, sign && icon(sign, 18, main ? 2 : 1.7), label && h("span", null, label));
+const button = (label, onclick, { sign, main, quiet, bad, type = "button", ...more } = {}) => h(`button.key${main ? ".main" : ""}${quiet ? ".quiet" : ""}${bad ? ".bad" : ""}`, { type, onclick, "aria-label": sign && label || null, ...more }, sign && icon(sign, 18, main ? 2 : 1.7), label && h("span", null, label));
 const round = (sign, label, onclick, more) => h("button.round", { type: "button", "aria-label": label, title: label, onclick, ...more }, icon(sign));
 const initials = p => ((p.name?.[0] ?? "") + (p.surname?.[0] ?? "") || p.username.slice(0, 2)).toLocaleUpperCase(lang);
 const face = (p, size = 36) => h("span.face", { style: { width: size + "px", height: size + "px", "font-size": size * 0.36 + "px" }, title: fullName(p) }, p.photo ? h("img", { src: `/api/photo/${p.id}?v=${p.photo}`, alt: "", loading: "lazy" }) : initials(p));

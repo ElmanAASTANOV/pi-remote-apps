@@ -4,7 +4,7 @@ use std::{env, fmt::Write as _, fs, io::Write as _, path::Path};
 /// The page itself: one scope, in this order. Everything else is loaded only when somebody opens such a file.
 const SCRIPTS: [&str; 15] = ["texts.js", "base.js", "icons.js", "parts.js", "sign.js", "send.js", "preview.js", "list.js", "home.js", "folder.js", "photos.js", "share.js", "mine.js", "open.js", "main.js"];
 /// Modules of our own, each for one kind of file.
-const TOOLS: [&str; 7] = ["picture", "pdf", "word", "sheet", "text", "qr", "preview"];
+const TOOLS: [&str; 9] = ["picture", "pdf", "word", "sheet", "text", "csv", "json", "qr", "preview"];
 
 fn hash(b: &[u8]) -> u64 { b.iter().fold(0xcbf29ce484222325, |h, x| (h ^ *x as u64).wrapping_mul(0x100000001b3)) }
 fn gzip(b: &[u8]) -> Vec<u8> {

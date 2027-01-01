@@ -37,6 +37,8 @@ function newThings(id, all) {
     { sign: "text", kind: "word", label: t("new.word"), run: file(t("new.word"), t("new.wordName") + ".docx", async () => (await load("word")).blank(KIT)) },
     { sign: "sheet", kind: "sheet", label: t("new.sheet"), run: file(t("new.sheet"), t("new.sheetName") + ".xlsx", async () => (await load("sheet")).blank(KIT)) },
     { sign: "code", label: t("new.text"), run: file(t("new.text"), t("new.textName") + ".txt", async () => "") },
+    { sign: "sheet", kind: "csv", label: t("new.csv"), run: file(t("new.csv"), t("new.sheetName") + ".csv", async () => "") },
+    { sign: "braces", label: t("new.json"), run: file(t("new.json"), t("new.jsonName") + ".json", async () => "{}\n") },
   ];
 }
 const newMenu = (id, at) => menu(newThings(id), at);

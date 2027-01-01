@@ -1,6 +1,12 @@
 // ---- looking at a file, and changing it ----
 /// What the tools for each kind of file may use.
-const KIT = { h, $, $$, t, icon, button, round, field, menu, chooseFiles, dialog, answers, askText, sure, tell, tries, fill, clamp, night, narrow, calm, num, bytes, load, style, FILES, spinner, toggle, api, zip: zipFiles, unzip, get lang() { return lang; }, get me() { return S.me; } };
+const KIT = { h, $, $$, t, icon, textOf, button, round, field, menu, chooseFiles, dialog, answers, askText, sure, tell, tries, fill, clamp, night, narrow, calm, num, bytes, load, style, FILES, spinner, toggle, api, zip: zipFiles, unzip, get lang() { return lang; }, get me() { return S.me; } };
+/// The text of a file, whatever alphabet it was written in. `bom` goes back in front when it is saved.
+function textOf(buffer) {
+  const b = new Uint8Array(buffer), two = b[0] === 0xff && b[1] === 0xfe ? "utf-16le" : b[0] === 0xfe && b[1] === 0xff ? "utf-16be" : null;
+  if (two) return { text: new TextDecoder(two).decode(b), old: true, bom: "\ufeff" };
+  try { return { text: new TextDecoder("utf-8", { fatal: true }).decode(b), old: false, bom: b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf ? "\ufeff" : "" }; } catch { return { text: new TextDecoder("windows-1252").decode(b), old: true, bom: "" }; }
+}
 let viewing = null;
 function openFile(i, items) { viewing = { item: i, items: items.filter(x => !x.dir), ready: true }; go(`/open/${i.id}`); }
 
@@ -70,6 +76,8 @@ function viewer(item, { items = [item], guest, change = true, back } = {}) {
       else if (kind === "pdf") await use("pdf");
       else if (kind === "word") await use("word");
       else if (kind === "sheet") await use("sheet");
+      else if (kind === "csv" && i.size < 25e6) await use("csv");
+      else if (kind === "json" && i.size < 8e6) await use("json");
       else if (kind === "text" && i.size < 3e6) await use("text");
       else none(i);
     } catch (e) { if (!gone) { console.error(e); none(i, e.word === "offline" ? e.message : t("open.broken")); } }

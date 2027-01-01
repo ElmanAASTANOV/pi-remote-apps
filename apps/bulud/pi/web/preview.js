@@ -1,5 +1,5 @@
 // ---- what a file looks like, for its card. This browser draws it once, and the device keeps it for everybody ----
-const PAPER = new Set(["pdf", "word", "sheet", "text", "slides", "oldword", "oldsheet"]);
+const PAPER = new Set(["pdf", "word", "sheet", "text", "csv", "json", "slides", "oldword", "oldsheet"]);
 /// Old Office files, and packed ones, show nothing without a program of their own.
 const canDraw = i => !["folder", "zip", "file"].includes(kindOf(i)) && !/^(doc|rtf|xls|ppt)$/.test(endingOf(i.name));
 const seen = new Map(), drawing = new Map(), waiting = [];
