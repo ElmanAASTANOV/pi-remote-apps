@@ -6,7 +6,9 @@ export async function open(kit, item, box, o) {
   kit.style("pdf.css");
   core.GlobalWorkerOptions.workerSrc = kit.FILES["pdf-worker.js"];
   const lib = await parts(), E = core.AnnotationEditorType, P = core.AnnotationEditorParamsType;
-  let bytes = new Uint8Array(first), file, task, viewer, bus, stop, tool = null, password = "", number = 1, quiet = false;
+  let bytes = new Uint8Array(first), file, task, viewer, bus, stop, tool = null, password = "", number = 1, quiet = false, scale = null;
+  // it opens for reading. `kept` is what the device has, for those who leave the editing without saving
+  let editing = false, kept = bytes, sent = bytes;
   const pens = { text: { color: COLORS[0], size: 14 }, draw: { color: COLORS[1], size: 2 }, mark: { color: MARKS[0], size: 12 } };
 
   const start = data => core.getDocument({ data: data.slice(), standardFontDataUrl: "/a/v/", wasmUrl: "/a/v/", isEvalSupported: false });
@@ -30,9 +32,9 @@ export async function open(kit, item, box, o) {
     const { signal } = stop;
     bus = new lib.EventBus();
     const links = new lib.PDFLinkService({ eventBus: bus, externalLinkTarget: lib.LinkTarget.BLANK, externalLinkRel: "noopener noreferrer nofollow" });
-    viewer = new lib.PDFViewer({ container: hold, eventBus: bus, linkService: links, abortSignal: signal, annotationEditorHighlightColors: MARKS.map((c, n) => `color${n}=${c}`).join(), annotationEditorMode: o.change ? E.NONE : E.DISABLE, annotationMode: o.change ? core.AnnotationMode.ENABLE_FORMS : core.AnnotationMode.ENABLE });
+    viewer = new lib.PDFViewer({ container: hold, eventBus: bus, linkService: links, abortSignal: signal, annotationEditorHighlightColors: MARKS.map((c, n) => `color${n}=${c}`).join(), annotationEditorMode: editing ? E.NONE : E.DISABLE, annotationMode: editing ? core.AnnotationMode.ENABLE_FORMS : core.AnnotationMode.ENABLE });
     links.setViewer(viewer);
-    bus.on("pagesinit", () => { viewer.currentScaleValue = innerWidth < 760 ? "page-width" : "auto"; viewer.currentPageNumber = Math.min(number, file.numPages); many.textContent = t("pdf.of", { n: file.numPages }); pageBox.value = viewer.currentPageNumber; });
+    bus.on("pagesinit", () => { viewer.currentScaleValue = scale ?? (innerWidth < 760 ? "page-width" : "auto"); viewer.currentPageNumber = Math.min(number, file.numPages); many.textContent = t("pdf.of", { n: file.numPages }); pageBox.value = viewer.currentPageNumber; });
     bus.on("pagechanging", e => { pageBox.value = number = e.pageNumber; });
     bus.on("annotationeditormodechanged", e => { if (e.mode !== E.NONE) pen(); });
     bus.on("switchannotationeditormode", e => { viewer.annotationEditorMode = e; });
@@ -63,11 +65,26 @@ export async function open(kit, item, box, o) {
     if (tool === "picture") { viewer.annotationEditorMode = { mode: E.STAMP }; await new Promise(ok => setTimeout(ok, 80)); bus.dispatch("switchannotationeditorparams", { source: null, type: P.CREATE, value: undefined }); }
     else if (tool) viewer.annotationEditorMode = { mode: { text: E.FREETEXT, draw: E.INK, mark: E.HIGHLIGHT }[tool] };
   };
+  /// Between reading and editing, at the same place of the file.
+  async function turn(on) {
+    const [page, size] = [viewer.currentPageNumber, viewer.currentScaleValue];
+    tool = null; editing = on;
+    if (!on) await read();
+    number = page; scale = size;
+    paint(); bar();
+  }
+  async function cancel() {
+    if (o.dirty() && !await kit.sure(t("edit.lose"), t("edit.loseText"), t("edit.leave"), { sign: "warn" })) return;
+    o.drop(); bytes = kept;
+    await turn(false);
+  }
   const row = h("div.pens", { hidden: true });
   function bar() {
+    pane.classList.toggle("edits", editing);
     if (!o.change) return;
+    if (!editing) { row.hidden = true; fill(o.tools, button(t("edit"), kit.tries(() => turn(true)), { sign: "pen" })); return; }
     const one = (name, sign) => h("button.key.quiet", { type: "button", title: t("pdf." + name), "aria-pressed": String(tool === name), onclick: kit.tries(() => use(name)) }, icon(sign, 18), h("span", null, t("pdf." + name)));
-    fill(o.tools, one("text", "type"), one("draw", "draw"), one("mark", "marker"), one("picture", "photos"), h("button.key.quiet", { type: "button", title: t("pdf.pages"), onclick: kit.tries(pages) }, icon("pages", 18), h("span", null, t("pdf.pages"))), button(t("save"), () => o.save(), { main: true }));
+    fill(o.tools, one("text", "type"), one("draw", "draw"), one("mark", "marker"), one("picture", "photos"), h("button.key.quiet", { type: "button", title: t("pdf.pages"), onclick: kit.tries(pages) }, icon("pages", 18), h("span", null, t("pdf.pages"))), round("x", t("cancel"), kit.tries(cancel)), button(t("save"), kit.tries(async () => { if (await o.save()) await turn(false); }), { main: true }));
     const p = pens[tool];
     row.hidden = !p;
     if (p) fill(row, (tool === "mark" ? MARKS : COLORS).map((c, n) => h("button.dot", { type: "button", "aria-label": t("color", { n: n + 1 }), "aria-pressed": String(p.color === c), style: { "--c": c }, onclick() { p.color = c; pen(); bar(); } })), h("input", { type: "range", "aria-label": t("size"), min: tool === "text" ? 8 : 1, max: tool === "text" ? 40 : 24, value: p.size, oninput(e) { p.size = +e.target.value; pen(); } }),
@@ -128,7 +145,8 @@ export async function open(kit, item, box, o) {
   pane.append(row);
   paint(); bar();
   return {
-    async save() { quiet = true; try { bytes = await made(); tool = null; bar(); } finally { setTimeout(() => (quiet = false), 50); } return new Blob([bytes], { type: "application/pdf" }); },
+    async save() { quiet = true; try { bytes = sent = await made(); tool = null; bar(); } finally { setTimeout(() => (quiet = false), 50); } return new Blob([bytes], { type: "application/pdf" }); },
+    saved() { kept = sent; },
     close() { stop?.abort(); task?.destroy(); },
   };
 }
