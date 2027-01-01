@@ -21,6 +21,7 @@ jobs:
       karvan: ${{ steps.parts.outputs.karvan }}
       ulduz: ${{ steps.parts.outputs.ulduz }}
       picraft: ${{ steps.parts.outputs.picraft }}
+      bulud: ${{ steps.parts.outputs.bulud }}
       speed-test: ${{ steps.parts.outputs.speed-test }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,7 +39,7 @@ jobs:
         name: Which programs changed
         run: |
           files=$(git diff --name-only --no-renames HEAD^1 HEAD)
-          for id in stoker flue database-viewer webhook-catcher uptime karvan ulduz picraft speed-test; do
+          for id in stoker flue database-viewer webhook-catcher uptime karvan ulduz picraft bulud speed-test; do
             if printf '%s\n' "$files" | grep -qE "^(apps/$id/pi/|scripts/(build|test)-pi$|\.github/)"; then echo "$id=true"; else echo "$id=false"; fi
           done | tee -a "$GITHUB_OUTPUT"
   audit:
@@ -124,6 +125,13 @@ jobs:
     with:
       id: picraft
       wanted: ${{ needs.apps.outputs.picraft == 'true' }}
+  bulud:
+    name: Bulud
+    needs: [apps, audit]
+    uses: ./.github/workflows/program.yml
+    with:
+      id: bulud
+      wanted: ${{ needs.apps.outputs.bulud == 'true' }}
   speed-test:
     name: Speed Test
     needs: [apps, audit]

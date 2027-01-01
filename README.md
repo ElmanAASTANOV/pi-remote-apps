@@ -13,6 +13,7 @@ All apps in the Store of [Pi Remote](https://github.com/ElmanAASTANOV/pi-remote)
 | [Karvan](apps/karvan) | Developer tools | Sends requests from your Pi and shows the answer | A small program, only while it sends |
 | [Ulduz](apps/ulduz) | Services | Your films, for everybody at home, on every screen | A small program |
 | [Picraft](apps/picraft) | Games | A block world to build and explore together | A small program |
+| [Bulud](apps/bulud) | Services | Your own cloud drive, for everybody at home | A small program |
 | [Speed Test](apps/speed-test) | Services | Finds what is slow: internet, Wi-Fi or memory card | A small program, only while it tests |
 
 You get them in Pi Remote, with one click in the Store. There is nothing to download here.

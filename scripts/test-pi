@@ -34,6 +34,7 @@ case $id in # which tests the 32-bit one runs too
   karvan) few='sends shows says takes knows speaks guards answers' ;;
   ulduz) few='sends keeps gives chooses opens moves' ;;
   picraft) few='serves plays keeps refuses' ;;
+  bulud) few='works takes keeps shares gives' ;;
   speed-test) few='says answers tells ends waits' ;;
   *) few= ;;
 esac

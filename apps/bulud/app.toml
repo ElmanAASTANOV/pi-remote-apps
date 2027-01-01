@@ -1,0 +1,23 @@
+id = "bulud"
+name = "Bulud"
+about = "Your own cloud drive, for everybody at home"
+category = "services"
+color = "#17456e"
+points = [
+  "Upload, share and find files in any browser, or use Bulud as a drive on your computer",
+  "Edit Word, Excel, PDF, pictures and text right in the browser. Your files go nowhere else",
+  "An account for each person, with the space that you give them on a slider",
+  "Plain files with real names in a folder you choose. Runs on the first Pi Zero W",
+]
+version = "0.1.0"
+type = "service"
+pi-remote = "0.26.0"
+needs = ["stoker"]
+may = ["change:~/Bulud"]
+
+[service]
+port = 8099
+memory_limit_mb = 256
+
+[window]
+size = [900, 680]
