@@ -63,7 +63,8 @@ async function moveTo(ids, to) {
   const all = page.items ?? [], items = all.filter(i => ids.includes(i.id)), where = to === 0 ? t("files") : all.find(i => i.id === to)?.name;
   ({ ids } = await act("move", { ids, to }));
   // back means: each to where it was
-  const from = Map.groupBy(items.filter(i => ids.includes(i.id)), i => i.parent);
+  const from = new Map();
+  for (const i of items) if (ids.includes(i.id)) from.set(i.parent, [...from.get(i.parent) ?? [], i]);
   chosen.clear(); page.refresh?.();
   tell(where ? t("moved.to", { n: ids.length, where }) : t("moved", { n: ids.length }), { items, sign: "move", ...(from.size > 0 && items.every(i => !i.owner) && { label: t("undo"), run: tries(async () => { for (const [to, some] of from) await act("move", { ids: some.map(i => i.id), to }); page.refresh?.(); }) }) });
 }

@@ -1,5 +1,5 @@
 # What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
-version = "0.1.0"
+version = "0.1.1"
 
 [de]
 about = "Dein eigener Cloud-Speicher, für alle zu Hause"
@@ -10,7 +10,7 @@ points = [
   "Dateien mit echten Namen in einem Ordner deiner Wahl. Läuft auf dem ersten Pi Zero W",
 ]
 changes = [
-  "Die erste Version",
+  "Behoben: Beim Verschieben zeigten ältere Browser einen Fehler, obwohl es geklappt hat",
 ]
 
 [az]
@@ -22,5 +22,5 @@ points = [
   "Seçdiyiniz qovluqda öz adları ilə adi fayllar. İlk Pi Zero W-də işləyir",
 ]
 changes = [
-  "İlk versiya",
+  "Düzəldildi: köhnə brauzerlərdə fayl köçürəndə xəta görünürdü, halbuki fayl köçürdü",
 ]
