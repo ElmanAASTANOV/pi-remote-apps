@@ -18,13 +18,15 @@ const SYSTEM = ['stoker', 'flue']
 const TYPES = ['window', 'tool', 'service', 'system']
 /** What an app is for. Pi Remote has their names, see src/shop.ts there. One that it does not know shows only under all apps. */
 const CATEGORIES = ['services', 'productivity', 'developer', 'games']
-/** Those with a window, and those with a program of their own for each kind of Pi. */
+/** Those with a window, and those with a program of their own for each processor. */
 export const hasWindow = (app) => app.type !== 'system'
 export const hasProgram = (app) => app.type !== 'window'
+/** The processors a program is built for, and the number each has in the head of a Linux program. `amd64` is Intel and AMD. */
+export const CHIPS = { arm: 40, arm64: 183, amd64: 62 }
 const MAY = /^(?:(?:read|change):~?\/[^\n]*|people|status)$/
 /** The languages of Pi Remote besides English. The Store shows an app in the one that somebody chose there. */
 export const LANGUAGES = ['de', 'az']
-export const LIMITS = { window: 3_000_000, files: 60, icon: 20_000, picture: 90_000, program: 8_000_000 }
+export const LIMITS = { window: 3_000_000, files: 60, icon: 20_000, picture: 90_000, program: 10_000_000 }
 
 /** A link can look up a name, and so carry data out of the box. The same rule stands in src-tauri/src/closed.rs of Pi Remote. */
 export function harmless(name, text) {

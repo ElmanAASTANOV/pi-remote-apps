@@ -1,5 +1,5 @@
 # What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
-version = "0.2.0"
+version = "0.3.0"
 
 [de]
 about = "Schickt Anfragen vom Pi und zeigt die Antwort"
@@ -9,7 +9,7 @@ points = [
   "Zeigt die Antwort in Farbe und wo die Zeit geblieben ist",
 ]
 changes = [
-  "Neu: Deutsch und Aserbaidschanisch. Karvan spricht die Sprache, die du in Pi Remote gewählt hast. Das braucht Pi Remote 0.26.0",
+  "Neu: Läuft auch auf PCs und Servern mit einem Prozessor von Intel oder AMD. Das braucht Pi Remote 0.30.0",
 ]
 
 [az]
@@ -20,5 +20,5 @@ points = [
   "Cavabı rəngli göstərir, vaxtın hara getdiyini də",
 ]
 changes = [
-  "Yeni: alman və Azərbaycan dilləri. Karvan Pi Remote-da seçdiyiniz dildə danışır. Bunun üçün Pi Remote 0.26.0 lazımdır",
+  "Yeni: Intel və ya AMD prosessorlu kompüter və serverlərdə də işləyir. Bunun üçün Pi Remote 0.30.0 lazımdır",
 ]

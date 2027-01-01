@@ -1,4 +1,4 @@
-# Builds one program for both kinds of Pi and tests exactly these files. The checks and the Store both use it, so what gets
+# Builds one program for each processor and tests exactly these files. The checks and the Store both use it, so what gets
 # out is what was tested.
 name: Program
 on:
@@ -16,7 +16,7 @@ jobs:
   test:
     name: Build and test
     if: inputs.wanted
-    runs-on: ubuntu-24.04-arm # the programs are for ARM
+    runs-on: ubuntu-24.04-arm # most devices are ARM
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,3 +41,23 @@ jobs:
           path: apps/${{ inputs.id }}/pi/dist/
           if-no-files-found: error
           retention-days: 7
+  amd64:
+    name: Test on Intel and AMD
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/pi
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/${{ inputs.id }}/pi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: program-${{ inputs.id }}
+          path: apps/${{ inputs.id }}/pi/dist
+      - run: chmod +x "apps/$ID/pi/dist/"* && scripts/tell-why scripts/test-pi "$ID" # what comes back may not be run
+        env:
+          ID: ${{ inputs.id }}

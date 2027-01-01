@@ -46,8 +46,8 @@ The apps speak English, German and Azerbaijani. They take the language that you 
 |---|---|
 | `./check` | Checks all apps, or those you name |
 | `node scripts/build.mjs` | Builds the Store into `dist` |
-| `scripts/build-pi stoker` | Builds a program for both kinds of Pi. All but Stoker also need zig, and most need cargo-zigbuild |
-| `scripts/test-pi stoker` | Runs all its tests in a container. Needs Docker and an ARM computer |
+| `scripts/build-pi stoker` | Builds a program for each processor: `arm`, `arm64`, and `amd64` for Intel and AMD. All but Stoker also need zig, and most need cargo-zigbuild |
+| `scripts/test-pi stoker` | Runs all its tests in a container. Needs Docker. On ARM, it runs a few of them as on the first Pi Zero, or with `CHIP=amd64` before it as on Intel or AMD |
 
 ## How an app gets to your Pi
 

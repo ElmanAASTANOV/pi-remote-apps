@@ -364,6 +364,6 @@ fn needs_little_memory() {
         }
         println!("{name}: {:.1} MB with all it reads", most as f64 / 1000.0);
         // qemu itself needs more.
-        assert!(program().ends_with("zero") || most < 5000, "{name}: {most} kB");
+        assert!(program().ends_with("played") || most < 5000, "{name}: {most} kB");
     }
 }

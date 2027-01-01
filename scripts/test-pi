@@ -1,13 +1,22 @@
 #!/bin/sh
-# Runs all tests of a program on Linux in a container, with the finished 64-bit one. Of most programs, then
-# a few of them with the 32-bit one, on the chip of the Zero W as qemu plays it. Needs Docker, an ARM computer and
+# Runs all tests of a program on Linux in a container, with the finished 64-bit one for the processor of this computer. On
+# ARM, then a few of them with the 32-bit one of most programs, on the chip of the Zero W as qemu plays it. Needs Docker and
 # scripts/build-pi:
 #   scripts/test-pi stoker [name of a test]
+#   CHIP=amd64 scripts/test-pi karvan      on ARM, the few with the one for Intel and AMD in place of the 32-bit one
 id=$1; shift
 cd "$(dirname "$0")/../apps/$id/pi" || exit
 command -v cargo >/dev/null || PATH="$(brew --prefix rustup)/bin:$PATH"
-T=aarch64-unknown-linux-musl
-[ -x "dist/$id-arm64" ] && [ -x "dist/$id-arm" ] || { echo "Run scripts/build-pi $id first" >&2; exit 1; }
+case $(uname -m) in
+  x86_64) chip=amd64 T=x86_64-unknown-linux-musl ;;
+  *) chip=arm64 T=aarch64-unknown-linux-musl ;;
+esac
+# What qemu plays
+case $CHIP in
+  amd64) other=amd64 play=qemu-x86_64 ;;
+  *) other=arm play='qemu-arm -cpu arm1176' ;;
+esac
+[ -x "dist/$id-$chip" ] && [ -x "dist/$id-$other" ] || { echo "Run scripts/build-pi $id first" >&2; exit 1; }
 [ -f .cargo/config.toml ] && how=test\ --no-run || how=zigbuild\ --tests
 # shellcheck disable=SC2086
 TESTS=$(cargo $how --locked --target $T --message-format=json 2>/dev/null |
@@ -19,14 +28,14 @@ RUN apt-get -qq update && apt-get -qq install -y --no-install-recommends qemu-us
 RUN useradd -m -s /bin/bash pi && useradd -m -s /bin/bash anna && chmod 700 /home/anna
 D
 D=$(mktemp -d) && trap 'rm -rf "$D"' EXIT
-cp "dist/$id-arm" "dist/$id-arm64" "$D" && for t in $TESTS; do cp "$t" "$D/$(basename "$t" | sed 's/-[0-9a-f]*$//')-test"; done
+cp "dist/$id-$chip" "dist/$id-$other" "$D" && for t in $TESTS; do cp "$t" "$D/$(basename "$t" | sed 's/-[0-9a-f]*$//')-test"; done
 chmod 755 "$D"
-printf '#!/bin/sh\nexec qemu-arm -cpu arm1176 "/t/%s-arm" "$@"\n' "$id" > "$D/zero" && chmod 755 "$D/zero"
+printf '#!/bin/sh\nexec %s "/t/%s-%s" "$@"\n' "$play" "$id" "$other" > "$D/played" && chmod 755 "$D/played"
 BIN=$(echo "$id" | tr a-z- A-Z_)_BIN
 on() { docker run --rm --init -v "$D:/t:ro" "$@"; }
 on pi-apps-test "/t/$(echo "$id" | tr - _)-test" "$@" > "$D/1" 2>&1 & a=$!
-on -e "$BIN=/t/$id-arm64" pi-apps-test /t/live-test --nocapture "$@" > "$D/2" 2>&1 & b=$!
-case $id in # which tests the 32-bit one runs too
+on -e "$BIN=/t/$id-$chip" pi-apps-test /t/live-test --nocapture "$@" > "$D/2" 2>&1 & b=$!
+case $id in # which tests the played one runs
   flue) few='speaks serves passes_requests carries keeps' ;;
   database-viewer) few='reads keeps sees leaves says answers exports' ;;
   webhook-catcher) few='catches takes shows tells sends' ;;
@@ -38,9 +47,10 @@ case $id in # which tests the 32-bit one runs too
   speed-test) few='says answers tells ends waits' ;;
   *) few= ;;
 esac
+[ "$chip" = arm64 ] || few=
 c=
 # shellcheck disable=SC2086
-[ -z "$few" ] || { on -e "$BIN=/t/zero" pi-apps-test /t/live-test $few "$@" > "$D/3" 2>&1 & c=$!; }
+[ -z "$few" ] || { on -e "$BIN=/t/played" pi-apps-test /t/live-test $few "$@" > "$D/3" 2>&1 & c=$!; }
 ok=0
 wait $a || ok=1; wait $b || ok=1; [ -z "$c" ] || wait "$c" || ok=1
 # The line after "panicked" says why.

@@ -1,5 +1,9 @@
 # Changes
 
+## 0.5.0
+
+- Added: runs on PCs and servers with an Intel or AMD processor too. This needs Pi Remote 0.30.0
+
 ## 0.4.1
 
 - Fixed: a better word for settings in Azerbaijani

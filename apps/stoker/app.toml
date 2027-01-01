@@ -8,7 +8,7 @@ points = [
   "Shows what each one uses, and what it writes to its log",
   "Runs up to 20 copies of an app that has a lot to do",
 ]
-version = "0.2.2"
+version = "0.3.0"
 type = "system"
 pi-remote = "0.20.0"
 needs = []

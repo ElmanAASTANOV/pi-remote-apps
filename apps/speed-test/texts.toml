@@ -1,5 +1,5 @@
 # What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
-version = "0.1.0"
+version = "0.2.0"
 
 [de]
 about = "Zeigt, was bremst: Internet, WLAN oder Karte"
@@ -9,7 +9,7 @@ points = [
   "Behält frühere Tests, damit du vergleichen kannst, nachdem du den Pi umgestellt hast",
 ]
 changes = [
-  "Die erste Version. Sie testet Internet, Heimnetz und Laufwerke, sagt, was bremst, und behält frühere Tests",
+  "Neu: Läuft auch auf PCs und Servern mit einem Prozessor von Intel oder AMD. Das braucht Pi Remote 0.30.0",
 ]
 
 [az]
@@ -20,5 +20,5 @@ points = [
   "Əvvəlki yoxlamaları saxlayır, Pi-nin yerini dəyişəndən sonra müqayisə edə bilərsiniz",
 ]
 changes = [
-  "İlk versiya. İnterneti, ev şəbəkəsini və diskləri yoxlayır, nəyin yavaş olduğunu deyir və əvvəlki yoxlamaları saxlayır",
+  "Yeni: Intel və ya AMD prosessorlu kompüter və serverlərdə də işləyir. Bunun üçün Pi Remote 0.30.0 lazımdır",
 ]

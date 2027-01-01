@@ -1,3 +1,7 @@
+## 0.3.0
+
+- Added: runs on PCs and servers with an Intel or AMD processor too. This needs Pi Remote 0.30.0
+
 ## 0.2.0
 
 - Added: German and Azerbaijani. Ulduz speaks the language that you chose in Pi Remote. This needs Pi Remote 0.26.0

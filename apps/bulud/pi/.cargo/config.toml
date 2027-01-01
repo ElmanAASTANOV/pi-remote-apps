@@ -8,8 +8,14 @@ rustflags = ["-Clinker-flavor=ld.lld"]
 linker = "rust-lld"
 rustflags = ["-Clinker-flavor=ld.lld"]
 
+[target.x86_64-unknown-linux-musl]
+linker = "rust-lld"
+rustflags = ["-Clinker-flavor=ld.lld"]
+
 [env]
 CC_arm_unknown_linux_musleabihf = { value = "tools/cc-zig.sh", relative = true }
 AR_arm_unknown_linux_musleabihf = { value = "tools/ar-zig.sh", relative = true }
 CC_aarch64_unknown_linux_musl = { value = "tools/cc-zig.sh", relative = true }
 AR_aarch64_unknown_linux_musl = { value = "tools/ar-zig.sh", relative = true }
+CC_x86_64_unknown_linux_musl = { value = "tools/cc-zig.sh", relative = true }
+AR_x86_64_unknown_linux_musl = { value = "tools/ar-zig.sh", relative = true }

@@ -1,5 +1,5 @@
 # What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
-version = "0.4.1"
+version = "0.5.0"
 
 [de]
 about = "Meldet, wenn einer deiner Dienste ausfällt"
@@ -9,7 +9,9 @@ points = [
   "Zeigt, wie schnell jeder antwortet, und jeden Ausfall",
   "Hat eine Statusseite für andere, wenn du sie einschaltest",
 ]
-changes = ["Behoben: ein besseres Wort für Einstellungen auf Aserbaidschanisch"]
+changes = [
+  "Neu: Läuft auch auf PCs und Servern mit einem Prozessor von Intel oder AMD. Das braucht Pi Remote 0.30.0",
+]
 
 [az]
 about = "Xidmətlərinizi izləyir və biri dayananda xəbər verir"
@@ -19,4 +21,6 @@ points = [
   "Hər birinin nə qədər tez cavab verdiyini və hər dayanmanı göstərir",
   "Yandırsanız, başqaları üçün status səhifəsi var",
 ]
-changes = ["Düzəldildi: Azərbaycan dilində “tənzimləmələr” sözü"]
+changes = [
+  "Yeni: Intel və ya AMD prosessorlu kompüter və serverlərdə də işləyir. Bunun üçün Pi Remote 0.30.0 lazımdır",
+]

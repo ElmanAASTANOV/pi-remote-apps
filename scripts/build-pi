@@ -1,13 +1,15 @@
 #!/bin/sh
-# Builds the programs of an app for both kinds of Pi into apps/<id>/pi/dist: scripts/build-pi stoker
-# The 32-bit one runs on every Pi down to the first Zero. If the folder has parts in C, it needs zig and cargo-zigbuild.
+# Builds the program of an app for each processor into apps/<id>/pi/dist: scripts/build-pi stoker
+# arm is 32-bit and runs on every Pi down to the first Zero, arm64 is for 64-bit Pis, and amd64 for PCs with Intel or AMD.
+# If the folder has parts in C, it needs zig and cargo-zigbuild.
 set -e
 id=$1
 cd "$(dirname "$0")/../apps/$id/pi"
 command -v cargo >/dev/null || PATH="$(brew --prefix rustup)/bin:$PATH"
 [ -f .cargo/config.toml ] && how=build || how=zigbuild
-cargo $how --release --locked --target arm-unknown-linux-musleabihf --target aarch64-unknown-linux-musl
+cargo $how --release --locked --target arm-unknown-linux-musleabihf --target aarch64-unknown-linux-musl --target x86_64-unknown-linux-musl
 mkdir -p dist
 cp "target/arm-unknown-linux-musleabihf/release/$id" "dist/$id-arm"
 cp "target/aarch64-unknown-linux-musl/release/$id" "dist/$id-arm64"
+cp "target/x86_64-unknown-linux-musl/release/$id" "dist/$id-amd64"
 ls -l dist

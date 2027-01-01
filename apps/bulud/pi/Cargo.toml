@@ -1,6 +1,6 @@
 [package]
 name = "bulud"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 description = "A cloud drive at home, small enough for the first Raspberry Pi Zero W"
 license = "MIT"

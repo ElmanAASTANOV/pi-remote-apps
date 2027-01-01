@@ -228,7 +228,7 @@ fn stays_small_with_large_answers() {
     let (small, large) = (mb("/endless"), mb("/large"));
     println!("{small:.1} MB with a small answer, {large:.1} MB with a large one");
     assert!(small > 0.5 && large > 1.0, "it did not measure");
-    assert!(std::env::var("KARVAN_BIN").unwrap().ends_with("zero") || (small < 5.0 && large < 12.0));
+    assert!(std::env::var("KARVAN_BIN").unwrap().ends_with("played") || (small < 5.0 && large < 12.0));
 }
 
 #[test]
