@@ -268,6 +268,7 @@ dialog .way { margin: 0; }
 .sharing .grow:not(.one) { display: grid; }
 .sharing .key { background: var(--soft); min-height: 40px; padding: 0 14px; }
 .sharing .key.main { background: var(--key); }
+.draft { display: grid; gap: 14px; animation: seen .2s; } .draft .key:not(.main) { background: var(--over); } .draft .key.main { width: 100%; min-height: 48px; } .draft .round { margin: 0 -8px 0 -6px; color: var(--dim); }
 .add-person { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; }
 .add-person .sign { width: 40px; height: 40px; border-radius: 50%; }
 .panel { display: grid; gap: 14px; padding: 18px; border-radius: 16px; background: var(--soft); }
@@ -439,6 +440,7 @@ textarea.raw { flex: 1; } .tree-hold[hidden], textarea.raw[hidden] { display: no
   #tabs > * { display: grid; justify-items: center; gap: 3px; min-width: 0; padding: 6px 2px; border-radius: 12px; font-size: 12px; font-weight: 520; color: var(--dim); }
   #tabs span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #tabs [aria-current] { color: var(--ink); background: var(--on); }
+  .draft .row { gap: 9px; } .draft .row small { display: none; } .draft .row .key { padding: 0 10px; } .draft .row .round { margin: 0 -10px 0 -8px; }
   .hero { height: 232px; } .hero > div { padding: 22px 76px 22px 22px; } .repaint { right: 14px; bottom: 14px; } .placing { height: auto; aspect-ratio: 1.6; } .placing > div { padding: 18px; }
   .covers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; }
