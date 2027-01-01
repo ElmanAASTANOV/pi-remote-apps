@@ -9,7 +9,7 @@ points = [
   "An account for each person, with the space that you give them on a slider",
   "Plain files with real names in a folder you choose. Runs on the first Pi Zero W",
 ]
-version = "0.1.0"
+version = "0.1.1"
 type = "service"
 pi-remote = "0.26.0"
 needs = ["stoker"]

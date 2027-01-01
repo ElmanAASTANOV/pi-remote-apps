@@ -20,7 +20,17 @@ const pack = (name) => build({
 await Promise.all(['word', 'sheet', 'pdf', 'pdf-change'].map(pack))
 fs.copyFileSync(from('@eigenpal/docx-editor-react/dist/styles.css'), path.join(to, 'word.css'))
 fs.copyFileSync(from('@ironcalc/wasm-xlsx/wasm_bg.wasm'), path.join(to, 'sheet.wasm'))
-await build({ entryPoints: [from('pdfjs-dist/build/pdf.worker.mjs')], outfile: path.join(to, 'pdf-worker.js'), bundle: true, minify: true, format: 'esm', target: ['chrome109', 'safari16', 'firefox115'], external: ['module', 'fs', 'url'], legalComments: 'none', logLevel: 'error' })
+// Of a file that comes in parts, pdf.js reads the beginning of every page before it shows the first one. On a slow network that takes
+// as long as the whole file. If an update of pdf.js moves these places, this stops, so that nobody loses the change unseen.
+let worker = fs.readFileSync(from('pdfjs-dist/build/pdf.worker.mjs'), 'utf8')
+for (const [old, now] of [
+  ['await this.ensureDoc("checkLastPage", [recoveryMode]);', 'if (!this.streamManager || recoveryMode) await this.ensureDoc("checkLastPage", [recoveryMode]);'],
+  ['if (currentNode === this.toplevelPagesDict && lastKid instanceof Ref', 'if (!this.pdfManager.streamManager && currentNode === this.toplevelPagesDict && lastKid instanceof Ref'],
+]) {
+  if (worker.split(old).length !== 2) throw new Error(`pdf.js is different now, look at this change again: ${old}`)
+  worker = worker.replace(old, () => now)
+}
+await build({ stdin: { contents: worker, resolveDir: from('pdfjs-dist/build'), sourcefile: 'pdf.worker.mjs' }, outfile: path.join(to, 'pdf-worker.js'), bundle: true, minify: true, format: 'esm', target: ['chrome109', 'safari16', 'firefox115'], external: ['module', 'fs', 'url'], legalComments: 'none', logLevel: 'error' })
 // for scanned pages, and for the fonts that a file only names
 for (const n of ['jbig2', 'openjpeg', 'qcms_bg']) fs.copyFileSync(from(`pdfjs-dist/wasm/${n}.wasm`), path.join(to, `${n}.wasm`))
 for (const n of fs.readdirSync(from('pdfjs-dist/standard_fonts'))) if (/\.(pfb|ttf)$/.test(n)) fs.copyFileSync(from(`pdfjs-dist/standard_fonts/${n}`), path.join(to, n))
@@ -30,7 +40,8 @@ const own = ['@eigenpal/docx-editor-react', '@eigenpal/docx-editor-core', '@eige
 const texts = own.map((name) => {
   const { version, license } = JSON.parse(fs.readFileSync(from(`${name}/package.json`), 'utf8'))
   const files = fs.readdirSync(from(name)).filter((f) => /^(licen[cs]e|notice)/i.test(f) && !/apache/i.test(f))
-  return `==== ${name} ${version}, ${license}\n\n${files.map((f) => fs.readFileSync(from(`${name}/${f}`), 'utf8').trim()).join('\n\n')}\n`
+  const changed = name === 'pdfjs-dist' ? 'Changed for Bulud: of a file that comes in parts, the worker does not read every page before it shows the first one.\n\n' : ''
+  return `==== ${name} ${version}, ${license}\n\n${changed}${files.map((f) => fs.readFileSync(from(`${name}/${f}`), 'utf8').trim()).join('\n\n')}\n`
 })
 const fonts = fs.readdirSync(from('pdfjs-dist/standard_fonts')).filter((f) => f.startsWith('LICENSE')).concat().map((f) => `==== fonts of pdfjs-dist, ${f}\n\n${fs.readFileSync(from(`pdfjs-dist/standard_fonts/${f}`), 'utf8').trim()}\n`)
 const wasm = fs.readdirSync(from('pdfjs-dist/wasm')).filter((f) => /^LICENSE_(JBIG2|OPENJPEG|QCMS|PDFJS_(JBIG2|OPENJPEG|QCMS))$/.test(f)).map((f) => `==== pdfjs-dist/wasm, ${f}\n\n${fs.readFileSync(from(`pdfjs-dist/wasm/${f}`), 'utf8').trim()}\n`)
