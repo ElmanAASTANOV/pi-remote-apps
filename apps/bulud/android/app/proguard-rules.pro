@@ -1,0 +1,2 @@
+-dontwarn org.slf4j.**
+-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }

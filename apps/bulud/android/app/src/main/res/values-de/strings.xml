@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="save_to_server">In Bulud speichern</string>
+    <string name="channel_progress">Sync, Uploads und Downloads</string>
+    <string name="channel_watch">Suche nach Änderungen</string>
+    <string name="watch_title">Hält deine Dateien aktuell</string>
+    <string name="channel_news">Geteilte und geänderte Dateien</string>
+</resources>

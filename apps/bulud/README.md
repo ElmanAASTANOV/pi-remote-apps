@@ -11,6 +11,7 @@ Bulud is your own cloud drive. *Bulud* is Azerbaijani for cloud.
 - **A drive on your computer.** Finder, Explorer and the file managers of Linux show Bulud like a disk (WebDAV).
 - **An account for each person**, with as much space as you give them.
 - **Plain files with real names**, in a folder that you choose.
+- **An app for Android** that keeps your files on the phone and saves your photos. See below.
 
 ## The first start
 
@@ -45,6 +46,12 @@ Bulud does not move files when you choose another folder. Move them first, then 
 | `.doc`, `.xls`, PowerPoint | Only download |
 
 Two people can't type in the same file at once. Whoever saves second gets asked which one to keep.
+
+## On an Android phone
+
+[Bulud for Android](android) keeps the folder `Bulud` on the phone the same as your files here, sends new photos and videos, and plays films. Open your profile in Bulud and choose "Bulud for Android": a computer shows a code to scan, and a phone shows the two steps. The app knows the address then.
+
+The app comes [from GitHub](https://github.com/ElmanAASTANOV/pi-remote-apps/releases/tag/bulud-android) and is not in the Play Store. It needs Android 10 or newer, and this Bulud 0.4.0 or newer.
 
 ## What it needs
 

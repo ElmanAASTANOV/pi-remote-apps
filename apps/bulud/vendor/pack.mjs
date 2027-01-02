@@ -22,7 +22,7 @@ fs.copyFileSync(from('@eigenpal/docx-editor-react/dist/styles.css'), path.join(t
 fs.copyFileSync(from('@ironcalc/wasm-xlsx/wasm_bg.wasm'), path.join(to, 'sheet.wasm'))
 // Of a file that comes in parts, pdf.js reads the beginning of every page before it shows the first one. On a slow network that takes
 // as long as the whole file. If an update of pdf.js moves these places, this stops, so that nobody loses the change unseen.
-let worker = fs.readFileSync(from('pdfjs-dist/build/pdf.worker.mjs'), 'utf8')
+let worker = fs.readFileSync(from('pdfjs-dist/legacy/build/pdf.worker.mjs'), 'utf8')
 for (const [old, now] of [
   ['await this.ensureDoc("checkLastPage", [recoveryMode]);', 'if (!this.streamManager || recoveryMode) await this.ensureDoc("checkLastPage", [recoveryMode]);'],
   ['if (currentNode === this.toplevelPagesDict && lastKid instanceof Ref', 'if (!this.pdfManager.streamManager && currentNode === this.toplevelPagesDict && lastKid instanceof Ref'],
@@ -30,7 +30,7 @@ for (const [old, now] of [
   if (worker.split(old).length !== 2) throw new Error(`pdf.js is different now, look at this change again: ${old}`)
   worker = worker.replace(old, () => now)
 }
-await build({ stdin: { contents: worker, resolveDir: from('pdfjs-dist/build'), sourcefile: 'pdf.worker.mjs' }, outfile: path.join(to, 'pdf-worker.js'), bundle: true, minify: true, format: 'esm', target: ['chrome109', 'safari16', 'firefox115'], external: ['module', 'fs', 'url'], legalComments: 'none', logLevel: 'error' })
+await build({ stdin: { contents: worker, resolveDir: from('pdfjs-dist/legacy/build'), sourcefile: 'pdf.worker.mjs' }, outfile: path.join(to, 'pdf-worker.js'), bundle: true, minify: true, format: 'esm', target: ['chrome109', 'safari16', 'firefox115'], external: ['module', 'fs', 'url'], legalComments: 'none', logLevel: 'error' })
 // for scanned pages, and for the fonts that a file only names
 for (const n of ['jbig2', 'openjpeg', 'qcms_bg']) fs.copyFileSync(from(`pdfjs-dist/wasm/${n}.wasm`), path.join(to, `${n}.wasm`))
 for (const n of fs.readdirSync(from('pdfjs-dist/standard_fonts'))) if (/\.(pfb|ttf)$/.test(n)) fs.copyFileSync(from(`pdfjs-dist/standard_fonts/${n}`), path.join(to, n))

@@ -1,0 +1,105 @@
+# The app of Bulud for Android phones. Each pull request that changes it builds and tests it. Once it is in main with a new
+# version, this signs it and puts it into the release `bulud-android`, where the page of Bulud and the app itself look.
+name: Bulud for Android
+on:
+  pull_request:
+    paths: [apps/bulud/android/**, .github/workflows/bulud-android.yml]
+  push:
+    branches: [main]
+    paths: [apps/bulud/android/**, .github/workflows/bulud-android.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: bulud-android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-24.04 # comes with the SDK and Java
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Whoever changes the app raises its version
+        if: github.event_name == 'pull_request'
+        run: |
+          changed=$(git diff --name-only HEAD^1 HEAD -- apps/bulud/android | grep -vE '\.md$|/src/test/|/scripts/' || true)
+          at() { git show "$1:apps/bulud/android/app/build.gradle.kts" 2>/dev/null | sed -n 's/^val appVersion = "\(.*\)"$/\1/p'; }
+          [ -z "$changed" ] || [ "$(at HEAD^1)" != "$(at HEAD)" ] || { echo "::error::The app changed, but its version is still $(at HEAD). Raise appVersion in app/build.gradle.kts, and say in CHANGES.md what is new."; exit 1; }
+      - name: CHANGES.md says what is new
+        run: |
+          version=$(sed -n 's/^val appVersion = "\(.*\)"$/\1/p' apps/bulud/android/app/build.gradle.kts)
+          grep -qxF "## $version" apps/bulud/android/CHANGES.md || { echo "::error::apps/bulud/android/CHANGES.md needs a part \"## $version\""; exit 1; }
+      - run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          cd apps/bulud/android && ../../../scripts/tell-why ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bulud-android
+          path: apps/bulud/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    name: Sign and publish
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: store # it holds the key, and only main may use it
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bulud-android
+      - id: plan
+        name: Is this version out already?
+        run: |
+          version=$(sed -n 's/^val appVersion = "\(.*\)"$/\1/p' apps/bulud/android/app/build.gradle.kts)
+          tools=$(for d in "$ANDROID_HOME"/build-tools/*; do echo "$d"; done | grep -E '/[0-9.]+$' | sort -V | tail -n 1)
+          code=$("$tools/aapt2" dump badging app-release.apk | sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p")
+          mkdir last
+          last=0
+          # Without a release yet, this is the first. Any other trouble has to stop here, or the key might not be compared.
+          if gh release view bulud-android >/dev/null 2>why; then
+            gh release download bulud-android --dir last
+            last=$(jq -r .code last/bulud-android.json)
+          else grep -q 'release not found' why || { cat why; exit 1; }; fi
+          [ "$code" -ge "$last" ] || { echo "::error::$last is out already, so $code would be a step back"; exit 1; }
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          echo "code=$code" >>"$GITHUB_OUTPUT"
+          [ "$code" -eq "$last" ] && echo "fresh=false" >>"$GITHUB_OUTPUT" || echo "fresh=true" >>"$GITHUB_OUTPUT"
+      - name: Sign
+        if: steps.plan.outputs.fresh == 'true'
+        env:
+          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mv app-release.apk Bulud.apk
+          if [ -e last/Bulud.apk ]; then apps/bulud/android/scripts/sign Bulud.apk last/Bulud.apk; else apps/bulud/android/scripts/sign Bulud.apk; fi
+      - name: Publish
+        if: steps.plan.outputs.fresh == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          CODE: ${{ steps.plan.outputs.code }}
+        run: |
+          jq -n --arg version "$VERSION" --argjson code "$CODE" --argjson size "$(stat -c %s Bulud.apk)" --arg sha256 "$(sha256sum Bulud.apk | cut -d' ' -f1)" '{$version, $code, $size, $sha256}' >bulud-android.json
+          {
+            echo "The app of [Bulud](https://github.com/$GH_REPO/tree/main/apps/bulud) for phones with Android 10 or newer. Open \`Bulud.apk\` on the phone. Android asks if your browser may install apps: allow it. The app finds new versions by itself."
+            echo
+            awk -v v="## $VERSION" '/^## / { on = $0 == v } on' apps/bulud/android/CHANGES.md
+          } >notes.md
+          gh release view bulud-android >/dev/null 2>&1 || gh release create bulud-android --target "$GITHUB_SHA" --title 'Bulud for Android' --latest=false --notes-file notes.md
+          # The app first, and then the file that names it
+          gh release upload bulud-android Bulud.apk --clobber
+          gh release upload bulud-android bulud-android.json --clobber
+          gh release edit bulud-android --title "Bulud for Android $VERSION" --notes-file notes.md --latest=false

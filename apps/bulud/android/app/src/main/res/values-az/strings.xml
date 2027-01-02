@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="save_to_server">Bulud-da saxla</string>
+    <string name="channel_progress">Sinxronlaşdırma, yükləmə və endirmə</string>
+    <string name="channel_watch">Dəyişikliklərin axtarışı</string>
+    <string name="watch_title">Fayllarınız yenilənir</string>
+    <string name="channel_news">Paylaşılan və dəyişdirilən fayllar</string>
+</resources>

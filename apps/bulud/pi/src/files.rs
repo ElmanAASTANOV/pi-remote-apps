@@ -69,20 +69,39 @@ fn folder(store: &Store, p: &Person, id: i64) -> Result<Value> {
     Ok(json!({ "id": id, "path": path, "change": right >= Right::Change, "own": right == Right::Own, "owner": if owner == p.id { Value::Null } else { person_json(&db, owner)? }, "items": items }))
 }
 
+/// One more line of a long list: id, parent, name, dir, size, changed, star, shared.
+fn row(out: &mut String, i: &rusqlite::Row) -> rusqlite::Result<()> {
+    use std::fmt::Write as _;
+    if out.len() > 1 { out.push(',') }
+    let (dir, star): (bool, bool) = (i.get(3)?, i.get(6)?);
+    let _ = write!(out, r#"{{"id":{},"parent":{},"name":{},"dir":{dir},"size":{},"changed":{},"star":{star},"shared":{}}}"#, i.get::<_, i64>(0)?, i.get::<_, i64>(1)?, json!(i.get_ref(2)?.as_str().unwrap_or_default()), i.get::<_, i64>(4)?, i.get::<_, i64>(5)?, i.get::<_, i64>(7)?);
+    Ok(())
+}
 /// Everything inside of the folders of a folder, for the filter. It writes the answer row by row, so a long one needs little memory.
 fn under(store: &Store, p: &Person, r: &Request, id: i64) -> Result<Reply> {
-    use std::fmt::Write as _;
     let db = store.db();
     let owner = if id == 0 { p.id } else { store.may(&db, p.id, id, Right::Look)?.owner };
     let mut q = db.prepare_cached("WITH RECURSIVE u(id) AS (SELECT id FROM items WHERE parent = ?2 AND owner = ?1 AND trash = 0 AND dir AND name NOT LIKE '.%' UNION ALL SELECT c.id FROM u JOIN items c ON c.parent = u.id AND c.owner = ?1 AND c.trash = 0 WHERE c.dir AND c.name NOT LIKE '.%') SELECT i.id, i.parent, i.name, i.dir, i.size, i.changed, i.star, (i.id IN (SELECT item FROM shares)) + 2 * (i.id IN (SELECT item FROM links)) FROM u JOIN items i ON i.parent = u.id AND i.owner = ?1 AND i.trash = 0 WHERE i.name NOT LIKE '.%' LIMIT 20000")?;
     let (mut rows, mut out) = (q.query([owner, id])?, String::from("["));
-    while let Some(i) = rows.next()? {
-        if out.len() > 1 { out.push(',') }
-        let (dir, star): (bool, bool) = (i.get(3)?, i.get(6)?);
-        let _ = write!(out, r#"{{"id":{},"parent":{},"name":{},"dir":{dir},"size":{},"changed":{},"star":{star},"shared":{}}}"#, i.get::<_, i64>(0)?, i.get::<_, i64>(1)?, json!(i.get_ref(2)?.as_str().unwrap_or_default()), i.get::<_, i64>(4)?, i.get::<_, i64>(5)?, i.get::<_, i64>(7)?);
-    }
+    while let Some(i) = rows.next()? { row(&mut out, i)? }
     out.push(']');
     Ok(Reply::new("200 OK", "application/json", "no-store", http::Body::Made(out.into_bytes())).packed(r))
+}
+/// All files and folders of this person, for the sync of a phone. It asks again and again, so there is a tag that says in one
+/// quick question whether anything changed since. `look` goes through the disk first, for what somebody put there directly.
+fn everything(store: &Store, p: &Person, r: &Request) -> Result<Reply> {
+    if r.number("look") == Some(1) { store.scan_one(p.id) }
+    let db = store.db();
+    store.scan(&db, p.id, 0)?;
+    // a new name or another folder shows only in what happened
+    let tag: String = db.prepare_cached("SELECT (SELECT count(*) || '-' || coalesce(max(id), 0) || '-' || coalesce(sum(changed % 1000000007), 0) || '-' || coalesce(sum(size), 0) FROM items WHERE owner = ?1 AND trash = 0) || '-' || (SELECT coalesce(max(made), 0) FROM acts WHERE owner = ?1)")?.query_row([p.id], |r| r.get(0))?;
+    let tag = format!("\"{}-{tag}\"", p.id);
+    if r.tag.as_deref() == Some(tag.as_str()) { return Ok(http::fresh(r, &tag, ASK, || Reply::empty("200 OK"))) }
+    let mut q = db.prepare_cached("WITH RECURSIVE u(id) AS (SELECT 0 UNION ALL SELECT c.id FROM u JOIN items c ON c.parent = u.id AND c.owner = ?1 AND c.trash = 0 WHERE c.dir AND c.name NOT LIKE '.%') SELECT i.id, i.parent, i.name, i.dir, i.size, i.changed, i.star, (i.id IN (SELECT item FROM shares)) + 2 * (i.id IN (SELECT item FROM links)) FROM u JOIN items i ON i.parent = u.id AND i.owner = ?1 AND i.trash = 0 WHERE i.name NOT LIKE '.%'")?;
+    let (mut rows, mut out) = (q.query([p.id])?, String::from("["));
+    while let Some(i) = rows.next()? { row(&mut out, i)? }
+    out.push(']');
+    Ok(Reply::new("200 OK", "application/json", ASK, http::Body::Made(out.into_bytes())).packed(r).with("ETag", &tag))
 }
 /// Without those that lie in another one of them: they go with it.
 fn tops(store: &Store, ids: Vec<i64>) -> Result<Vec<i64>> {
@@ -189,6 +208,7 @@ pub fn read(store: &Store, p: &Person, r: &Request, path: &[&str]) -> Result<Rep
     Ok(Reply::json(match (path, id) {
         (["me"], _) => me(store, p)?,
         (["home"], _) => home(store, p)?,
+        (["all"], _) => return everything(store, p, r),
         (["folder", _], Some(id)) => folder(store, p, id)?,
         (["folder", _, "under"], Some(id)) => return under(store, p, r, id),
         (["search"], _) => search(store, p, &r.get("q").unwrap_or_default())?,
@@ -197,7 +217,11 @@ pub fn read(store: &Store, p: &Person, r: &Request, path: &[&str]) -> Result<Rep
         (["devices"], _) => devices(store, p, r)?,
         (["starred"], _) => { let db = store.db(); let i = rows(&db, &format!("SELECT {ITEM} FROM items WHERE owner = ? AND trash = 0 AND star = 1 ORDER BY dir DESC, low"), [p.id])?; with_ways(store, &db, p, &i)? }
         (["photos"], _) => { let i = rows(&store.db(), &format!("SELECT {ITEM} FROM items WHERE owner = ? AND photo = 1 AND trash = 0 AND changed < ? ORDER BY changed DESC LIMIT 200"), [p.id, r.number("before").unwrap_or(i64::MAX)])?; all(&i) }
-        (["shared"], _) => { let db = store.db(); let i = rows(&db, "SELECT i.id, i.owner, i.parent, i.name, i.dir, i.size, i.changed, 0, i.trash FROM shares s JOIN items i ON i.id = s.item WHERE s.person = ? AND i.trash = 0 ORDER BY s.made DESC", [p.id])?; with_ways(store, &db, p, &i)? }
+        (["shared"], _) => { let db = store.db(); let i = rows(&db, "SELECT i.id, i.owner, i.parent, i.name, i.dir, i.size, i.changed, 0, i.trash FROM shares s JOIN items i ON i.id = s.item WHERE s.person = ? AND i.trash = 0 ORDER BY s.made DESC", [p.id])?;
+            let mut all = with_ways(store, &db, p, &i)?;
+            for v in all.as_array_mut().into_iter().flatten() { let right = store.right(&db, p.id, v["id"].as_i64().unwrap_or(0))?.1; v["change"] = json!(right >= Right::Change) }
+            all
+        }
         (["trash"], _) => {
             let db = store.db();
             let mut q = db.prepare_cached(&format!("SELECT {ITEM}, gone, (SELECT coalesce(sum(size), 0) FROM items c WHERE c.trash = items.id) FROM items WHERE owner = ? AND trash = id ORDER BY gone DESC LIMIT 1000"))?;
@@ -325,16 +349,24 @@ fn instead(store: &Store, db: &Connection, owner: i64, parent: i64, name: &str, 
     }
 }
 #[derive(Deserialize)]
-struct Begin { parent: i64, name: String, size: i64, #[serde(default)] changed: i64, #[serde(default)] choice: String }
+struct Begin { #[serde(default)] parent: i64, #[serde(default)] name: String, size: i64, #[serde(default)] changed: i64, #[serde(default)] choice: String, /** A new version of this file, if it is still as it `was`. */ #[serde(default)] item: i64, was: Option<i64> }
 /// A large file comes in parts, so a broken connection costs little. The same file goes on where it stopped.
-fn begin(store: &Store, p: &Person, b: Begin) -> Result<Value> {
+fn begin(store: &Store, p: &Person, mut b: Begin) -> Result<Value> {
     if b.size < 0 { return bad("This can't be read") }
-    let name = crate::store::good_name(&b.name)?;
     let db = store.db();
-    let (owner, parent) = store.target(&db, p.id, b.parent)?;
-    let old: Option<i64> = db.prepare_cached("SELECT id FROM uploads WHERE person = ? AND parent = ? AND name = ? AND size = ? AND changed = ?")?.query_row(params![p.id, parent, name, b.size, b.changed], |r| r.get(0)).optional()?;
+    let known = if b.item == 0 { None } else {
+        let i = store.may(&db, p.id, b.item, Right::Change)?;
+        if i.dir || i.trash != 0 { return missing() }
+        if b.was.is_some_and(|w| w != i.changed) { return no("409 Conflict", "changed", "Somebody else changed this file meanwhile") }
+        b.name = i.name.clone();
+        Some(i)
+    };
+    let name = crate::store::good_name(&b.name)?;
+    // somebody may change a file that was shared alone, but not the folder around it
+    let (owner, parent) = match &known { Some(i) => (i.owner, i.parent), None => store.target(&db, p.id, b.parent)? };
+    let old: Option<i64> = db.prepare_cached("SELECT id FROM uploads WHERE person = ? AND parent = ? AND name = ? AND size = ? AND changed = ? AND (?6 = 0 OR instead = ?6)")?.query_row(params![p.id, parent, name, b.size, b.changed, b.item], |r| r.get(0)).optional()?;
     if let Some(id) = old && let Ok(m) = fs::metadata(store.part(&id.to_string())) { return Ok(json!({ "id": id, "have": m.len() })) }
-    let over = instead(store, &db, owner, parent, name, &b.choice)?;
+    let over = match known { Some(i) => Some(i), None => instead(store, &db, owner, parent, name, &b.choice)? };
     let waiting: i64 = db.prepare_cached("SELECT coalesce(sum(size), 0) FROM uploads WHERE owner = ?")?.query_row([owner], |r| r.get(0))?;
     store.room(&db, owner, b.size + waiting)?;
     db.prepare_cached("INSERT INTO uploads (person, parent, owner, name, size, changed, instead, made) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")?.execute(params![p.id, parent, owner, name, b.size, b.changed, over.map_or(0, |i| i.id), now()])?;
@@ -360,9 +392,9 @@ fn go_on(store: &Store, p: &Person, id: i64, at: u64, body: &mut Incoming) -> Re
     if u.changed > 0 { f.set_modified(UNIX_EPOCH + Duration::from_millis(u.changed as u64))? }
     f.sync_data()?;
     let db = store.db();
-    // the folder may have gone, or the right to write there
-    store.target(&db, p.id, u.parent)?;
     let old = if u.instead != 0 { store.get(&db, u.instead).ok().filter(|i| i.trash == 0) } else { None };
+    // the folder may have gone, or the right to write there
+    match &old { Some(i) => { store.may(&db, p.id, i.id, Right::Change)?; } None => { store.target(&db, p.id, u.parent)?; } }
     // nobody may open the file again between here and its place
     let i = mine(writer.run(|| store.place(&db, p.id, u.owner, u.parent, &u.name, &part, old.as_ref())))??;
     Writer::end(&store.data, id);
@@ -448,6 +480,13 @@ pub fn change(store: &Store, door: &Door, p: &Person, r: &Request, path: &[&str]
             store.may(&db, p.id, id, Right::Change).and_then(|i| { same(&i)?; store.place(&db, p.id, i.owner, i.parent, &i.name, &part, Some(&i)).inspect(|i| store.note(&db, p.id, "change", i, "", 0)) }).inspect_err(|_| { let _ = fs::remove_file(&part); })?.json()
         }
         ("POST", ["items", _, "versions", v], Some(id)) => { let db = store.db(); let i = store.may(&db, p.id, id, Right::Change)?; let i = store.bring_back(&db, p.id, &i, v.parse().unwrap_or(0))?; store.note(&db, p.id, "back", &i, "", 0); i.json() }
+        ("DELETE", ["items", _, "versions", v], Some(id)) => {
+            let (db, v) = (store.db(), v.parse::<i64>().unwrap_or(0));
+            store.may(&db, p.id, id, Right::Own)?;
+            if !db.prepare_cached("SELECT 1 FROM versions WHERE id = ? AND item = ?")?.exists([v, id])? { return missing() }
+            store.drop_version(&db, v)?;
+            json!({})
+        }
         ("POST", ["items", _, "sharing"], Some(id)) => share(store, p, id, http::json(body)?)?,
         ("DELETE", ["shared", _], Some(id)) => { store.db().execute("DELETE FROM shares WHERE item = ? AND person = ?", [id, p.id])?; json!({}) }
         ("POST", ["uploads"], _) => begin(store, p, http::json(body)?)?,

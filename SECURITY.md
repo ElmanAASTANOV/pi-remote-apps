@@ -50,6 +50,15 @@ We can take an app out of the Store at once. Those who have it then see a warnin
 - **The folder of the films:** Ulduz runs as a user of its own. When you choose a folder, the window gives this user access to it with an access list, and lets it pass through your home without seeing what is there. It refuses folders of the system, hidden ones and your whole home. This access stays on the folder after you choose another one or remove the app. `setfacl -R -b` takes it away.
 - **Without https,** others in the network can read the password on its way to the upload page. Give it a web address through Flue for that.
 
+## Bulud for Android
+
+- **Only from us:** GitHub builds the app from the source here and signs it with a key of its own, a secret of the environment `store`. Android takes an update only with the same signature.
+- **It talks to your Bulud** and, once a day, asks GitHub for a new version. Nobody else hears from it.
+- **The password** goes to Bulud once and is kept nowhere. The app keeps a ticket, in a place that other apps can't read and that goes into no backup. End it in Bulud under Devices if you lose the phone.
+- **Another address:** the app shows its ticket to a new address only after that one proved that it knows the ticket. A link that opens the app can only fill in the address. Nothing changes until you press the button.
+- **Access to all files** is for the folder `Bulud`, and only if you turn on the sync or the photos. The app reads there and in `DCIM`, nowhere else.
+- **Without https,** others in the network can read along. Give Bulud a web address through Flue before you use it from outside. The app also trusts certificates that you put on the phone yourself.
+
 ## Flue
 
 - **Rights:** Flue needs no root. It needs the permission `CAP_NET_BIND_SERVICE` for ports below 1024. Pi Remote runs it as a user of its own, `flue`.

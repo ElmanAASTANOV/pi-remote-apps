@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Bulud</string>
+    <string name="save_to_server">Save to Bulud</string>
+    <string name="channel_progress">Sync, uploads and downloads</string>
+    <string name="channel_watch">Looking for changes</string>
+    <string name="watch_title">Keeping your files up to date</string>
+    <string name="channel_news">Shared and changed files</string>
+</resources>

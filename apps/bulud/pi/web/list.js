@@ -88,7 +88,7 @@ function choices(items, o) {
     change && { sign: "trash", label: t("trash.put"), bad: true, run: () => toTrash(items) },
   ];
 }
-const downloadAll = items => { const a = h("a", { href: items.length === 1 && !items[0].dir ? content(items[0], true) : zipOf(items.map(i => i.id)), download: "" }); document.body.append(a); a.click(); a.remove(); };
+const downloadAll = items => { if (APP) return APP.download(JSON.stringify(items.map(({ id, name, dir, size, changed }) => ({ id, name: name ?? "Bulud", dir: !!dir, size: size ?? 0, changed: changed ?? 0 })))); const a = h("a", { href: items.length === 1 && !items[0].dir ? content(items[0], true) : zipOf(items.map(i => i.id)), download: "" }); document.body.append(a); a.click(); a.remove(); };
 const toTrash = tries(async items => {
   const { ids } = await act("trash", { ids: items.map(i => i.id) });
   chosen.clear(); page.refresh?.();

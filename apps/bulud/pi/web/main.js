@@ -26,6 +26,8 @@ async function render() {
   const [first = "", second] = location.pathname.split("/").filter(Boolean);
   $("#menu")?.remove();
   if (first === "s") { document.title = "Bulud"; page = {}; return fill(document.body, linkPage(second)); }
+  if (first === "app" && !APP) { page = {}; document.title = `${t("app.title")} – Bulud`; return fill(document.body, appPage()); }
+  if (!S.me && APP) return APP.signedOut();
   if (!S.me) { page = {}; view?.close(); view = null; $("#chosen")?.remove(); document.title = "Bulud"; return fill(document.body, first === "start" ? startPage(second) : signIn()); }
   if (S.me.must) return fill(document.body, mustPage());
   if (!$("#frame")) shell();
@@ -86,5 +88,7 @@ async function begin() {
 narrow.addEventListener("change", () => { if (S.me && $("#frame")) { shell(); paint(); } });
 // whoever comes back to the page sees what changed meanwhile
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.me && !view && !sending.running && !$("dialog[open]") && Date.now() - (page.seen ?? 0) > 30_000) { refreshMe(); page.refresh?.(); } if (document.hidden) page.seen = Date.now(); });
+// the button "Back" of an Android phone, which the app passes on
+if (APP) window.buludBack = () => { const d = $$("dialog[open]").at(-1); if (d) d.close(); else if ($("#menu")) $("#menu").remove(); else if (view) $(".viewer > header > button").click(); else goBack("/"); };
 speak("");
 if (location.pathname.startsWith("/s/") || location.pathname.startsWith("/start/")) render(); else begin();

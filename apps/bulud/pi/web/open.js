@@ -86,7 +86,9 @@ function viewer(item, { items = [item], guest, change = true, back } = {}) {
     const i = item, arrows = ["image", "video"].includes(kind) && items.filter(x => opens.has(kindOf(x))).length > 1;
     fill(side, kind === "image" && change && !guest && !/^(svg|gif)$/.test(endingOf(i.name)) && button(t("edit"), () => edit("picture"), { sign: "pen" }), own() && round("share", t("share"), () => shareDialog(i)), round("download", t("download"), () => downloadAll([i])), !guest && round("more", t("more"), e => menu([own() && { sign: "star", label: t(i.star ? "unstar" : "star"), run: tries(async () => { await act("star", { ids: [i.id], on: !i.star }); i.star = !i.star; }) }, { sign: "versions", label: t("versions"), run: async () => { await may(); await versionsDialog(i, change); const now = await api(`items/${i.id}`).catch(() => i); if (now.changed !== i.changed) { Object.assign(i, now); show(); } } }, change && { sign: "trash", label: t("trash.put"), bad: true, run: tries(async () => { dirty = false; await act("trash", { ids: [i.id] }); tell(t("trashed", { n: 1, name: i.name }), { items: [i], label: t("undo"), run: tries(async () => { await act("restore", { ids: [i.id] }); page.refresh?.(); }) }); page.stale = true; goBack("/"); }) }], e.currentTarget)));
     try {
-      if (kind === "image") picture(i);
+      // the app shows photos by itself, and comes here only to change one
+      if (kind === "image" && APP && location.hash === "#edit") { history.replaceState(history.state, "", location.pathname); await edit("picture"); }
+      else if (kind === "image") picture(i);
       else if (kind === "video") fill(box, h("video", { src: content(i), controls: true, autoplay: true, playsinline: true, poster: small(i), onerror: () => none(i, t("open.film")) }));
       else if (kind === "audio") fill(box, h("div.center", null, h("span.sign.huge-sign", null, icon("music", 44, 1.3)), h("h2", null, i.name), h("audio", { src: content(i), controls: true, autoplay: true })));
       else if (kind === "pdf") await use("pdf");

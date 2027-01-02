@@ -583,6 +583,80 @@ fn kb(b: &Bulud) -> u64 {
     let all = fs::read_to_string(format!("/proc/{}/smaps_rollup", b.child.id())).unwrap();
     all.lines().find_map(|l| l.strip_prefix("Anonymous:")?.split_whitespace().next()?.parse().ok()).unwrap()
 }
+#[test]
+fn gives_phones_what_they_need() {
+    let (b, u) = start(&[("leyla", 50 * MB), ("emin", 50 * MB)]);
+    let (l, e) = (&u[0], &u[1]);
+    // anybody may ask who is there. The proof is only for whoever has the ticket already
+    let hello = b.raw(b"GET /api/hello HTTP/1.1\r\nConnection: close\r\n\r\n").ok();
+    assert_eq!((hello["set"].as_bool(), hello["id"].as_str().map(str::len), hello.get("proof")), (Some(true), Some(20), None));
+    assert_eq!(hello["bulud"], env!("CARGO_PKG_VERSION"));
+    // the QR code leads here, before anybody signs in
+    let page = b.raw(b"GET /app HTTP/1.1\r\nConnection: close\r\n\r\n");
+    assert_eq!((page.status, page.header("Content-Type")), (200, Some("text/html; charset=utf-8")));
+    let sha = |text: &str| { use sha2::Digest; sha2::Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>() };
+    let kept = sha(l.cookie.strip_prefix("bulud=").unwrap());
+    let ask = |session: &str| b.raw(format!("GET /api/hello?session={session}&nonce=0123456789abcdef HTTP/1.1\r\nConnection: close\r\n\r\n").as_bytes()).ok();
+    assert_eq!(ask(&kept[..16])["proof"], sha(&format!("0123456789abcdef:{kept}")));
+    assert!(ask("0000000000000000")["proof"].is_null());
+    assert_eq!(ask(&kept[..16])["id"], hello["id"], "it stays the same");
+
+    // everything in one list, and nothing at all while it is the same
+    let trips = b.folder(l, 0, "Trips");
+    let a = b.add(l, trips, "a.txt", b"one");
+    b.add(l, 0, "top.txt", b"top");
+    b.add(l, 0, ".hidden", b"no");
+    let all = |tag: &str, more: &str| b.send("GET", &format!("/api/all{more}"), &format!("Cookie: {}\r\nIf-None-Match: {tag}\r\n", l.cookie), b"");
+    let names = |s: &Said| { let mut n: Vec<String> = s.json().as_array().unwrap().iter().map(|i| format!("{}/{}", i["parent"], i["name"].as_str().unwrap())).collect(); n.sort(); n };
+    let first = all("-", "");
+    assert_eq!(names(&first), ["0/Trips".to_string(), "0/top.txt".into(), format!("{trips}/a.txt")]);
+    let mut tag = first.header("etag").unwrap().to_string();
+    let same = all(&tag, "");
+    assert_eq!((same.status, same.body.len()), (304, 0));
+    let mut differs = |what: &str| { let s = all(&tag, ""); assert_eq!(s.status, 200, "{what}"); tag = s.header("etag").unwrap().into(); assert_eq!(all(&tag, "").status, 304, "{what}"); };
+    b.post(l, "/api/items", json!({ "do": "rename", "id": a, "name": "b.txt" })).ok();
+    differs("a new name");
+    b.post(l, "/api/items", json!({ "do": "rename", "id": a, "name": "a.txt" })).ok();
+    differs("the old name again");
+    b.post(l, "/api/items", json!({ "do": "move", "ids": [a], "to": 0 })).ok();
+    differs("another folder");
+    b.put(l, &format!("/api/items/{a}/content"), b"two").ok();
+    differs("the same size, but new");
+    b.post(l, "/api/items", json!({ "do": "trash", "ids": [a] })).ok();
+    differs("in the trash");
+    b.post(l, "/api/items", json!({ "do": "restore", "ids": [a] })).ok();
+    differs("back again");
+    // somebody put a file into a folder on the disk. It finds it once it looks there
+    fs::write(b.files().join("leyla/Trips/disk.txt"), b"from the disk").unwrap();
+    assert_eq!(all(&tag, "").status, 304);
+    assert!(names(&all(&tag, "?look=1")).contains(&format!("{trips}/disk.txt")));
+    assert_eq!(b.get(e, "/api/all").ok(), json!([]), "only what is one's own");
+
+    // whether one may change what others share
+    b.post(l, &format!("/api/items/{a}/sharing"), json!({ "do": "give", "person": e.id, "change": false })).ok();
+    assert_eq!(b.get(e, "/api/shared").ok()[0]["change"], false);
+    b.post(l, &format!("/api/items/{a}/sharing"), json!({ "do": "give", "person": e.id, "change": true })).ok();
+    let shared = b.get(e, "/api/shared").ok()[0].clone();
+    assert_eq!(shared["change"], true);
+
+    // a new version in parts, also of a file that was shared without its folder, and only if nobody was quicker
+    let whole = vec![7u8; 3_000_000];
+    let id = b.post(e, "/api/uploads", json!({ "item": a, "was": shared["changed"], "size": whole.len() })).ok()["id"].as_i64().unwrap();
+    assert_eq!(b.put(e, &format!("/api/uploads/{id}?at=0"), &whole[..1_000_000]).ok()["have"], 1_000_000);
+    let done = b.put(e, &format!("/api/uploads/{id}?at=1000000"), &whole[1_000_000..]).ok()["item"].clone();
+    assert_eq!((done["id"].as_i64(), done["size"].as_i64()), (Some(a), Some(3_000_000)));
+    b.post(e, "/api/uploads", json!({ "item": a, "was": shared["changed"], "size": 5 })).no(409, "changed");
+    b.post(e, "/api/uploads", json!({ "item": trips, "size": 5 })).no(404, "missing");
+
+    // one earlier version goes, and only its owner may say so
+    let versions = b.get(l, &format!("/api/items/{a}/versions")).ok();
+    let v = versions[0]["id"].as_i64().unwrap();
+    assert_eq!(b.send("DELETE", &format!("/api/items/{a}/versions/{v}"), &format!("Cookie: {}\r\n", e.cookie), b"").status, 403);
+    b.send("DELETE", &format!("/api/items/{a}/versions/{v}"), &format!("Cookie: {}\r\n", l.cookie), b"").ok();
+    assert_eq!(b.get(l, &format!("/api/items/{a}/versions")).ok().as_array().unwrap().len(), versions.as_array().unwrap().len() - 1);
+    assert!(!b.files().join(format!(".bulud/versions/{v}")).exists());
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn stays_small() {

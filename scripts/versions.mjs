@@ -61,8 +61,8 @@ if (what === 'raised') {
   const comesOutNew = (id) => hasProgram(readApp(id)) || builtAt(from, id) !== builtAt(to, id)
   let bad = false
   for (const id of allApps()) {
-    // Texts and tests don't reach the Pi.
-    const mine = changed.filter((f) => f.startsWith(`apps/${id}/`) && !/\.(md|test\.tsx?)$|\/texts\.toml$|\/pi\/tests\//.test(f) && !(f === `apps/${id}/app.toml` && besidesCategory(from, id) === besidesCategory(to, id)))
+    // Texts, tests and the app for phones don't reach the Pi.
+    const mine = changed.filter((f) => f.startsWith(`apps/${id}/`) && !/\.(md|test\.tsx?)$|\/texts\.toml$|\/pi\/tests\/|^apps\/[^/]+\/android\//.test(f) && !(f === `apps/${id}/app.toml` && besidesCategory(from, id) === besidesCategory(to, id)))
     const before = versionAt(from, id)
     if (!before || before !== versionAt(to, id)) continue
     if (mine.length || (hasWindow(readApp(id)) && (kit || (build && comesOutNew(id))))) { bad = true; console.error(`${id} changed (${mine[0] ?? 'the kit or the build'}), but its version is still ${before}. Raise it in app.toml, and say in CHANGES.md what is new.`) }
