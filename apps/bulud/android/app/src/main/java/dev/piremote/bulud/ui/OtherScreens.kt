@@ -41,7 +41,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -247,16 +246,18 @@ fun SettingsScreen(model: UiModel, canLock: Boolean) {
                 ActionRow(R.drawable.ic_monitor, title, t("Where you are signed in, and drives on computers", "Wo du angemeldet bist, und Laufwerke auf Computern", "Harada daxil olduğunuz və kompüterlərdəki disklər"), onClick = page("/devices", title))
                 ActionRow(R.drawable.ic_log_out, t("Sign out", "Abmelden", "Çıxış"), isDangerous = true) { isLeaving = true }
             }
-            val scope = rememberCoroutineScope()
             Card(t("About the app", "Über die App", "Tətbiq haqqında")) {
                 ActionRow(
                     R.drawable.ic_cloud, "Bulud ${BuildConfig.VERSION_NAME}",
                     when {
-                        update.problem != null && update.found == null -> update.problem
+                        update.isLooking -> t("Looking", "Sucht", "Axtarılır")
+                        update.progress != null -> t("Loading ${update.found?.version}", "Lädt ${update.found?.version}", "${update.found?.version} yüklənir") + ", ${((update.progress ?: 0f) * 100).toInt()} %"
+                        update.problem != null -> update.problem
+                        update.found != null -> t("Version ${update.found?.version} is here. Press to install it", "Version ${update.found?.version} ist da. Drücke, um sie zu installieren", "${update.found?.version} versiyası çıxıb. Quraşdırmaq üçün basın")
                         update.isNewest -> t("This is the newest version", "Das ist die neueste Version", "Ən yeni versiyadır")
                         else -> t("Press to look for a new version", "Drücke, um eine neue Version zu suchen", "Yeni versiya axtarmaq üçün basın")
                     },
-                ) { scope.launch { app.updates.look(isAsked = true) } }
+                ) { app.scope.launch { if (update.found != null) app.updates.install() else app.updates.look(isAsked = true) } }
             }
         }
     }

@@ -5,7 +5,7 @@ plugins {
 }
 
 /** Of this app, which has nothing to do with the version of Bulud on the Pi. CHANGES.md says what is new. */
-val appVersion = "0.1.0"
+val appVersion = "0.1.1"
 
 android {
     namespace = "dev.piremote.bulud"
