@@ -23,6 +23,17 @@ pub enum Kind {
     Ping,
     Mail,
 }
+impl Kind {
+    /// An answer that took longer than this many milliseconds is slow, or very slow.
+    pub fn levels(self) -> [u32; 2] {
+        match self {
+            // What web.dev calls good and poor for the time until a page begins to come. A mail server has as much to do.
+            Kind::Web | Kind::Mail => [800, 1800],
+            // Only one way there and back.
+            Kind::Port | Kind::Ping => [100, 300],
+        }
+    }
+}
 
 /// What a mail server does.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -201,6 +212,24 @@ pub struct History {
     falls: VecDeque<Fall>,
 }
 
+/// How it did in some days.
+pub struct Did {
+    pub right: u32,
+    pub all: u32,
+    /// The time of the right answers together.
+    pub ms: u64,
+    pub falls: usize,
+    /// For how long it was down.
+    pub down: u64,
+    /// It was down at the end, and is so until now.
+    pub still: bool,
+}
+impl Did {
+    pub fn part(&self) -> Option<f64> {
+        (self.all > 0).then(|| f64::from(self.right) / f64::from(self.all))
+    }
+}
+
 /// What somebody should hear of.
 pub enum News {
     Down(String),
@@ -287,6 +316,19 @@ impl History {
     }
     pub fn part_of_days(&self, days: u32, today: u32) -> Option<f64> {
         share(self.days.iter().filter(|s| s.0 > today.saturating_sub(days)))
+    }
+    /// From one day until before another one, and the same in milliseconds.
+    pub fn did(&self, days: (u32, u32), (from, to): (u64, u64)) -> Did {
+        let mut did = Did { right: 0, all: 0, ms: 0, falls: 0, down: 0, still: false };
+        for Span(_, right, all, ms) in self.days.iter().filter(|s| (days.0..days.1).contains(&s.0)) {
+            (did.right, did.all, did.ms) = (did.right + right, did.all + all, did.ms + ms);
+        }
+        for Fall(begin, end, _) in self.falls.iter().filter(|f| f.0 < to && f.1.is_none_or(|end| end > from)) {
+            did.falls += 1;
+            did.down += end.unwrap_or(to).min(to).saturating_sub(*begin.max(&from));
+            did.still |= end.is_none();
+        }
+        did
     }
     pub fn brief(&self, now: u64, today: u32) -> Value {
         json!({ "state": self.state, "since": self.since, "why": self.why, "clock": self.clock, "cert": self.cert, "beats": self.beats, "day": self.part(24, now), "week": self.part(168, now), "month": self.part_of_days(30, today) })

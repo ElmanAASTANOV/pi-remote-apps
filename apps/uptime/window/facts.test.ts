@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
-import { aheadBy, certOf, headline, inOrder, isHeard, kindOf, long, nameOf, percent, placeOf, placesOf, pointsOf, targetOf, toneOf, topOf, wordOf, type Past, type Watched } from './facts'
+import { aheadBy, certOf, headline, inOrder, isHeard, kindOf, levelOf, long, nameOf, percent, placeOf, placesOf, pointsOf, targetOf, told, toneOf, topOf, wordOf, type Past, type Watched } from './facts'
 
-const one = (more: Partial<Watched>): Watched => ({ id: 1, name: 'Shop', kind: 'web', target: 'https://example.org', every: 60, tries: 2, status: 0, word: '', loose: false, mail: [], paused: false, tell: null, state: 'up', since: 0, why: null, clock: false, cert: null, beats: [], day: 1, week: 1, month: 1, ...more })
+const one = (more: Partial<Watched>): Watched => ({ id: 1, name: 'Shop', kind: 'web', target: 'https://example.org', every: 60, tries: 2, status: 0, word: '', loose: false, mail: [], paused: false, tell: null, state: 'up', since: 0, why: null, clock: false, cert: null, beats: [], day: 1, week: 1, month: 1, levels: [800, 1800], ...more })
 
 test('knows what somebody means', () => {
   for (const [text, kind, target] of [
@@ -52,6 +52,11 @@ test('says how a certificate is', () => {
 
 test('says how long', () => {
   expect([0, 61_000, 600_000, 7_200_000, 260_000_000].map(long)).toEqual(['1 second', '61 seconds', '10 minutes', '2 hours', '3 days'])
+})
+
+test('says how fast an answer was', () => {
+  expect([1, 800, 801, 1800, 1801].map((ms) => levelOf(ms, [800, 1800]))).toEqual(['fast', 'fast', 'slow', 'slow', 'very'])
+  expect([64, 1234, 2000].map((ms) => told(ms, [800, 1800]))).toEqual(['64 ms', '1.2 s, slow', '2.0 s, very slow'])
 })
 
 test('puts what is down first', () => {

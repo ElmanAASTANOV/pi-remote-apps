@@ -20,5 +20,18 @@
   "Not known yet": {"de": "Noch nicht bekannt", "az": "Hələ məlum deyil"},
   "Up": {"de": "Erreichbar", "az": "İşləyir"},
   "Down": {"de": "Ausgefallen", "az": "İşləmir"},
-  "The part is that of the last 24 hours.": {"de": "Der Anteil gilt für die letzten 24 Stunden.", "az": "Faiz son 24 saata aiddir."}
+  "The part is that of the last 24 hours.": {"de": "Der Anteil gilt für die letzten 24 Stunden.", "az": "Faiz son 24 saata aiddir."},
+  "Uptime report for {day}": {"de": "Uptime-Bericht für den {day}", "az": "Uptime hesabatı: {day}"},
+  "Uptime report from {from} to {to}": {"de": "Uptime-Bericht vom {from} bis {to}", "az": "Uptime hesabatı: {from} – {to}"},
+  "No service had an outage": {"de": "Kein Dienst war ausgefallen", "az": "Heç bir xidmət dayanmayıb"},
+  "1 service had an outage": {"de": "1 Dienst war ausgefallen", "az": "1 xidmət dayanıb"},
+  "{n} services had an outage": {"de": "{n} Dienste waren ausgefallen", "az": "{n} xidmət dayanıb"},
+  "not asked": {"de": "nicht gefragt", "az": "soruşulmayıb"},
+  "1 outage ({long})": {"de": "1 Ausfall ({long})", "az": "1 dayanma ({long})"},
+  "{n} outages ({long} in total)": {"de": "{n} Ausfälle (zusammen {long})", "az": "{n} dayanma (cəmi {long})"},
+  "still down": {"de": "noch ausgefallen", "az": "hələ işləmir"},
+  "{speed} on average": {"de": "im Schnitt {speed}", "az": "orta hesabla {speed}"},
+  "slow": {"de": "langsam", "az": "yavaş"},
+  "very slow": {"de": "sehr langsam", "az": "çox yavaş"},
+  "and {n} more": {"de": "und {n} weitere", "az": "və daha {n}"}
 }

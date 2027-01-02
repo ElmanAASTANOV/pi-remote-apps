@@ -7,6 +7,10 @@ export type Kind = 'web' | 'port' | 'ping' | 'mail'
 export type Part = 'receive' | 'send' | 'read'
 export type State = 'new' | 'up' | 'shaky' | 'down'
 export interface Check { id: number; name: string; kind: Kind; target: string; every: number; tries: number; status: number; word: string; loose: boolean; mail: Part[]; paused: boolean; /** Where its messages go. Null for where all others go, and empty for nowhere. */ tell: string | null }
+export type Levels = [slow: number, very: number]
+/** How often a report goes out. */
+export type Often = 'never' | 'day' | 'week' | 'month'
+export const OFTEN = (['never', 'day', 'week', 'month'] as const).map((often): [Often, label: string] => [often, say(`report.${often}`)])
 export interface Watched extends Check {
   state: State
   since: number
@@ -20,6 +24,8 @@ export interface Watched extends Check {
   day: number | null
   week: number | null
   month: number | null
+  /** An answer that took longer than this many milliseconds is slow, or very slow. */
+  levels: Levels
 }
 /** The number of the hour or day, right answers, all answers, and the time of the right ones together. */
 type Span = [number: number, right: number, all: number, ms: number]
@@ -96,6 +102,13 @@ export const aheadBy = (at: number, from: number, to: number) => (at < from ? at
 /** Clocks that differ by less than this do no harm. */
 export const FAR = 5 * 60_000
 export const speed = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${digits(ms / 1000, 1)} s`)
+export type Level = 'fast' | 'slow' | 'very'
+export const levelOf = (ms: number, [slow, very]: Levels): Level => (ms > very ? 'very' : ms > slow ? 'slow' : 'fast')
+/** The same with a word for it, if it is not fast. Colors alone say nothing to some. */
+export function told(ms: number, levels: Levels): string {
+  const level = levelOf(ms, levels)
+  return level === 'fast' ? speed(ms) : say(`speed.${level}`, { speed: speed(ms) })
+}
 /** Days until the certificate ends, if there is one. */
 export const certDays = (w: Watched, now: number) => (w.cert === null ? null : Math.floor((w.cert * 1000 - now) / 86_400_000))
 

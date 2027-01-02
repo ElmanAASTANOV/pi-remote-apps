@@ -5,11 +5,11 @@ category = "services"
 color = "#17805a"
 points = [
   "Watches websites, mail servers, ports and devices, at home and on the internet",
-  "Sends you a message through ntfy, Discord or Slack, for all or to an address for each one",
+  "Sends you a message through ntfy, Discord or Slack, and a report each day, week or month",
   "Shows how fast each one answers, and every time it was down",
   "Has a status page for others, if you turn it on",
 ]
-version = "0.5.1"
+version = "0.6.0"
 type = "service"
 pi-remote = "0.21.0"
 needs = ["stoker"]

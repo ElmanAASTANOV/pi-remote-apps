@@ -53,5 +53,6 @@
   "It hung up without an answer": {"de": "Es hat ohne Antwort aufgelegt", "az": "Cavab vermədən bağlantını kəsdi"},
   "It can't be reached: {e}": {"de": "Es ist nicht erreichbar: {e}", "az": "Əlçatan deyil: {e}"},
   "It answers, but not as a web server does": {"de": "Es antwortet, aber nicht wie ein Webserver", "az": "Cavab verir, amma veb server kimi yox"},
-  "It sends us from one address to the next without an end": {"de": "Es schickt uns ohne Ende von einer Adresse zur nächsten", "az": "Bizi sonsuz olaraq bir ünvandan digərinə göndərir"}
+  "It sends us from one address to the next without an end": {"de": "Es schickt uns ohne Ende von einer Adresse zur nächsten", "az": "Bizi sonsuz olaraq bir ünvandan digərinə göndərir"},
+  "There is nothing to report yet": {"de": "Es gibt noch nichts zu berichten", "az": "Hələ hesabat üçün heç nə yoxdur"}
 }

@@ -2,8 +2,9 @@
 
 use crate::checks::Check;
 use crate::probe;
+use crate::report::Every;
 use crate::said::Words;
-use crate::tell::{self, Message};
+use crate::tell::{self, Message, Sort};
 use crate::watch::{Failure, STACK, Watch};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -41,6 +42,10 @@ enum Question {
     /// Sends a message there to see if it arrives.
     Test { to: String },
     Page { on: bool },
+    /// How often a report goes out from now on.
+    Report { every: Every },
+    /// Sends one at once.
+    Send { every: Every },
 }
 
 /// The language that the user has in Pi Remote, which goes with each question. An old one doesn't say it.
@@ -143,17 +148,20 @@ fn answer(watch: &Watch, question: Question) -> Result<Value, Failure> {
         Question::State | Question::Follow => Ok(watch.state().1),
         Question::One { id } => watch.one(id),
         Question::Try { check } => {
-            let seen = probe::look(&check.tidy().map_err(|e| ("invalid", e))?);
+            let check = check.tidy().map_err(|e| ("invalid", e))?;
+            let (seen, levels) = (probe::look(&check), check.kind.levels());
             watch.learn(seen.after);
-            Ok(json!({ "ms": seen.ms, "clock": seen.is_clock(), "why": seen.why, "cert": seen.cert.map(|c| c.end) }))
+            Ok(json!({ "ms": seen.ms, "clock": seen.is_clock(), "why": seen.why, "cert": seen.cert.map(|c| c.end), "levels": levels }))
         }
         Question::Save { check } => watch.save(check),
         Question::Remove { id } => watch.remove(id),
         Question::Pause { id, paused } => watch.pause(id, paused),
         Question::Hurry { id } => Ok(watch.hurry(id)),
         Question::Tell { to } => watch.tell_to(&to),
-        Question::Test { to } => tell::send(&Message { to, text: Words::of(&watch.language()).say("Uptime can reach you here\nYou get a message like this when a service stops to answer", &[]), good: true }).map(|()| Value::Null).map_err(|e| ("other", e)),
+        Question::Test { to } => tell::send(&Message { to, text: Words::of(&watch.language()).say("Uptime can reach you here\nYou get a message like this when a service stops to answer", &[]), sort: Sort::Good }).map(|()| Value::Null).map_err(|e| ("other", e)),
         Question::Page { on } => watch.show_page(on),
+        Question::Report { every } => watch.report_every(every),
+        Question::Send { every } => watch.report_now(every),
     }
 }
 
