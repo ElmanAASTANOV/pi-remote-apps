@@ -125,6 +125,7 @@ export const az: Same<typeof en> = {
   'range.day': 'Gün',
   'range.week': 'Həftə',
   'range.quarter': '3 ay',
+  'range.year': 'İl',
   'range.from': 'Hansı dövr',
   'chart.none': 'Bu dövr üçün hələ heç nə yoxdur',
   'chart.nobody': 'soruşulmayıb',

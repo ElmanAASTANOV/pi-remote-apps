@@ -75,6 +75,8 @@ test('leaves a gap where nobody asked', () => {
   expect(day).toHaveLength(24)
   expect(day.slice(-3).map((p) => [p.ms, p.part])).toEqual([[50, 0.5], [null, null], [null, 0]])
   expect(pointsOf('quarter', one({}), past, now).at(-1)).toMatchObject({ ms: 20, part: 1 })
+  const year = pointsOf('year', one({}), past, now)
+  expect([year.length, year[0]!.label.includes('2026'), year.at(-1)!.label.includes('2027')]).toEqual([365, true, true])
   expect(pointsOf('last', one({ beats: [[now, 12], [now, -1]] }), null, now).map((p) => p.ms)).toEqual([12, null])
   expect([topOf(day), topOf([]), topOf([{ label: '', ms: 230, part: 1 }])]).toEqual([50, 10, 400])
 })

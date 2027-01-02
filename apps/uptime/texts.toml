@@ -1,5 +1,5 @@
 # What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
-version = "0.6.0"
+version = "0.7.0"
 
 [de]
 about = "Meldet, wenn einer deiner Dienste ausfällt"
@@ -10,9 +10,7 @@ points = [
   "Hat eine Statusseite für andere, wenn du sie einschaltest",
 ]
 changes = [
-  "Neu: ein Bericht, wie es allen Diensten ging, jeden Tag, jede Woche oder jeden Monat. Er geht dorthin, wo deine Nachrichten hingehen, und du schaltest ihn dort ein, wo du diese einrichtest",
-  "Neu: Farben zeigen, wie schnell jede Antwort war: schnell, langsam oder sehr langsam. Das Diagramm sagt, wo was beginnt",
-  "Geändert: eine fehlende Antwort hat ein dunkleres Rot, damit sie sich von einer sehr langsamen unterscheidet",
+  "Neu: das Diagramm reicht ein Jahr zurück. Bisher war jeder Tag nach 90 Tagen weg",
 ]
 
 [az]
@@ -24,7 +22,5 @@ points = [
   "Yandırsanız, başqaları üçün status səhifəsi var",
 ]
 changes = [
-  "Yeni: bütün xidmətlərin necə işlədiyi haqqında hesabat, hər gün, həftə və ya ay. Mesajlarınız gedən yerə gedir, onu mesajları quraşdırdığınız yerdə yandırırsınız",
-  "Yeni: rənglər hər cavabın nə qədər sürətli olduğunu göstərir: sürətli, yavaş və ya çox yavaş. Qrafik hər birinin harada başladığını deyir",
-  "Dəyişdi: gəlməyən cavabın qırmızısı daha tünddür ki, çox yavaş cavabdan fərqlənsin",
+  "Yeni: qrafik bir il geriyə gedir. İndiyədək hər gün 90 gündən sonra silinirdi",
 ]

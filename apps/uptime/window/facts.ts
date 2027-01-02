@@ -147,23 +147,23 @@ export function headline(all: Watched[], offline: boolean, clock = false): { ton
   return { tone: 'good', text: on.length === 1 ? say('head.one', { name: on[0]!.name }) : say('head.all', { n: on.length }) }
 }
 
-export type Range = 'last' | 'day' | 'week' | 'quarter'
+export type Range = 'last' | 'day' | 'week' | 'quarter' | 'year'
 /** `ms` is null without a right answer, `part` is null if nobody asked. */
 export interface Point { label: string; ms: number | null; part: number | null }
 const HOUR = 3_600_000
-const second = dates({ hour: '2-digit', minute: '2-digit', second: '2-digit' }), hour = dates({ weekday: 'short', hour: '2-digit', minute: '2-digit' }), date = dates({ day: 'numeric', month: 'short', timeZone: 'UTC' })
+const second = dates({ hour: '2-digit', minute: '2-digit', second: '2-digit' }), hour = dates({ weekday: 'short', hour: '2-digit', minute: '2-digit' }), date = dates({ day: 'numeric', month: 'short', timeZone: 'UTC' }), full = dates({ day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 export function pointsOf(range: Range, w: Watched, past: Past | null, now: number): Point[] {
   if (range === 'last') return w.beats.map(([at, ms]) => ({ label: second.format(at), ms: ms < 0 ? null : ms, part: ms < 0 ? 0 : 1 }))
   if (!past) return []
-  const days = range === 'quarter'
+  const days = range === 'quarter' || range === 'year'
   const spans = new Map((days ? past.days : past.hours).map((s) => [s[0], s]))
   const last = days ? past.today : Math.floor(now / HOUR)
-  const count = days ? 90 : range === 'day' ? 24 : 168
+  const count = { day: 24, week: 168, quarter: 90, year: 365 }[range]
   return Array.from({ length: count }, (_, i) => {
     const n = last - count + 1 + i
     const s = spans.get(n)
     // The number of a day is that of the device, and stands for no moment of its own.
-    const label = days ? date.format(n * 86_400_000) : hour.format(n * HOUR)
+    const label = days ? (range === 'year' ? full : date).format(n * 86_400_000) : hour.format(n * HOUR)
     return { label, ms: s && s[1] ? s[3] / s[1] : null, part: s ? s[1] / s[2] : null }
   })
 }

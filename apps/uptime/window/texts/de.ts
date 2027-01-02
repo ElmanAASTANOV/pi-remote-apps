@@ -125,6 +125,7 @@ export const de: Same<typeof en> = {
   'range.day': 'Tag',
   'range.week': 'Woche',
   'range.quarter': '3 Monate',
+  'range.year': 'Jahr',
   'range.from': 'Aus welcher Zeit',
   'chart.none': 'Aus dieser Zeit gibt es noch nichts',
   'chart.nobody': 'nicht gefragt',

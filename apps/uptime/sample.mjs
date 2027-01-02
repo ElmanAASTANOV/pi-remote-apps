@@ -36,7 +36,7 @@ export function files(home) {
     history[id] = {
       state: down ? 'down' : 'up', since: down ? falls.at(-1)[0] : now - 9 * 24 * HOUR, why: down ? falls.at(-1)[2] : null, cert: target.startsWith('https') ? Math.floor(now / 1000) + 61 * 86_400 : null,
       beats: Array.from({ length: 58 }, (_, n) => { const at = now - (58 - n) * 60_000; return [at, missed(at, at + 60_000) ? -1 : Math.max(1, Math.round(wave(n / 4)))] }),
-      hours: Array.from({ length: 168 }, (_, n) => span(hour - 167 + n, HOUR, 0, n)), days: Array.from({ length: 74 }, (_, n) => span(day - 73 + n, 24 * HOUR, off, n)), falls,
+      hours: Array.from({ length: 168 }, (_, n) => span(hour - 167 + n, HOUR, 0, n)), days: Array.from({ length: 365 }, (_, n) => span(day - 364 + n, 24 * HOUR, off, n)), falls,
     }
     return { id, name, kind, target, every: 60, tries: 2, paused: name === 'Old blog' }
   })

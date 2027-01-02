@@ -1,5 +1,9 @@
 # Changes
 
+## 0.7.0
+
+- Added: the chart goes back a year. Until now, each day was gone after 90 days
+
 ## 0.6.0
 
 - Added: a report of how all services did, every day, week or month. It goes where your messages go, and you turn it on where you set those up

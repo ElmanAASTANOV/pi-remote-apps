@@ -122,6 +122,7 @@ export const en = {
   'range.day': 'Day',
   'range.week': 'Week',
   'range.quarter': '3 months',
+  'range.year': 'Year',
   'range.from': 'From when',
   'chart.none': 'There is nothing from this time yet',
   'chart.nobody': 'nobody asked',

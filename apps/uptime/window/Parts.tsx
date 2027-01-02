@@ -53,7 +53,7 @@ export function Beats({ w, most }: { w: Watched; most: number }) {
   })}</span>
 }
 
-const RANGES = (['last', 'day', 'week', 'quarter'] as const).map((range): [Range, string] => [range, say(`range.${range}`)])
+const RANGES = (['last', 'day', 'week', 'quarter', 'year'] as const).map((range): [Range, string] => [range, say(`range.${range}`)])
 function Chart({ points, label, levels }: { points: Point[]; label: string; levels: Levels }) {
   const [at, setAt] = useState<number | null>(null)
   const top = topOf(points)

@@ -83,6 +83,6 @@ A Pi can't tell you that it is down itself. For that, let a second one watch it.
 | Services | Up to 50, each asked every 20 seconds to once a day |
 | Memory | 2 to 3 MB with 50 services, measured on 64-bit Linux and not yet on a Pi Zero |
 | On the card | 1.5 MB for the program, and less than 1 MB for what it saw. It writes when something changes, else every 30 minutes |
-| What it keeps | The last 60 answers, each hour of a week, each day of 90 days, and the last 30 outages |
+| What it keeps | The last 60 answers, each hour of a week, each day of a year, and the last 30 outages |
 
 It runs all the time instead of being started by cron. Started each minute, it would need 1.5 to 3 MB less memory between the checks, but would write all it saw to the card each time, or lose it with a restart. Cron also can't ask every 20 seconds, show the status page or answer the window.
