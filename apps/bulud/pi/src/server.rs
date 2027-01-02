@@ -134,7 +134,7 @@ fn answer(app: &Arc<App>, r: &Request, body: &mut Incoming) -> Result<Reply> {
         _ => {}
     }
     // the page finds out by itself what to show
-    if !matches!(path[0], "" | "folder" | "photos" | "shared" | "activity" | "starred" | "trash" | "devices" | "space" | "profile" | "search" | "open" | "start" | "s") { return missing() }
+    if !matches!(path[0], "" | "folder" | "photos" | "shared" | "activity" | "starred" | "trash" | "devices" | "space" | "profile" | "search" | "open" | "start" | "s" | "app") { return missing() }
     Ok(http::fresh(r, PAGE_TAG, ASK, || http::zipped(r, "text/html; charset=utf-8", ASK, PAGE)).with("Content-Security-Policy", SAFE))
 }
 
@@ -143,6 +143,7 @@ fn api(app: &Arc<App>, r: &Request, path: &[&str], body: &mut Incoming) -> Resul
     if !r.is_get() && !r.own { return no("403 Forbidden", "denied", "Only the page of Bulud may do this") }
     let store = &app.store;
     match (r.method.as_str(), path) {
+        ("GET", ["hello"]) => return Ok(Reply::json(accounts::hello(store, r)?)),
         ("POST", ["login"]) => { let l: accounts::Login = http::json(body)?; let t = accounts::login(store, &app.door, &l, &r.agent)?; return Ok(Reply::json(json!({})).with("Set-Cookie", &accounts::cookie(&t, l.stay))) }
         ("POST", ["logout"]) => { accounts::logout(store, r)?; return Ok(Reply::json(json!({})).with("Set-Cookie", "bulud=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")) }
         ("GET", ["start", token]) => { let p = accounts::starts(store, token)?; return Ok(Reply::json(json!({ "username": p.username, "name": p.name, "most": p.most }))) }

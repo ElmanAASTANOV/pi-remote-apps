@@ -13,7 +13,7 @@ async function spacePage(at) {
 
 function deviceOf(agent) {
   const os = /iPad/.test(agent) ? "iPad" : /iPhone/.test(agent) ? "iPhone" : /Android/.test(agent) ? "Android" : /Mac OS X/.test(agent) ? "Mac" : /Windows/.test(agent) ? "Windows" : /CrOS/.test(agent) ? "Chromebook" : /Linux/.test(agent) ? "Linux" : null;
-  const app = /Edg\//.test(agent) ? "Edge" : /OPR\//.test(agent) ? "Opera" : /SamsungBrowser/.test(agent) ? "Samsung Internet" : /Firefox|FxiOS/.test(agent) ? "Firefox" : /Chrome|CriOS/.test(agent) ? "Chrome" : /Safari/.test(agent) ? "Safari" : null;
+  const app = /BuludApp\//.test(agent) ? "Bulud" : /Edg\//.test(agent) ? "Edge" : /OPR\//.test(agent) ? "Opera" : /SamsungBrowser/.test(agent) ? "Samsung Internet" : /Firefox|FxiOS/.test(agent) ? "Firefox" : /Chrome|CriOS/.test(agent) ? "Chrome" : /Safari/.test(agent) ? "Safari" : null;
   return { os, app, sign: /iPhone|Android/.test(os ?? "") ? "phone" : os === "iPad" ? "tablet" : os === "Mac" ? "laptop" : "pc" };
 }
 async function devicesPage(at) {
@@ -58,8 +58,9 @@ async function profilePage(at) {
         line("key", t("password"), t("password.text"), button(t("change"), passwordDialog)),
         line("shield", t("code.title"), t(me.code ? "code.on" : "code.text"), toggle(me.code, t("code.title"), codeDialog)),
         line("globe", t("language"), t("language.text"), h("button.key", { type: "button", onclick: e => menu(["", "en", "de", "az"].map(l => ({ label: l ? LANGUAGES[l] : t("language.browser"), on: me.language === l, run: tries(async () => { await post("me/language", { language: l }); S.me.language = l; speak(l); shell(); render(); }) })), e.currentTarget) }, h("span", null, me.language ? LANGUAGES[me.language] : t("language.browser")), icon("down", 16))),
-        line("moon", t("theme"), t("signout.text"), h("button.key", { type: "button", onclick: e => menu(["", "light", "dark"].map(k => ({ label: t(k ? `theme.${k}` : "language.browser"), on: theme() === k, run() { memory.set("theme", k); dress(); render(); } })), e.currentTarget) }, h("span", null, t(theme() ? `theme.${theme()}` : "language.browser")), icon("down", 16))),
-        line("out", t("signout"), t("signout.text"), button(t("signout"), signOut))))));
+        !APP && line("phone", t("app.title"), t("app.short"), h("a.key", { href: "/app" }, t("app.show"))),
+        !APP && line("moon", t("theme"), t("signout.text"), h("button.key", { type: "button", onclick: e => menu(["", "light", "dark"].map(k => ({ label: t(k ? `theme.${k}` : "language.browser"), on: theme() === k, run() { memory.set("theme", k); dress(); render(); } })), e.currentTarget) }, h("span", null, t(theme() ? `theme.${theme()}` : "language.browser")), icon("down", 16))),
+        !APP && line("out", t("signout"), t("signout.text"), button(t("signout"), signOut))))));
 }
 const signOut = tries(async () => { await post("logout"); S.me = null; history.replaceState(null, "", "/"); render(); });
 async function square(file) { try { const im = await createImageBitmap(file), s = Math.min(im.width, im.height), c = h("canvas"); c.width = c.height = Math.min(512, s); c.getContext("2d").drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, c.width, c.height); return await new Promise(ok => c.toBlob(ok, "image/jpeg", 0.86)); } catch { return null; } }

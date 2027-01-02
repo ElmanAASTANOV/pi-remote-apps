@@ -1,0 +1,19 @@
+#!/bin/sh
+# Signs the app, for .github/workflows/bulud-android.yml: sign <file> [<the app of the last release>]
+# Android installs an update only if it has the signer of the app that is there. So a key other than the last one stops here.
+set -eu
+[ -n "${ANDROID_KEY:-}" ] && [ -n "${ANDROID_KEY_PASSWORD:-}" ] || { echo 'The secrets ANDROID_KEY and ANDROID_KEY_PASSWORD are missing. scripts/new-key makes them.' >&2; exit 1; }
+TOOLS=$(for d in "$ANDROID_HOME"/build-tools/*; do echo "$d"; done | grep -E '/[0-9.]+$' | sort -V | tail -n 1)
+KEY=$(mktemp)
+trap 'rm -f "$KEY"' EXIT
+printf %s "$ANDROID_KEY" | base64 -d >"$KEY"
+# This takes the place of the signature for trying it out, which each build has.
+"$TOOLS/apksigner" sign --ks "$KEY" --ks-type pkcs12 --ks-pass env:ANDROID_KEY_PASSWORD "$1"
+signer() { "$TOOLS/apksigner" verify --print-certs "$1" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1; }
+NOW=$(signer "$1")
+[ -n "$NOW" ] || { echo 'The app has no valid signature.' >&2; exit 1; }
+if [ -n "${2:-}" ] && [ "$(signer "$2")" != "$NOW" ]; then
+  echo 'The secret ANDROID_KEY is not the key of the last release, so nobody could install the update.' >&2
+  exit 1
+fi
+echo "$1 is signed by $NOW"

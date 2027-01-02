@@ -53,6 +53,22 @@ function mustPage() {
   return gate(head(t("start.title", { name: S.me.name || S.me.username }), t("must.text")), form);
 }
 
+/// The way to the app for Android. On a computer it shows a code that opens this page on the phone.
+function appPage() {
+  const back = S.me && h("a.key.quiet", { href: "/" }, t("back"));
+  if (!ANDROID) {
+    const at = gate(head(t("app.title"), t("app.text")), h("div.qr", null, spinner()), h("p.dim.mid", null, t("app.scan")), back);
+    code(`${location.origin}/app`).then(c => c && fill($(".qr", at), c));
+    return at;
+  }
+  // without the app, the browser comes back here
+  const open = `intent://connect?server=${encodeURIComponent(location.origin)}#Intent;scheme=bulud;package=dev.piremote.bulud;S.browser_fallback_url=${encodeURIComponent(`${location.origin}/app`)};end`;
+  return gate(head(t("app.title"), t("app.text")), h("ol.steps", null,
+    h("li", null, h("p", null, t("app.get")), h("a.key.main", { href: APK }, icon("download", 18, 2), t("download"))),
+    h("li", null, h("p", null, t("app.install"))),
+    h("li", null, h("p", null, t("app.open")), h("a.key", { href: open }, icon("phone", 18, 2), t("app.openIt")))), back);
+}
+
 /// What a link shows. There is no account, and nothing to change.
 function linkPage(token) {
   const at = h("main.public", null, h("div.center", null, spinner()));

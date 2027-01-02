@@ -23,6 +23,13 @@ function h(what, props, ...children) {
 }
 const fill = (el, ...children) => { el.replaceChildren(...children.flat(3).filter(c => c != null && c !== false)); return el; };
 
+// ---- the app for Android ----
+const ANDROID = /Android/.test(navigator.userAgent);
+/// Inside of the app, which shows some of these pages. It has menus, a theme and downloads of its own, see WebScreen.kt there.
+const APP = /BuludApp\//.test(navigator.userAgent) && window.BuludApp || null;
+if (APP) document.documentElement.classList.add("app");
+const APK = "https://github.com/ElmanAASTANOV/pi-remote-apps/releases/download/bulud-android/Bulud.apk";
+
 // ---- things this browser remembers ----
 const memory = {
   get(key, other) { try { return JSON.parse(localStorage.getItem("bulud." + key)) ?? other; } catch { return other; } },
@@ -31,7 +38,7 @@ const memory = {
 
 // ---- light or dark: as the browser says, or as somebody chose in this browser ----
 const NIGHT = "(prefers-color-scheme: dark)", system = matchMedia(NIGHT);
-const theme = () => memory.get("theme", "");
+const theme = () => APP ? APP.theme() : memory.get("theme", "");
 const night = { get matches() { return theme() ? theme() === "dark" : system.matches; } };
 const nightly = () => theme() ? night.matches ? "all" : "not all" : NIGHT;
 const nights = new Set();
@@ -103,7 +110,7 @@ const fullName = p => [p.name, p.surname].filter(Boolean).join(" ") || p.usernam
 
 // ---- where we are ----
 const go = (path, instead) => { history[instead ? "replaceState" : "pushState"]({ n: (history.state?.n ?? 0) + (instead ? 0 : 1) }, "", path); render(); };
-const goBack = other => (history.state?.n > 0 ? history.back() : go(other, true));
+const goBack = other => (history.state?.n > 0 ? history.back() : APP ? APP.close() : go(other, true));
 addEventListener("popstate", () => render());
 document.addEventListener("click", e => {
   const a = e.target.closest?.("a[href^='/']");

@@ -287,15 +287,17 @@ impl Store {
     /// Goes through everything once, after a start. It steps back whenever somebody else needs the processor.
     pub fn scan_all(&self) {
         let people: Vec<i64> = { let db = self.db(); db.prepare("SELECT id FROM people").and_then(|mut q| q.query_map([], |r| r.get(0)).map(|r| r.flatten().collect())).unwrap_or_default() };
-        for owner in people {
-            let mut todo = vec![(0, 0)];
-            while let Some((folder, depth)) = todo.pop() {
-                let db = self.db();
-                if self.scan(&db, owner, folder).is_err() { continue }
-                if depth < DEEPEST && let Ok(mut q) = db.prepare_cached("SELECT id FROM items WHERE owner = ? AND parent = ? AND trash = 0 AND dir = 1") && let Ok(rows) = q.query_map([owner, folder], |r| r.get::<_, i64>(0)) { todo.extend(rows.flatten().map(|id| (id, depth + 1))) }
-                drop(db);
-                std::thread::sleep(Duration::from_millis(5));
-            }
+        for owner in people { self.scan_one(owner) }
+    }
+    /// The same for the files of one person.
+    pub fn scan_one(&self, owner: i64) {
+        let mut todo = vec![(0, 0)];
+        while let Some((folder, depth)) = todo.pop() {
+            let db = self.db();
+            if self.scan(&db, owner, folder).is_err() { continue }
+            if depth < DEEPEST && let Ok(mut q) = db.prepare_cached("SELECT id FROM items WHERE owner = ? AND parent = ? AND trash = 0 AND dir = 1") && let Ok(rows) = q.query_map([owner, folder], |r| r.get::<_, i64>(0)) { todo.extend(rows.flatten().map(|id| (id, depth + 1))) }
+            drop(db);
+            std::thread::sleep(Duration::from_millis(5));
         }
     }
     #[allow(clippy::too_many_arguments)]
@@ -319,7 +321,7 @@ impl Store {
         }
         Ok(())
     }
-    fn drop_version(&self, db: &Connection, id: i64) -> Result<()> {
+    pub fn drop_version(&self, db: &Connection, id: i64) -> Result<()> {
         let _ = fs::remove_file(self.own("versions").join(id.to_string()));
         db.prepare_cached("DELETE FROM versions WHERE id = ?")?.execute([id])?;
         Ok(())

@@ -109,6 +109,17 @@ pub fn login(store: &Store, door: &Door, l: &Login, agent: &str) -> Result<Strin
     }
     enter(store, id, agent)
 }
+/// Says who is there, so that the app for phones finds Bulud, and knows it again at another address. Before the app sends its
+/// ticket to a new address, it wants to see that the one there knows the ticket already: `session` is the beginning of what is
+/// kept of it, and the proof needs all of that.
+pub fn hello(store: &Store, r: &Request) -> Result<Value> {
+    let mut v = json!({ "bulud": env!("CARGO_PKG_VERSION"), "id": store.kept("id", || token(20))?, "set": store.is_set() });
+    if let (Some(session), Some(nonce)) = (r.get("session").filter(|s| s.len() == 16), r.get("nonce").filter(|n| (16..=100).contains(&n.len()))) {
+        let known: Option<String> = store.db().prepare_cached("SELECT ticket FROM sessions WHERE substr(ticket, 1, 16) = ?")?.query_row([session], |r| r.get(0)).optional()?;
+        v["proof"] = json!(known.map(|k| sha(&format!("{nonce}:{k}"))));
+    }
+    Ok(v)
+}
 pub fn logout(store: &Store, r: &Request) -> Result<()> { if let Some(t) = r.cookie("bulud") { store.db().execute("DELETE FROM sessions WHERE ticket = ?", [sha(t)])?; } Ok(()) }
 
 // ---- the link with which somebody chooses a password
