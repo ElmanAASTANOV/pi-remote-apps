@@ -37,6 +37,8 @@ class Updates(private val context: Context, private val settings: SettingsStore)
         val progress: Float? = null,
         val problem: String? = null,
         val isNewest: Boolean = false,
+        /** Somebody asked, and GitHub has not answered yet */
+        val isLooking: Boolean = false,
     )
 
     private val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).build()
@@ -53,6 +55,9 @@ class Updates(private val context: Context, private val settings: SettingsStore)
     /** @param isAsked somebody pressed the button. By itself, the app asks once a day, and says nothing if that fails. */
     suspend fun look(isAsked: Boolean = false) {
         if (!isAsked && System.currentTimeMillis() - settings.lastUpdateAt in 0..DAY) return
+        val before = current.value
+        if (before.isLooking || before.progress != null) return
+        if (isAsked) current.value = State(isLooking = true)
         try {
             val release = withContext(Dispatchers.IO) {
                 client.newCall(Request.Builder().url("$PLACE/bulud-android.json").build()).execute().use {
@@ -64,7 +69,10 @@ class Updates(private val context: Context, private val settings: SettingsStore)
             val isNew = release.code > BuildConfig.VERSION_CODE
             current.value = State(found = release.takeIf { isNew }, isNewest = !isNew)
         } catch (error: Exception) {
-            if (error is kotlinx.coroutines.CancellationException) throw error
+            if (error is kotlinx.coroutines.CancellationException) {
+                current.value = before
+                throw error
+            }
             if (isAsked) current.value = State(problem = t("GitHub does not answer. Try again later.", "GitHub antwortet nicht. Versuche es später noch einmal.", "GitHub cavab vermir. Bir azdan yenidən cəhd edin."))
         }
     }

@@ -12,7 +12,7 @@ The app of [Bulud](..) for phones with Android 10 or newer.
 
 In Bulud, open your profile and choose "Bulud for Android". Or take [`Bulud.apk`](https://github.com/ElmanAASTANOV/pi-remote-apps/releases/download/bulud-android/Bulud.apk) on the phone and open it. Android asks if your browser may install apps: allow it.
 
-Then "Open in the app" on the same page fills in the address. The app also finds Bulud in your Wi-Fi by itself, or you type the address.
+Then "Open in the app" on the same page fills in the address. The app also finds Bulud in your Wi-Fi by itself, or you type the address. It looks at each IP for port 8099, so it can't find a Bulud that you reach only by a web address: type that one.
 
 ## The address and the account
 

@@ -241,7 +241,7 @@ private fun Field(
 
 @Composable
 private fun AddressField(value: String, onChange: (String) -> Unit) = Field(
-    value, t("Address", "Adresse", "Ünvan"), R.drawable.ic_server, hint = "192.168.1.20:8099",
+    value, t("Address", "Adresse", "Ünvan"), R.drawable.ic_server, hint = t("cloud.example.com or an IP", "cloud.example.com oder eine IP", "cloud.example.com və ya IP"),
     options = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next), onChange = onChange,
 )
 
@@ -277,7 +277,7 @@ private fun MainButton(text: String, isReady: Boolean, isBusy: Boolean, onClick:
         if (isBusy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp) else Text(text, style = MaterialTheme.typography.titleMedium)
     }
 
-/** The Buluds that the app finds by itself. @param isQuiet looks only when somebody asks */
+/** The Buluds that the app finds by itself. It can't find one that only has a web address. @param isQuiet looks only when somebody asks */
 @Composable
 private fun Servers(app: App, address: String, isQuiet: Boolean = false, onChoose: (String) -> Unit) {
     val scope = rememberCoroutineScope()
@@ -306,7 +306,7 @@ private fun Servers(app: App, address: String, isQuiet: Boolean = false, onChoos
                 when {
                     isSearching -> t("Looking for Bulud in your network", "Sucht Bulud in deinem Netzwerk", "Şəbəkənizdə Bulud axtarılır")
                     found.isNotEmpty() -> t("In your network", "In deinem Netzwerk", "Şəbəkənizdə")
-                    hasSearched -> t("Found none. Type the address.", "Nichts gefunden. Gib die Adresse ein.", "Tapılmadı. Ünvanı yazın.")
+                    hasSearched -> t("Found none. Type the address that you use in the browser.", "Nichts gefunden. Gib die Adresse ein, die du im Browser benutzt.", "Tapılmadı. Brauzerdə istifadə etdiyiniz ünvanı yazın.")
                     else -> t("Is it in your network?", "Ist es in deinem Netzwerk?", "O, sizin şəbəkədədir?")
                 },
                 Modifier.weight(1f), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
