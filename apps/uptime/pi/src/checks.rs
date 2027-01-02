@@ -8,9 +8,9 @@ use std::collections::VecDeque;
 
 /// The last answers, one by one.
 const BEATS: usize = 60;
-/// Sums of an hour for a week, and of a day for three months.
+/// Sums of an hour for a week, and of a day for a year.
 const HOURS: usize = 7 * 24;
-const DAYS: usize = 90;
+const DAYS: usize = 365;
 const FALLS: usize = 30;
 /// After a first failure it looks again this soon, in seconds.
 const AGAIN: u32 = 20;
@@ -182,7 +182,7 @@ impl Seen {
 
 /// An hour or a day: its number since 1970, how many answers were right, how many there were, and their time together.
 #[derive(Clone, Copy, Serialize, Deserialize)]
-struct Span(u32, u32, u32, u64);
+struct Span(u32, u32, u32, u32);
 
 /// From when to when it was down, in milliseconds, and why.
 #[derive(Clone, Serialize, Deserialize)]
@@ -251,7 +251,7 @@ fn count(to: &mut VecDeque<Span>, number: u32, seen: &Seen, most: usize) {
         span.2 += 1;
         if seen.why.is_none() {
             span.1 += 1;
-            span.3 += u64::from(seen.ms);
+            span.3 = span.3.saturating_add(seen.ms);
         }
     }
 }
@@ -321,7 +321,7 @@ impl History {
     pub fn did(&self, days: (u32, u32), (from, to): (u64, u64)) -> Did {
         let mut did = Did { right: 0, all: 0, ms: 0, falls: 0, down: 0, still: false };
         for Span(_, right, all, ms) in self.days.iter().filter(|s| (days.0..days.1).contains(&s.0)) {
-            (did.right, did.all, did.ms) = (did.right + right, did.all + all, did.ms + ms);
+            (did.right, did.all, did.ms) = (did.right + right, did.all + all, did.ms + u64::from(*ms));
         }
         for Fall(begin, end, _) in self.falls.iter().filter(|f| f.0 < to && f.1.is_none_or(|end| end > from)) {
             did.falls += 1;
@@ -373,14 +373,14 @@ mod tests {
     #[test]
     fn keeps_only_a_little() {
         let mut h = History::default();
-        for n in 0..5000u64 {
+        for n in 0..20_000u64 {
             h.add(n * HOUR / 2, (n / 48) as u32, 1, seen((n % 4 == 0).then_some("no")));
         }
         assert_eq!((h.beats.len(), h.hours.len(), h.days.len(), h.falls.len()), (BEATS, HOURS, DAYS, FALLS));
-        assert_eq!(h.part(24, 4999 * HOUR / 2), Some(0.75));
-        assert!(serde_json::to_string(&h).unwrap().len() < 12_000);
+        assert_eq!(h.part(24, 19_999 * HOUR / 2), Some(0.75));
+        assert!(serde_json::to_string(&h).unwrap().len() < 20_000);
         // What was not watched does not count.
-        assert_eq!((h.part(24, 9000 * HOUR), History::default().part(24, 0)), (None, None));
+        assert_eq!((h.part(24, 20_000 * HOUR), History::default().part(24, 0)), (None, None));
     }
 
     #[test]
