@@ -91,20 +91,10 @@ fn draw(words: &Words, all: &[Line]) -> String {
             Some(State::Up | State::Shaky) => ("✅", "Up"),
             Some(State::Down) => ("🔴", "Down"),
         };
-        let part = part.map(|p| percent(words, p)).unwrap_or_default();
+        let part = part.map(|p| words.percent(p)).unwrap_or_default();
         page += &format!("<li><b>{}</b><small>{part}</small><span>{sign} {}</span>", escape(name), words.say(word, &[]));
     }
     page + "</ul><small>" + &words.say("The part is that of the last 24 hours.", &[]) + "</small>"
-}
-/// 99.99 never turns into 100 by rounding.
-fn percent(words: &Words, part: f64) -> String {
-    let text = format!("{:.2}", (part * 10_000.0).floor() / 100.0);
-    let text = text.trim_end_matches('0').trim_end_matches('.');
-    match words.language {
-        "en" => format!("{text}%"),
-        "de" => text.replace('.', ",") + "\u{a0}%",
-        _ => text.replace('.', ",") + "%",
-    }
 }
 fn escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
@@ -122,6 +112,6 @@ mod tests {
         assert!(page.contains("&lt;script&gt;x") && !page.contains("<script") && page.contains("99.99%") && page.contains("1 service does not answer") && page.contains("Paused"));
         let page = draw(&de, &all);
         assert!(page.contains("99,99\u{a0}%") && page.contains("1 Dienst antwortet nicht") && page.contains("Pausiert"));
-        assert_eq!((percent(&en, 1.0), percent(&en, 0.0), percent(&en, 0.5)), ("100%".into(), "0%".into(), "50%".into()));
+        assert_eq!((en.percent(1.0), en.percent(0.0), en.percent(0.5)), ("100%".into(), "0%".into(), "50%".into()));
     }
 }

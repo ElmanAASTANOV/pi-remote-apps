@@ -11,6 +11,7 @@ mod mail;
 mod names;
 mod page;
 mod probe;
+mod report;
 mod said;
 mod tell;
 mod tls;

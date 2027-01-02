@@ -435,6 +435,57 @@ fn tells_each_one_where_it_should() {
 }
 
 #[test]
+fn tells_how_all_did() {
+    let (mut b, site, all, own) = (Bench::new("report"), Site::new(), Site::new(), Site::new());
+    assert_eq!(b.ask(json!({ "do": "state" }))["report"], "never");
+    b.ask(json!({ "do": "tell", "to": all.at("/all") }));
+    assert_eq!(b.refused(json!({ "do": "send", "every": "day" })), "other", "there is nothing yet");
+    let ids = [("Shop", json!({})), ("Photos", json!({ "tell": own.at("/own") })), ("Quiet", json!({ "tell": "" }))].map(|(name, mut more)| {
+        more["name"] = json!(name);
+        b.add(&site.at("/"), more)
+    });
+    for id in ids {
+        b.becomes(id, "up");
+    }
+    let heard = |s: &Site| s.asked.lock().unwrap().iter().map(|a| a.split("\r\n\r\n").nth(1).unwrap().to_string()).collect::<Vec<_>>();
+    // At once, to each address about its own services.
+    b.ask(json!({ "do": "send", "every": "week" }));
+    let (first, second) = (heard(&all), heard(&own));
+    assert!(first.len() == 1 && first[0].starts_with("Uptime report from ") && first[0].contains("No service had an outage\n\n✅ Shop: 100%, ") && !first[0].contains("Photos") && !first[0].contains("Quiet"), "{first:?}");
+    assert!(second.len() == 1 && second[0].contains("✅ Photos: 100%"), "{second:?}");
+    assert!(all.asked.lock().unwrap()[0].contains("Priority: default\r\nTags: bar_chart\r\n"));
+
+    // Whoever turns it on gets the first one when the next day is over, not now.
+    b.ask(json!({ "do": "report", "every": "day" }));
+    assert_eq!((&b.ask(json!({ "do": "state" }))["report"], b.refused(json!({ "do": "report", "every": "year" }))), (&json!("day"), "invalid".into()));
+    let file = b.data.join("checks.json");
+    let read = |file: &PathBuf| serde_json::from_slice::<Value>(&fs::read(file).unwrap()).unwrap();
+    let reported = read(&file)["reported"].as_u64().unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(heard(&all).len(), 1);
+
+    // It was off in the morning, so the last one comes late, and only once.
+    b.stop();
+    let mut wishes = read(&file);
+    wishes["reported"] = json!(reported - 5);
+    wishes["language"] = json!("de");
+    fs::write(&file, wishes.to_string()).unwrap();
+    let mut seen = read(&b.data.join("history.json"));
+    seen[ids[0].to_string()]["days"] = json!([[reported - 2, 1, 1, 5], [reported - 1, 90, 100, 90_000]]);
+    fs::write(b.data.join("history.json"), seen.to_string()).unwrap();
+    for _ in 0..2 {
+        b.start();
+        until("a late report", || heard(&all).len() == 2);
+        until("it is kept", || read(&file)["reported"] == reported);
+        std::thread::sleep(Duration::from_millis(300));
+        b.stop();
+    }
+    let late = heard(&all);
+    assert!(late.len() == 2 && late[1].starts_with("Uptime-Bericht für den ") && late[1].ends_with("✅ Shop: 90\u{a0}%, im Schnitt 1,0 s, langsam"), "{late:?}");
+    assert_eq!(heard(&own).len(), 1, "nobody asked that one on this day");
+}
+
+#[test]
 fn shows_changes_at_once() {
     let (b, site) = (Bench::new("follow"), Site::new());
     let mut child = b.window(user("pi"));

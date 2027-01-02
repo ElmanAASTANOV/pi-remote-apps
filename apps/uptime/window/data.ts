@@ -1,10 +1,10 @@
 /** The line to the program on the Pi. */
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { pi, toPiError, type PiError, type ServiceState } from 'kit'
-import { aheadBy, FAR, type Check, type Past, type Watched } from './facts'
+import { aheadBy, FAR, type Check, type Levels, type Often, type Past, type Watched } from './facts'
 import { say } from './texts'
 
-interface Part { now: number; offline: boolean; /** Its clock is wrong for certain. */ clock: boolean; tell: string; page: boolean; order: number[]; new: Watched[] }
+interface Part { now: number; offline: boolean; /** Its clock is wrong for certain. */ clock: boolean; tell: string; page: boolean; report: Often; order: number[]; new: Watched[] }
 export interface Now extends Omit<Part, 'new' | 'order'> { all: Watched[]; /** By how much the clock of the device is ahead of ours. */ ahead: number }
 
 /** The time that goes by on the device, while somebody looks. */
@@ -81,6 +81,7 @@ export function useUptime() {
     pause: (w: Watched) => ask('pause', { id: w.id, paused: !w.paused }),
     remove: async (w: Watched) => (await pi.question(say('remove.title', { name: w.name }), say('remove.text'), [say('cancel'), say('remove')], 0)) === 1 && ask('remove', { id: w.id }),
     showPage: (on: boolean) => ask('page', { on }),
+    reportEvery: (every: Often) => ask('report', { every }),
   }
 }
 export type Uptime = ReturnType<typeof useUptime>
@@ -98,6 +99,8 @@ export function usePast(w: Watched) {
 }
 
 export const save = (check: Check) => pi.ask<{ id: number }>('save', { check })
-export const tryOut = (check: Check) => pi.ask<{ ms: number; clock: boolean; why: string | null; cert: number | null }>('try', { check })
+export const tryOut = (check: Check) => pi.ask<{ ms: number; clock: boolean; why: string | null; cert: number | null; levels: Levels }>('try', { check })
 export const tellTo = (to: string) => pi.ask<null>('tell', { to })
+/** One about the time until now. */
+export const sendReport = (every: Often) => pi.ask<null>('send', { every })
 export const testMessage = (to: string) => pi.ask<null>('test', { to })

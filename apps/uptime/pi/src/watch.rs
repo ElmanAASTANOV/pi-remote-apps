@@ -2,8 +2,9 @@
 
 use crate::checks::{Check, History, News, Seen, State};
 use crate::probe;
+use crate::report::{self, Days, Every};
 use crate::said::{self, Words};
-use crate::tell::{self, Message, Post};
+use crate::tell::{self, Message, Post, Sort};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -26,6 +27,8 @@ const EARLIEST: u64 = 1_796_083_200_000;
 const CLOCK: u32 = 60;
 /// After a start the network may still be on its way.
 const START: Duration = Duration::from_secs(120);
+/// In milliseconds.
+const DAY: u64 = 86_400_000;
 /// Before a certificate ends, in seconds.
 const WARN: u64 = 14 * 86_400;
 /// Enough for https, also without the help of the compiler.
@@ -42,6 +45,10 @@ struct Wishes {
     page: bool,
     /// The one that the user has in Pi Remote. Messages and the page need it while no window is open. Empty for English.
     language: String,
+    /// How often a report goes to where the messages go.
+    report: Every,
+    /// The last report went until before this day, so nobody gets one twice.
+    reported: u32,
     checks: Vec<Check>,
 }
 
@@ -101,16 +108,26 @@ pub struct Watch {
 pub fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_millis() as u64)
 }
-/// The number of the day since 1970, by the clock on the wall.
-fn day_of(ms: u64) -> u32 {
+/// By how many seconds the clock on the wall is ahead at this moment.
+fn ahead(ms: u64) -> i64 {
     // SAFETY: both point to values of our own.
-    let off = unsafe {
+    unsafe {
         let mut parts: libc::tm = std::mem::zeroed();
         if libc::localtime_r(&((ms / 1000) as _), &mut parts).is_null() { 0 } else { parts.tm_gmtoff as i64 }
-    };
-    ((ms as i64 / 1000 + off).max(0) / 86_400) as u32
+    }
 }
-fn long(words: &Words, ms: u64) -> String {
+/// The number of the day since 1970, by the clock on the wall.
+pub fn day_of(ms: u64) -> u32 {
+    ((ms as i64 / 1000 + ahead(ms)).max(0) / 86_400) as u32
+}
+/// The moment when this day begins.
+pub fn start_of(day: u32) -> u64 {
+    let there = u64::from(day) * DAY;
+    // In the night of a change, the first guess may be on the other side of it.
+    let guess = there.saturating_add_signed(-ahead(there) * 1000);
+    there.saturating_add_signed(-ahead(guess) * 1000)
+}
+pub fn long(words: &Words, ms: u64) -> String {
     let some = |n: u64, what: &str| words.say(what, &[("n", &n.to_string())]);
     match ms / 1000 {
         s @ 0..=89 => some(s.max(1), if s > 1 { "{n} seconds" } else { "{n} second" }),
@@ -236,6 +253,7 @@ impl Watch {
             }
             let wait = next.saturating_duration_since(Instant::now());
             drop(self.work.wait_timeout(guard, wait.max(Duration::from_millis(20))));
+            self.report_if_due();
         }
     }
 
@@ -286,29 +304,66 @@ impl Watch {
         let name = ("name", &*check.name);
         if let Some(behind) = clock {
             let words = words();
-            self.tell(&to, words.say("The clock of your Pi is wrong\nIt is at least {long} behind, so some certificates can't be checked. To set it right, run this on the Pi: {command}", &[("long", &long(&words, behind)), ("command", "sudo timedatectl set-ntp true")]), false);
+            self.tell(&to, words.say("The clock of your Pi is wrong\nIt is at least {long} behind, so some certificates can't be checked. To set it right, run this on the Pi: {command}", &[("long", &long(&words, behind)), ("command", "sudo timedatectl set-ntp true")]), Sort::Bad);
         }
         if let Some(left) = warn {
             let words = words();
-            self.tell(&to, words.say("The certificate of {name} ends in {long}", &[name, ("long", &long(&words, left))]), false);
+            self.tell(&to, words.say("The certificate of {name} ends in {long}", &[name, ("long", &long(&words, left))]), Sort::Bad);
         }
         match news {
             Some(News::Down(why)) => {
                 let words = words();
-                self.tell(&to, words.say("{name} is down\n{why}", &[name, ("why", &words.why(&why))]), false);
+                self.tell(&to, words.say("{name} is down\n{why}", &[name, ("why", &words.why(&why))]), Sort::Bad);
             }
             Some(News::Up(after)) => {
                 let words = words();
-                self.tell(&to, words.say("{name} is up again\nIt was down for {long}", &[name, ("long", &long(&words, after))]), true);
+                self.tell(&to, words.say("{name} is up again\nIt was down for {long}", &[name, ("long", &long(&words, after))]), Sort::Good);
             }
             None => return,
         }
         self.keep_history();
     }
-    fn tell(&self, to: &str, text: String, good: bool) {
+    fn tell(&self, to: &str, text: String, sort: Sort) {
         if !to.is_empty() {
-            let _ = self.messages.lock().unwrap().send(Post::Message(Message { to: to.into(), text, good }));
+            let _ = self.messages.lock().unwrap().send(Post::Message(Message { to: to.into(), text, sort }));
         }
+    }
+
+    /// Sends the report if its time has come. One that it slept through goes out late, but only the last one.
+    fn report_if_due(&self) {
+        let at = now_ms();
+        let mut now = self.lock();
+        let Some((from, end)) = now.wishes.report.last(at).filter(|d| d.1 != now.wishes.reported) else { return };
+        // Without a right clock it is the wrong day, and without a network it can wait.
+        if at < EARLIEST || now.wrong || now.offline {
+            return;
+        }
+        // The clock may have been ahead. Then that time was told already.
+        let late = now.wishes.reported > end;
+        now.wishes.reported = end;
+        if let Err(e) = put(&self.data.join("checks.json"), &now.wishes) {
+            eprintln!("{e}");
+        }
+        if late {
+            return;
+        }
+        let all = Self::reports(&now, (from, end), at);
+        drop(now);
+        for (to, text) in all {
+            self.tell(&to, text, Sort::Report);
+        }
+    }
+    /// Each address hears of the services whose messages go there.
+    fn reports(now: &Now, days: Days, at: u64) -> Vec<(String, String)> {
+        let mut places: BTreeMap<&str, Vec<(&Check, &History)>> = BTreeMap::new();
+        for check in &now.wishes.checks {
+            let to = check.tell.as_ref().unwrap_or(&now.wishes.tell);
+            if let Some(one) = now.all.get(&check.id).filter(|_| !to.is_empty()) {
+                places.entry(to).or_default().push((check, &one.history));
+            }
+        }
+        let words = Words::of(&now.wishes.language);
+        places.into_iter().filter_map(|(to, all)| Some((to.to_string(), report::write(&words, &all, days, at)?))).collect()
     }
 
     pub fn keep_history(&self) {
@@ -423,6 +478,23 @@ impl Watch {
         }
         self.change(|w| { w.tell = to.into(); Ok(()) }).map(|_| Value::Null)
     }
+    /// The next one is the first. What is over already does not count.
+    pub fn report_every(&self, every: Every) -> Result<Value, Failure> {
+        let reported = every.last(now_ms()).map_or(0, |d| d.1);
+        self.change(|w| { (w.report, w.reported) = (every, reported); Ok(()) }).map(|_| Value::Null)
+    }
+    /// Sends one about the time until now, and says if it arrived.
+    pub fn report_now(&self, every: Every) -> Result<Value, Failure> {
+        let at = now_ms();
+        let all = Self::reports(&self.lock(), every.until(at), at);
+        if all.is_empty() {
+            return Err(("other", "There is nothing to report yet".into()));
+        }
+        for (to, text) in all {
+            tell::send(&Message { to, text, sort: Sort::Report }).map_err(|e| ("other", e))?;
+        }
+        Ok(Value::Null)
+    }
     pub fn show_page(&self, on: bool) -> Result<Value, Failure> {
         self.change(|w| { w.page = on; Ok(()) }).map(|_| Value::Null)
     }
@@ -435,10 +507,11 @@ impl Watch {
             let mut all = json!(c);
             if let (Value::Object(all), Value::Object(more)) = (&mut all, one.history.brief(at, today)) {
                 all.extend(more);
+                all.insert("levels".into(), json!(c.kind.levels()));
             }
             Some(all)
         }).collect();
-        json!({ "now": at, "offline": now.offline, "clock": now.wrong, "tell": now.wishes.tell, "page": now.wishes.page, "order": now.wishes.checks.iter().map(|c| c.id).collect::<Vec<_>>(), "new": news })
+        json!({ "now": at, "offline": now.offline, "clock": now.wrong, "tell": now.wishes.tell, "page": now.wishes.page, "report": now.wishes.report, "order": now.wishes.checks.iter().map(|c| c.id).collect::<Vec<_>>(), "new": news })
     }
     pub fn state(&self) -> (u64, Value) {
         let now = self.lock();

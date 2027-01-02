@@ -9,12 +9,13 @@ const SAMPLES = [
   ['Photos', 'web', `http://localhost:${PORT}/photos`, 38, [[611, 9, 'It did not answer in time'], [139, 41, 'It is there, but nothing listens on this port'], [0.6, 4, 'It answered with 502']]],
   ['Door bell', 'web', `http://localhost:${PORT}/bell`, 22, [[803, 190, 'It did not answer in time'], [52, 75, 'There is no way to it in the network'], [0.2, null, 'It answered with 503']]],
   ['Home Assistant', 'web', `http://localhost:${PORT}/home`, 85],
+  ['Weather station', 'web', `http://localhost:${PORT}/weather`, 1150],
   ['Shared files', 'port', `localhost:${PORT}`, 3],
   ['Router', 'ping', '127.0.0.1', 2],
   ['Old blog', 'web', 'https://example.net', 120, [[400, 2600, 'Its certificate is too old']]],
 ]
 export function files(home) {
-  http.createServer((request, response) => setTimeout(() => response.writeHead(request.url === '/bell' ? 503 : 200).end('Hello'), 15 + Math.random() * 60)).on('error', () => {}).listen(PORT)
+  http.createServer((request, response) => setTimeout(() => response.writeHead(request.url === '/bell' ? 503 : 200).end('Hello'), (request.url === '/weather' ? 700 : 15) + Math.random() * (request.url === '/weather' ? 1400 : 60))).on('error', () => {}).listen(PORT)
   const data = path.join(home, '../data')
   if (fs.existsSync(path.join(data, 'checks.json'))) return
   const now = Date.now()
@@ -25,7 +26,7 @@ export function files(home) {
   const checks = SAMPLES.map(([name, kind, target, ms, outages = []], i) => {
     const id = i + 1
     const down = name === 'Door bell'
-    const wave = (h) => ms * (1 + 0.35 * Math.sin(h / 3.8) + 0.3 * random())
+    const wave = (h) => ms * (1 + (ms > 1000 ? 0.6 : 0.35) * Math.sin(h / 3.8) + 0.3 * random())
     const falls = outages.map(([hours, minutes, why]) => [now - hours * HOUR, minutes === null ? null : now - hours * HOUR + minutes * 60_000, why])
     const missed = (from, to) => falls.reduce((sum, [a, b]) => sum + Math.max(0, Math.round((Math.min(to, b ?? now) - Math.max(from, a)) / 60_000)), 0)
     const off = new Date().getTimezoneOffset() * 60_000
@@ -39,6 +40,6 @@ export function files(home) {
     }
     return { id, name, kind, target, every: 60, tries: 2, paused: name === 'Old blog' }
   })
-  fs.writeFileSync(path.join(data, 'checks.json'), JSON.stringify({ next: 8, checks }))
+  fs.writeFileSync(path.join(data, 'checks.json'), JSON.stringify({ next: SAMPLES.length + 1, checks }))
   fs.writeFileSync(path.join(data, 'history.json'), JSON.stringify(history))
 }

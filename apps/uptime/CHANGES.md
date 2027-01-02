@@ -1,5 +1,11 @@
 # Changes
 
+## 0.6.0
+
+- Added: a report of how all services did, every day, week or month. It goes where your messages go, and you turn it on where you set those up
+- Added: colors show how fast each answer was: fast, slow or very slow. The chart says where each begins
+- Changed: a missing answer has a darker red, so that it differs from a very slow one
+
 ## 0.5.1
 
 - Changed: built with the newest kit for apps. Nothing looks or works differently

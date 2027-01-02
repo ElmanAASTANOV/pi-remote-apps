@@ -1,26 +1,30 @@
 # What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
-version = "0.5.1"
+version = "0.6.0"
 
 [de]
 about = "Meldet, wenn einer deiner Dienste ausfällt"
 points = [
   "Überwacht Websites, Mailserver, Ports und Geräte, zu Hause und im Internet",
-  "Schickt Nachrichten über ntfy, Discord oder Slack, für jeden Dienst an eine eigene Adresse",
+  "Meldet sich über ntfy, Discord oder Slack, mit Bericht pro Tag, Woche oder Monat",
   "Zeigt, wie schnell jeder antwortet, und jeden Ausfall",
   "Hat eine Statusseite für andere, wenn du sie einschaltest",
 ]
 changes = [
-  "Geändert: mit dem neuesten Baukasten für Apps gebaut. Nichts sieht anders aus oder arbeitet anders",
+  "Neu: ein Bericht, wie es allen Diensten ging, jeden Tag, jede Woche oder jeden Monat. Er geht dorthin, wo deine Nachrichten hingehen, und du schaltest ihn dort ein, wo du diese einrichtest",
+  "Neu: Farben zeigen, wie schnell jede Antwort war: schnell, langsam oder sehr langsam. Das Diagramm sagt, wo was beginnt",
+  "Geändert: eine fehlende Antwort hat ein dunkleres Rot, damit sie sich von einer sehr langsamen unterscheidet",
 ]
 
 [az]
 about = "Xidmətlərinizi izləyir və biri dayananda xəbər verir"
 points = [
   "Saytları, poçt serverlərini, portları və cihazları izləyir, evdə və internetdə",
-  "ntfy, Discord və ya Slack ilə mesaj göndərir, istəsəniz hər xidmət üçün ayrı ünvana",
+  "ntfy, Discord və ya Slack ilə mesaj göndərir, hər gün, həftə və ya ay hesabat verir",
   "Hər birinin nə qədər tez cavab verdiyini və hər dayanmanı göstərir",
   "Yandırsanız, başqaları üçün status səhifəsi var",
 ]
 changes = [
-  "Dəyişdi: proqramlar üçün ən yeni alətlər dəsti ilə yığılıb. Görünüşdə və işində heç nə dəyişməyib",
+  "Yeni: bütün xidmətlərin necə işlədiyi haqqında hesabat, hər gün, həftə və ya ay. Mesajlarınız gedən yerə gedir, onu mesajları quraşdırdığınız yerdə yandırırsınız",
+  "Yeni: rənglər hər cavabın nə qədər sürətli olduğunu göstərir: sürətli, yavaş və ya çox yavaş. Qrafik hər birinin harada başladığını deyir",
+  "Dəyişdi: gəlməyən cavabın qırmızısı daha tünddür ki, çox yavaş cavabdan fərqlənsin",
 ]

@@ -5,10 +5,16 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum Sort {
+    Good,
+    Bad,
+    Report,
+}
 pub struct Message {
     pub to: String,
     pub text: String,
-    pub good: bool,
+    pub sort: Sort,
 }
 
 pub enum Post {
@@ -33,7 +39,7 @@ pub fn send(message: &Message) -> Result<(), String> {
         ("text/plain; charset=utf-8", message.text.clone())
     };
     // The last two are for ntfy. Others don't mind them.
-    let headers = [("Content-Type", kind), ("Priority", if message.good { "default" } else { "high" }), ("Tags", if message.good { "white_check_mark" } else { "red_circle" })];
+    let headers = [("Content-Type", kind), ("Priority", if message.sort == Sort::Bad { "high" } else { "default" }), ("Tags", match message.sort { Sort::Good => "white_check_mark", Sort::Bad => "red_circle", Sort::Report => "bar_chart" })];
     let answer = web::ask(&url, &Ask { method: "POST", headers: &headers, body: body.as_bytes(), loose: false, most: 0, end: Instant::now() + Duration::from_secs(15) })?;
     if (200..300).contains(&answer.status) { Ok(()) } else { Err(format!("It answered with {}", answer.status)) }
 }

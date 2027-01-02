@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { pi, toPiError } from 'kit'
 import { dates, said } from 'kit/language'
 import { CopyButton, Icon } from 'kit/parts'
-import { save, tellTo, testMessage, tryOut, usePast, type Now, type Uptime } from './data'
-import { certOf, EVERY, everyOf, kindOf, KINDS, long, nameOf, PARTS, partsOf, percent, placeOf, placesOf, pointsOf, since, speed, targetOf, toneOf, topOf, wordOf, type Cert, type Check, type Kind, type Point, type Range, type Tone, type Watched } from './facts'
+import { save, sendReport, tellTo, testMessage, tryOut, usePast, type Now, type Uptime } from './data'
+import { certOf, EVERY, everyOf, kindOf, KINDS, levelOf, long, nameOf, OFTEN, PARTS, partsOf, percent, placeOf, placesOf, pointsOf, since, speed, targetOf, told, toneOf, topOf, wordOf, type Cert, type Check, type Kind, type Level, type Levels, type Often, type Point, type Range, type Tone, type Watched } from './facts'
 import { rich, say } from './texts'
 
 /** A heart that beats while it watches. */
@@ -39,19 +39,22 @@ export function Clock({ u }: { u: Uptime }) {
   )
 }
 
+const SHAPES: Record<Level, string> = { fast: 'M5 1a4 4 0 1 0 0 8a4 4 0 1 0 0-8z', slow: 'M5 .8 9.600 9H.4z', very: 'M1.200 1.200h7.600v7.600H1.200z' }
+/** Each level has a shape of its own besides its color. */
+export const Mark = ({ level }: { level: Level }) => <svg className={`mark ${level}`} viewBox="0 0 10 10" aria-hidden="true"><path d={SHAPES[level]} /></svg>
 const second = dates({ hour: '2-digit', minute: '2-digit', second: '2-digit' })
-/** The last answers, one bar each. Those without an answer are red and reach the top. */
+/** The last answers, one bar each, in the color of how fast it was. Only those without an answer reach the top. */
 export function Beats({ w, most }: { w: Watched; most: number }) {
   const some = w.beats.slice(-most)
   const top = Math.max(1, ...some.map((b) => b[1]))
   return <span className={`beats${w.paused ? ' off' : ''}`} aria-hidden="true">{Array.from({ length: most }, (_, i) => {
     const b = some[i - most + some.length]
-    return <i key={i} className={!b ? 'none' : b[1] < 0 ? 'fail' : ''} style={{ height: !b ? '22%' : b[1] < 0 ? '100%' : `${Math.round(34 + 46 * Math.sqrt(b[1] / top))}%` }} title={b && say('beat', { time: second.format(b[0]), what: b[1] < 0 ? say('noAnswer') : speed(b[1]) })} />
+    return <i key={i} className={!b ? 'none' : b[1] < 0 ? 'fail' : levelOf(b[1], w.levels)} style={{ height: !b ? '22%' : b[1] < 0 ? '100%' : `${Math.round(34 + 46 * Math.sqrt(b[1] / top))}%` }} title={b && say('beat', { time: second.format(b[0]), what: b[1] < 0 ? say('noAnswer') : told(b[1], w.levels) })} />
   })}</span>
 }
 
 const RANGES = (['last', 'day', 'week', 'quarter'] as const).map((range): [Range, string] => [range, say(`range.${range}`)])
-function Chart({ points, label }: { points: Point[]; label: string }) {
+function Chart({ points, label, levels }: { points: Point[]; label: string; levels: Levels }) {
   const [at, setAt] = useState<number | null>(null)
   const top = topOf(points)
   const x = (i: number) => (points.length < 2 ? 50 : (i / (points.length - 1)) * 100)
@@ -75,19 +78,25 @@ function Chart({ points, label }: { points: Point[]; label: string }) {
     setAt((n) => Math.max(0, Math.min(points.length - 1, (n ?? points.length) + by)))
   }
   if (!points.some((p) => p.part !== null)) return <p className="chart-none">{say('chart.none')}</p>
-  const says = (p: Point) => (p.part === null ? say('chart.nobody') : p.ms === null ? say('noAnswer') : p.part < 1 ? say('chart.partly', { speed: speed(p.ms), percent: percent(p.part) }) : speed(p.ms))
+  const says = (p: Point) => (p.part === null ? say('chart.nobody') : p.ms === null ? say('noAnswer') : p.part < 1 ? say('chart.partly', { speed: told(p.ms, levels), percent: percent(p.part) }) : told(p.ms, levels))
+  // The color changes where the line crosses into another level.
+  const [slow, very] = levels.map((ms) => Math.max(0, y(ms)))
+  const stops = ([['very', 0], ['very', very], ['slow', very], ['slow', slow], ['fast', slow], ['fast', 100]] as const)
   return (
     <div className="chart">
       <div className="scale" aria-hidden="true"><span>{speed(top)}</span><span>{speed(top / 2)}</span><span>0</span></div>
       <div className="plot" tabIndex={0} role="img" aria-label={point ? say('beat', { time: point.label, what: says(point) }) : label} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setAt(null)} onKeyDown={step} onBlur={() => setAt(null)}>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <linearGradient id="levels" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100">{stops.map(([level, at], i) => <stop key={i} className={level} offset={`${at}%`} />)}</linearGradient>
           <path className="grid" d="M0 0h100M0 50h100M0 100h100" />
+          {levels.map((ms, i) => ms < top && <path key={ms} className={`from ${i ? 'very' : 'slow'}`} d={`M0 ${y(ms)}h100`} />)}
           {lines.map((d, i) => <path key={i} className="line" d={d} />)}
         </svg>
         {points.map((p, i) => p.part !== null && p.part < 1 && <i key={i} className={`miss${p.part > 0 ? ' some' : ''}`} style={{ left: `${x(i)}%` }} />)}
-        {point && <><i className="cross" style={{ left: `${x(at!)}%` }} />{point.ms !== null && <i className="dot" style={{ left: `${x(at!)}%`, top: `${y(point.ms)}%` }} />}<span className="tip" style={{ left: `${x(at!)}%`, '--x': `${-x(at!)}%` }}><b>{says(point)}</b><small>{point.label}</small></span></>}
+        {point && <><i className="cross" style={{ left: `${x(at!)}%` }} />{point.ms !== null && <i className={`dot ${levelOf(point.ms, levels)}`} style={{ left: `${x(at!)}%`, top: `${y(point.ms)}%` }} />}<span className="tip" style={{ left: `${x(at!)}%`, '--x': `${-x(at!)}%` }}><b>{says(point)}</b><small>{point.label}</small></span></>}
       </div>
       <div className="ends" aria-hidden="true"><span>{points[0]!.label}</span><span>{points.at(-1)!.label}</span></div>
+      <ul className="legend">{([['fast', speed(levels[0])], ['slow', speed(levels[1])], ['very', speed(levels[1])]] as const).map(([level, speed]) => <li key={level}><Mark level={level} />{say(`upTo.${level}`, { speed })}</li>)}{points.some((p) => p.part !== null && p.part < 1) && <li><i className="miss" />{say('upTo.miss')}</li>}</ul>
     </div>
   )
 }
@@ -119,17 +128,19 @@ export function Whole({ w, now }: { w: Watched; now: number }) {
   const past = usePast(w)
   const [range, setRange] = useState<Range>(pi.kept<Range>('range') ?? 'last')
   const last = w.beats.at(-1)
+  const ms = last && last[1] >= 0 && !w.clock && w.state === 'up' ? last[1] : null
+  const level = ms === null ? null : levelOf(ms, w.levels)
   return (
     <>
       {!w.paused && w.clock && <p className="why warn"><Icon name="clock" size={17} /><span><b>{say('clock.hides')}</b><small>{say('clock.hidesText')}</small></span></p>}
       {!w.paused && !w.clock && w.why && <p className={`why ${toneOf(w)}`}><Icon name="warning" size={17} /><span><b>{said(w.why)}</b><small>{w.state === 'down' ? say('downFor', { long: since(now - w.since), when: when(w.since) }) : say('countsSoon')}</small></span></p>}
       <dl className="tiles">
-        <div><dt>{say('answersIn')}</dt><dd>{last && last[1] >= 0 && !w.clock && w.state === 'up' ? speed(last[1]) : '–'}</dd></div>
+        <div><dt>{say('answersIn')}</dt><dd>{ms === null ? '–' : speed(ms)}{level && <span className="level"><Mark level={level} />{say(`level.${level}`)}</span>}</dd></div>
         {([['up.day', w.day], ['up.week', w.week], ['up.month', w.month]] as const).map(([name, part]) => <div key={name}><dt>{say(name)}</dt><dd>{percent(part)}</dd></div>)}
       </dl>
       <section className="block">
         <header><h3>{say('time')}</h3><span className="space" /><div className="pick" role="radiogroup" aria-label={say('range.from')}>{RANGES.map(([r, name]) => <button key={r} role="radio" aria-checked={r === range} onClick={() => { setRange(r); pi.keep('range', r) }}>{name}</button>)}</div></header>
-        <Chart key={`${w.id}${range}`} points={pointsOf(range, w, past, now)} label={say('chart.label', { name: w.name })} />
+        <Chart key={`${w.id}${range}`} points={pointsOf(range, w, past, now)} label={say('chart.label', { name: w.name })} levels={w.levels} />
       </section>
       <Certificate w={w} cert={past?.cert ?? null} now={now} />
       <section className="block">
@@ -168,7 +179,7 @@ export function CheckForm({ old, now, done, close }: { old: Watched | null; now:
     setBusy(what); setSeen(null)
     try { await job() } catch (e) { setSeen({ good: false, text: toPiError(e).message }) } finally { setBusy(null) }
   }
-  const attempt = () => run('try', async () => { const s = await tryOut(ready); if (!s.clock && s.why?.includes('certificate')) setMore(true); setSeen(s.why ? { good: false, text: said(s.why), fix: s.clock } : { good: true, text: say('form.answered', { speed: speed(s.ms) }) }) })
+  const attempt = () => run('try', async () => { const s = await tryOut(ready); if (!s.clock && s.why?.includes('certificate')) setMore(true); setSeen(s.why ? { good: false, text: said(s.why), fix: s.clock } : { good: true, text: say('form.answered', { speed: told(s.ms, s.levels) }) }) })
   const keep = (e: Event) => { e.preventDefault(); void run('save', async () => { const { id } = await save(ready); pi.buzz(); done(id) }) }
   return (
     <form className="form" onSubmit={keep}>
@@ -202,6 +213,26 @@ export function CheckForm({ old, now, done, close }: { old: Watched | null; now:
 
 const Ways = () => <ul className="ways">{(['ntfy', 'chat', 'others'] as const).map((way) => <li key={way}>{rich(`ways.${way}`)}</li>)}</ul>
 
+/** How often somebody hears how all of them did. */
+function Report({ u, now }: { u: Uptime; now: Now }) {
+  const [busy, setBusy] = useState(false)
+  const [seen, setSeen] = useState<{ good: boolean; text: string } | null>(null)
+  const places = now.tell || now.all.some((w) => w.tell)
+  const send = async () => {
+    setBusy(true); setSeen(null)
+    try { await sendReport(now.report); setSeen({ good: true, text: say('test.sent') }) } catch (e) { setSeen({ good: false, text: toPiError(e).message }) } finally { setBusy(false) }
+  }
+  return (
+    <>
+      <h2>{say('report')}</h2>
+      <p>{say('report.what')}</p>
+      <label className="line"><span>{say('report.send')}</span><select value={now.report} disabled={!places && now.report === 'never'} onChange={(e) => { setSeen(null); void u.reportEvery(e.currentTarget.value as Often) }}>{OFTEN.map(([often, name]) => <option key={often} value={often}>{name}</option>)}</select></label>
+      {!places ? <p>{say('report.nowhere')}</p> : now.report !== 'never' && <div className="line when"><small>{say(`report.${now.report}Text`)}</small><button type="button" className="quiet test" disabled={busy} onClick={() => void send()}>{busy ? <i className="spinner" /> : <Icon name="send" size={14} />}{say('report.now')}</button></div>}
+      {seen && <p className={`seen ${seen.good ? 'good' : 'bad'}`} role="status"><Sign tone={seen.good ? 'good' : 'bad'} size={20} />{seen.text}</p>}
+    </>
+  )
+}
+
 /** Where messages go, and the page for others. */
 export function Reach({ u, now, close }: { u: Uptime; now: Now; close: () => void }) {
   const [to, setTo] = useState(now.tell)
@@ -225,6 +256,7 @@ export function Reach({ u, now, close }: { u: Uptime; now: Now; close: () => voi
         {seen && <p className={`seen ${seen.good ? 'good' : 'bad'}`} role="status"><Sign tone={seen.good ? 'good' : 'bad'} size={20} />{seen.text}</p>}
         <footer><button type="button" className="second" disabled={!to.trim() || !!busy} onClick={() => run('test', () => testMessage(to.trim()), say('test.sent'))}>{busy === 'test' ? <i className="spinner" /> : <Icon name="send" size={15} />}{say('test.short')}</button><span className="space" /><button className="main" disabled={!changed || !!busy}>{busy === 'save' && <i className="spinner" />}{say('save')}</button></footer>
       </form>
+      <Report u={u} now={now} />
       <h2>{say('page')}</h2>
       <div className="line"><span>{say('page.show')}<small>{say('page.text')}</small></span><Switch on={now.page} label={say('page.show')} onChange={(on) => void u.showPage(on)} /></div>
       {now.page && page && <div className="page-at"><Icon name="globe" size={15} /><code>{page}</code><CopyButton text={page} /><button className="quiet" onClick={() => void pi.service.address()}>{say('page.web')}</button></div>}

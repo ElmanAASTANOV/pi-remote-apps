@@ -31,6 +31,16 @@ impl Words {
         fill(mine, |name| values.iter().find(|(n, _)| *n == name).map(|(_, value)| (*value).to_string()))
     }
 
+    /// 99.99 never turns into 100 by rounding.
+    pub fn percent(&self, part: f64) -> String {
+        let text = format!("{:.2}", (part * 10_000.0 + 1e-6).floor() / 100.0);
+        self.number(text.trim_end_matches('0').trim_end_matches('.')) + if self.language == "de" { "\u{a0}%" } else { "%" }
+    }
+    /// With the sign for what comes after the whole that this language has.
+    pub fn number(&self, text: &str) -> String {
+        if self.language == "en" { text.into() } else { text.replace('.', ",") }
+    }
+
     /// A reason that is finished already, such as "It answered with 502". What it does not know stays as it is.
     pub fn why(&self, text: &str) -> String {
         for (en, mine) in &self.all {

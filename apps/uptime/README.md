@@ -49,6 +49,23 @@ This address is for all services. When you add or change one, you can choose ano
 
 One missing answer is no outage yet. The app asks again after 20 seconds, and tells you after the second one. You can change how many it takes. If the Pi itself has no network, others don't count as down, and messages wait until it is back.
 
+## Report
+
+Where you set up messages, you can also get a report every day, every Monday or on the first of each month. It comes at 8 in the morning, by the clock of the Pi, and is about the day, week or month before. For each service it says how much of the time it was up, how often and for how long it was down, and how fast it answered on average. "Send one now" sends one about the time until now.
+
+It goes where the messages go. A service with an address of its own is in the report for that address, and one that sends no messages is in none. If the Pi was off at 8, the report comes once it is back.
+
+Of each service, Uptime keeps the last 30 outages. If there were more in one month, the report counts only these.
+
+## How fast it answers
+
+| | Fast | Slow | Very slow |
+|---|---|---|---|
+| Website, mail | Up to 800 ms | Up to 1.8 s | Above |
+| Port, ping | Up to 100 ms | Up to 300 ms | Above |
+
+Each has a color and a shape of its own, in the list and in the chart. The numbers for websites are those of [web.dev](https://web.dev/articles/ttfb) for the time until a page begins to come. A slow service still counts as up, so no message comes for it.
+
 ## Status page
 
 You can show a page to others in your network, with the names and which ones are up. It never shows an address. It is off until you turn it on. To show it on the internet, give the app a web address in the same window. That needs Flue.
@@ -67,3 +84,5 @@ A Pi can't tell you that it is down itself. For that, let a second one watch it.
 | Memory | 2 to 3 MB with 50 services, measured on 64-bit Linux and not yet on a Pi Zero |
 | On the card | 1.5 MB for the program, and less than 1 MB for what it saw. It writes when something changes, else every 30 minutes |
 | What it keeps | The last 60 answers, each hour of a week, each day of 90 days, and the last 30 outages |
+
+It runs all the time instead of being started by cron. Started each minute, it would need 1.5 to 3 MB less memory between the checks, but would write all it saw to the card each time, or lose it with a restart. Cron also can't ask every 20 seconds, show the status page or answer the window.
