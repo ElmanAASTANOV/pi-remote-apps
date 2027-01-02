@@ -10,7 +10,7 @@ points = [
   "Dateien mit echten Namen in einem Ordner deiner Wahl. Läuft auf dem ersten Pi Zero W",
 ]
 changes = [
-  "Neu: Bulud kann mehrfach gleichzeitig laufen, dann gibt es beim Neustart keine Lücke. Der Dienste-Manager startet weitere, und Flue verteilt die Besucher. Das braucht Pi Remote 0.30.0",
+  "Neu: Bulud kann mehrfach gleichzeitig laufen, dann gibt es beim Neustart keine Lücke. Der Dienste-Manager startet weitere, und Flue verteilt die Besucher. Das braucht Pi Remote 0.31.0",
   "Neu: Das Fenster zeigt, wie viele Instanzen laufen, und „Ändern“ führt zu dieser Einstellung",
   "Behoben: Eine hängende Verbindung schreibt nicht mehr in einen Upload, der über eine neuere weitergeht",
 ]
@@ -24,7 +24,7 @@ points = [
   "Seçdiyiniz qovluqda öz adları ilə adi fayllar. İlk Pi Zero W-də işləyir",
 ]
 changes = [
-  "Yeni: Bulud eyni anda bir neçə nüsxədə işləyə bilir, ona görə yenidən başlatma fasilə yaratmır. Yeni nüsxələri Xidmət meneceri başladır, ziyarətçiləri Flue bölüşdürür. Bunun üçün Pi Remote 0.30.0 lazımdır",
+  "Yeni: Bulud eyni anda bir neçə nüsxədə işləyə bilir, ona görə yenidən başlatma fasilə yaratmır. Yeni nüsxələri Xidmət meneceri başladır, ziyarətçiləri Flue bölüşdürür. Bunun üçün Pi Remote 0.31.0 lazımdır",
   "Yeni: pəncərə neçə nüsxənin işlədiyini göstərir, “Dəyiş” isə həmin tənzimləməni açır",
   "Düzəldildi: ilişib qalan bağlantı daha yeni bağlantı ilə davam edən yükləməyə yaza bilmir",
 ]
