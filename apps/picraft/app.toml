@@ -9,7 +9,7 @@ points = [
   "Monsters come at night. Light, walls and a bed help",
   "Your worlds stay on your Pi. Ten players need about 3 MB of memory",
 ]
-version = "0.2.0"
+version = "0.2.1"
 type = "service"
 pi-remote = "0.21.0"
 needs = ["stoker"]

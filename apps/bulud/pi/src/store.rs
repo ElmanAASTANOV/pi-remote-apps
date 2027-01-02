@@ -1,12 +1,13 @@
 //! What is where. The files on the disk are the truth: each person has a folder with plain files and their real names. The
 //! database only remembers what a disk can't say, such as stars, shares and earlier versions, and makes searching quick.
 //! Somebody may change files on the disk directly. A folder is compared with the disk each time somebody opens it.
-use crate::http::{No, Result, bad, denied, missing, no};
+use crate::{http::{No, Result, bad, denied, missing, no}, settings::{NAME, Settings}, turns::{self, Stamp, Turn, Writer}};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
     fs,
+    ops::Deref,
     os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard, RwLock},
@@ -57,7 +58,14 @@ impl Item {
 #[derive(Clone, Copy, PartialEq, PartialOrd, Debug)]
 pub enum Right { Look, Change, Own }
 
-pub struct Store { db: Mutex<Connection>, base: RwLock<PathBuf> }
+/// Every instance looks at `seen` before it works, so what one of them changed in the settings counts for all at once.
+pub struct Store { pub data: PathBuf, db: Mutex<Connection>, turn: Turn, set: RwLock<Settings>, seen: Mutex<Stamp> }
+
+/// The database, for one thread of one instance at a time. The same goes for the files that people keep: nobody moves,
+/// adds or deletes one without this.
+pub struct Db<'a> { db: MutexGuard<'a, Connection>, turn: &'a Turn }
+impl Deref for Db<'_> { type Target = Connection; fn deref(&self) -> &Connection { &self.db } }
+impl Drop for Db<'_> { fn drop(&mut self) { self.turn.end() } }
 
 /// A name that every computer can keep.
 pub fn good_name(name: &str) -> Result<&str> {
@@ -72,7 +80,14 @@ pub fn numbered(name: &str, n: u32) -> String {
 }
 
 impl Store {
-    pub fn open(data: &Path, base: PathBuf) -> anyhow::Result<Store> {
+    pub fn open(data: &Path) -> anyhow::Result<Store> {
+        let turn = Turn::new(data, "data")?;
+        turn.begin();
+        let store = Self::open_now(data, turn);
+        if let Ok(s) = &store { s.turn.end() }
+        store
+    }
+    fn open_now(data: &Path, turn: Turn) -> anyhow::Result<Store> {
         let db = Connection::open(data.join("bulud.db"))?;
         db.busy_timeout(Duration::from_secs(5))?;
         // little memory, and few writes: a card wears out
@@ -98,29 +113,70 @@ impl Store {
             CREATE INDEX IF NOT EXISTS acts_whom ON acts (whom, made) WHERE whom > 0;
             CREATE TABLE IF NOT EXISTS looks (person INTEGER PRIMARY KEY REFERENCES people ON DELETE CASCADE, made INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS backs (person INTEGER PRIMARY KEY REFERENCES people ON DELETE CASCADE, made INTEGER NOT NULL, x INTEGER NOT NULL, y INTEGER NOT NULL, dark INTEGER NOT NULL);
-            CREATE TABLE IF NOT EXISTS uploads (id INTEGER PRIMARY KEY AUTOINCREMENT, person INTEGER NOT NULL REFERENCES people ON DELETE CASCADE, parent INTEGER NOT NULL, owner INTEGER NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, changed INTEGER NOT NULL, instead INTEGER NOT NULL DEFAULT 0, made INTEGER NOT NULL);")?;
+            CREATE TABLE IF NOT EXISTS uploads (id INTEGER PRIMARY KEY AUTOINCREMENT, person INTEGER NOT NULL REFERENCES people ON DELETE CASCADE, parent INTEGER NOT NULL, owner INTEGER NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, changed INTEGER NOT NULL, instead INTEGER NOT NULL DEFAULT 0, made INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS keep (name TEXT PRIMARY KEY, value NOT NULL) WITHOUT ROWID;")?;
         fs::set_permissions(data.join("bulud.db"), fs::Permissions::from_mode(0o600))?;
-        let store = Store { db: Mutex::new(db), base: RwLock::new(base) };
-        store.ready()?;
+        let seen = turns::stamp(&data.join(NAME));
+        let store = Store { data: data.into(), db: Mutex::new(db), turn, set: RwLock::new(Settings::read(data)?), seen: Mutex::new(seen) };
+        Self::ready(&store.base())?;
         Ok(store)
     }
     /// Makes its own folders, if the disk is there.
-    fn ready(&self) -> std::io::Result<()> {
-        let base = self.base();
+    fn ready(base: &Path) -> std::io::Result<()> {
         if base.is_dir() { for part in PARTS { fs::create_dir_all(base.join(OWN).join(part))? } }
         Ok(())
     }
-    pub fn db(&self) -> MutexGuard<'_, Connection> { lock(&self.db) }
-    pub fn base(&self) -> PathBuf { self.base.read().unwrap_or_else(|e| e.into_inner()).clone() }
+    pub fn db(&self) -> Db<'_> {
+        let db = lock(&self.db);
+        self.turn.begin();
+        self.look();
+        Db { db, turn: &self.turn }
+    }
+    /// Takes over the settings if they changed. Only somebody with the database changes them, so they stay as long as one has it.
+    fn look(&self) {
+        let mut seen = lock(&self.seen);
+        let now = turns::stamp(&self.data.join(NAME));
+        if *seen == now { return }
+        match Settings::read(&self.data) { Ok(s) => { *self.set.write().unwrap_or_else(|e| e.into_inner()) = s; *seen = now } Err(e) => eprintln!("{e:#}") }
+    }
+    fn settings(&self) -> Settings { self.set.read().unwrap_or_else(|e| e.into_inner()).clone() }
+    /// Whether somebody has chosen a folder.
+    pub fn is_set(&self) -> bool { self.look(); self.settings().folder.is_some() }
+    /// Until then, it looks at a folder that does not exist.
+    pub fn base(&self) -> PathBuf { self.settings().folder.unwrap_or_else(|| self.data.join("no-folder-yet")) }
+    /// A browser that says no language gets the one of Pi Remote.
+    pub fn speak(&self, language: &str) {
+        if !["en", "de", "az"].contains(&language) || self.settings().language == language { return }
+        let _db = self.db();
+        let new = Settings { language: language.into(), ..self.settings() };
+        // the file is there only once somebody has chosen, see `NAME`
+        if new.folder.is_none() { *self.set.write().unwrap_or_else(|e| e.into_inner()) = new }
+        else if let Err(e) = new.save(&self.data) { eprintln!("{e:#}") }
+    }
+    /// What all instances have to know alike. The first one that asks makes it up.
+    pub fn kept(&self, name: &str, make: impl FnOnce() -> Result<String>) -> Result<String> {
+        let db = self.db();
+        let known: Option<String> = db.query_row("SELECT value FROM keep WHERE name = ?", [name], |r| r.get(0)).optional()?;
+        if let Some(v) = known { return Ok(v) }
+        let new = make()?;
+        db.execute("INSERT INTO keep (name, value) VALUES (?, ?)", [name, &new])?;
+        Ok(new)
+    }
+    /// Whether nobody did this today. Then it is up to whoever asked.
+    pub fn is_due(&self, name: &str) -> Result<bool> {
+        Ok(self.db().execute("INSERT INTO keep (name, value) VALUES (?1, ?2) ON CONFLICT (name) DO UPDATE SET value = ?2 WHERE abs(value - ?2) >= ?3", params![name, now(), DAY])? > 0)
+    }
     pub fn own(&self, part: &str) -> PathBuf { self.base().join(OWN).join(part) }
     /// The files have to be there already, or there are none yet.
     pub fn move_to(&self, base: PathBuf) -> Result<()> {
         let db = self.db();
         let with_files: Vec<String> = db.prepare("SELECT username FROM people WHERE id IN (SELECT owner FROM items)")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         if let Some(name) = with_files.iter().find(|n| !base.join(n).is_dir()) { return bad(&format!("First move everything from {} to this folder. {name} is not there yet", self.base().display())) }
-        *self.base.write().unwrap_or_else(|e| e.into_inner()) = base;
-        self.ready()?;
-        for name in db.prepare("SELECT username FROM people")?.query_map([], |r| r.get::<_, String>(0))?.flatten() { fs::create_dir_all(self.base().join(name))? }
+        Self::ready(&base)?;
+        for name in db.prepare("SELECT username FROM people")?.query_map([], |r| r.get::<_, String>(0))?.flatten() { fs::create_dir_all(base.join(name))? }
+        Settings { folder: Some(base), ..self.settings() }.save(&self.data)?;
+        // the others see it once they have the database
+        self.look();
         Ok(())
     }
 
@@ -419,7 +475,7 @@ impl Store {
             self.room(&db, owner, sum)?;
             (i.clone(), self.path(&db, i.owner, id)?, owner, parent, sum)
         };
-        let part = self.part(&format!("copy-{}-{}", id, now()));
+        let part = self.part(&format!("copy-{}-{}-{}", std::process::id(), id, now()));
         let done = copy_all(&from, &part, 0);
         let db = self.db();
         let placed = done.and_then(|()| { self.room(&db, owner, sum)?; let name = self.free_name(&db, owner, parent, name.unwrap_or(&i.name))?; fs::rename(&part, self.path(&db, owner, parent)?.join(&name))?; Ok(name) });
@@ -463,6 +519,9 @@ impl Store {
             let name = e.file_name().to_string_lossy().into_owned();
             let quiet = e.metadata().is_ok_and(|m| now() - m.ctime() * 1000 > DAY);
             if quiet && !uploads.contains(&name) { let _ = fs::remove_file(e.path()).or_else(|_| fs::remove_dir_all(e.path())); }
+        }
+        for e in fs::read_dir(self.data.join("turns")).into_iter().flatten().flatten() {
+            if let Some(id) = e.file_name().to_str().and_then(|n| n.strip_prefix("upload-")) && !uploads.iter().any(|u| u == id) && let Ok(id) = id.parse() { Writer::end(&self.data, id) }
         }
     }
     /// Everything of one person, for good.

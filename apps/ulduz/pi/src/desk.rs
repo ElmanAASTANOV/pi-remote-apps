@@ -1,6 +1,6 @@
 //! The questions of the window: the side that asks, and the side that knows. Only here can somebody choose the password and
 //! the folder, and only the one who got the app, or root.
-use crate::{places, server::App, settings::NAME, upload::free};
+use crate::{places, server::App, settings::NAME, turns, upload::free};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -60,10 +60,19 @@ fn asks(stream: &UnixStream) -> Option<u32> {
     (unsafe { libc::getpeereid(stream.as_raw_fd(), &mut user, &mut group) } == 0).then_some(user)
 }
 
-pub fn open(data: &Path, app: &Arc<App>) -> Result<()> {
+/// Here each instance has a socket with the number of its port. Everybody may look which there are, or the window could not find one.
+const DOORS: &str = "doors";
+
+pub fn open(data: &Path, app: &Arc<App>, port: u16) -> Result<()> {
+    let room = data.join(DOORS);
+    let _one = turns::take(data, DOORS)?;
+    fs::create_dir_all(&room)?;
+    fs::set_permissions(&room, Permissions::from_mode(0o755))?;
+    // what instances left behind that do not run any more, and an older version, which had only one
+    for old in fs::read_dir(&room)?.flatten() { if UnixStream::connect(old.path()).is_err() { let _ = fs::remove_file(old.path()); } }
+    let _ = fs::remove_file(data.join("window"));
     // It gets its name last, so whoever finds it may use it at once.
-    let (at, part) = (data.join("window"), data.join("window.part"));
-    let _ = fs::remove_file(&part);
+    let (at, part) = (room.join(port.to_string()), room.join(format!("{port}.part")));
     let door = UnixListener::bind(&part).with_context(|| format!("cannot open {}", at.display()))?;
     fs::set_permissions(&part, Permissions::from_mode(0o666))?;
     fs::rename(&part, &at)?;
@@ -95,6 +104,7 @@ fn talk(mut stream: UnixStream, app: &App, owner: Option<u32>) -> std::io::Resul
 
 fn answer(app: &App, question: Question) -> std::result::Result<Value, Failure> {
     let good = |p: &str| match p.chars().count() { 8..=200 => Ok(()), 0..8 => Err(("invalid", "Take at least 8 letters or digits".to_string())), _ => Err(("invalid", "This password is too long".into())) };
+    app.look();
     match question {
         Question::Look | Question::Folders { .. } | Question::State => {}
         Question::Setup { password, folder } => { good(&password)?; let folder = fits(folder)?; app.choose(Some(&password), Some(folder)).map_err(other)? }
@@ -146,18 +156,35 @@ fn reply(data: &Path, line: &str) -> std::result::Result<String, Failure> {
     }
 }
 
+/// Any instance will do, since all know the same. None: none of them runs.
+fn knock(data: &Path) -> std::result::Result<Option<UnixStream>, Failure> {
+    let mut doors: Vec<PathBuf> = fs::read_dir(data.join(DOORS)).into_iter().flatten().flatten().map(|d| d.path()).filter(|d| d.extension().is_none()).collect();
+    doors.sort();
+    doors.push(data.join("window")); // of an older version that still runs while this one takes its place
+    for door in doors {
+        match UnixStream::connect(door) {
+            Ok(stream) => return Ok(Some(stream)),
+            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) => {}
+            Err(e) => return Err(other(format!("Ulduz can't be reached: {e}"))),
+        }
+    }
+    Ok(None)
+}
+
 fn pass_on(data: &Path, question: &Value, patience: Duration) -> std::result::Result<String, Failure> {
     let begun = Instant::now();
-    let mut stream = loop {
-        match UnixStream::connect(data.join("window")) {
-            Ok(stream) => break stream,
-            Err(e) if !matches!(e.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) => return Err(other(format!("Ulduz can't be reached: {e}"))),
-            Err(_) if begun.elapsed() >= patience => return Err(("stopped", "Ulduz does not run at the moment".into())),
-            Err(_) => std::thread::sleep(Duration::from_millis(50)),
-        }
-    };
-    let mut says = String::new();
-    stream.write_all(format!("{question}\n").as_bytes()).and_then(|()| BufReader::new(stream).read_line(&mut says)).map_err(other)?;
-    if says.is_empty() { return Err(("stopped", "Ulduz stopped before it could answer".into())) }
-    Ok(says)
+    loop {
+        let Some(mut stream) = knock(data)? else {
+            if begun.elapsed() >= patience { return Err(("stopped", "Ulduz does not run at the moment".into())) }
+            std::thread::sleep(Duration::from_millis(50));
+            continue;
+        };
+        let mut says = String::new();
+        let heard = stream.write_all(format!("{question}\n").as_bytes()).and_then(|()| BufReader::new(stream).read_line(&mut says));
+        if heard.is_ok() && !says.is_empty() { return Ok(says) }
+        // it stopped just now. Another one can say how things are, but what changes something must not happen twice
+        if question["do"] == "state" && begun.elapsed() < START { std::thread::sleep(Duration::from_millis(50)); continue }
+        heard.map_err(other)?;
+        return Err(("stopped", "Ulduz stopped before it could answer".into()));
+    }
 }

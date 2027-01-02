@@ -1,6 +1,6 @@
 [package]
 name = "karvan"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 description = "Sends web requests from a Raspberry Pi and says what came back"
 license = "MIT"

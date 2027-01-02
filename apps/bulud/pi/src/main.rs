@@ -1,6 +1,6 @@
 //! Bulud: a cloud drive at home. It began as FileSync, by the same author.
 //!
-//! - Stoker runs `bulud`. It listens on PORT, keeps a small database in DATA, and the files in a folder that somebody chose.
+//! - Stoker runs `bulud`, once or several times with a PORT for each. It listens there, keeps a small database in DATA, and the files in a folder that somebody chose.
 //! - Pi Remote runs `bulud window < QUESTION` as the person who looks. It passes the question on to the first one, over a
 //!   socket in DATA. One question and its answer are one line of JSON each.
 mod accounts;
@@ -13,6 +13,7 @@ mod server;
 mod settings;
 mod small;
 mod store;
+mod turns;
 mod zip;
 
 use anyhow::{Context, Result, bail};
@@ -35,13 +36,13 @@ fn main() -> ExitCode {
 
 fn serve(data: &Path) -> Result<()> {
     let Some(port) = env::var("PORT").ok().and_then(|p| p.parse::<u16>().ok()) else { bail!("PORT has to be a number") };
-    // the port first: a second Bulud must not touch the files of the one that runs
     let listener = server::listen(port)?;
     let app = Arc::new(server::App::open(data)?);
-    desk::open(data, &app)?;
-    if app.set() { println!("Keeps the files in {} and listens on port {port}", app.store.base().display()) } else { println!("Waits for a folder. Open Bulud in Pi Remote") }
+    desk::open(data, &app, port)?;
+    let (_runs, first) = turns::alone(data)?;
+    if app.store.is_set() { println!("Keeps the files in {} and listens on port {port}", app.store.base().display()) } else { println!("Waits for a folder. Open Bulud in Pi Remote") }
     let all = app.clone();
-    // finds what somebody changed on the disk while it was off, then ends
-    std::thread::Builder::new().stack_size(512 << 10).spawn(move || all.store.scan_all())?;
+    // finds what somebody changed on the disk while none was on, then ends
+    if first { std::thread::Builder::new().stack_size(512 << 10).spawn(move || all.store.scan_all())?; }
     server::run(app, listener)
 }

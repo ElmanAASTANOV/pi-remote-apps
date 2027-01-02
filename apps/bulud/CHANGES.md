@@ -1,3 +1,9 @@
+## 0.3.0
+
+- Added: Bulud can run several times at once, so a restart leaves no gap. Service Manager starts more of them, and Flue shares the visitors. This needs Pi Remote 0.30.0
+- Added: the window shows how many instances run, and "Change" leads to that setting
+- Fixed: a connection that hangs can't write into an upload any more that goes on over a newer one
+
 ## 0.2.0
 
 - Added: runs on PCs and servers with an Intel or AMD processor too. This needs Pi Remote 0.30.0

@@ -1,5 +1,5 @@
 # What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
-version = "0.4.0"
+version = "0.4.1"
 
 [de]
 about = "Zeigt sofort, was andere Dienste dir schicken"
@@ -9,7 +9,7 @@ points = [
   "Läuft nur, solange es Anfragen auffängt, und stoppt nach 8 Stunden von selbst",
 ]
 changes = [
-  "Neu: Läuft auch auf PCs und Servern mit einem Prozessor von Intel oder AMD. Das braucht Pi Remote 0.30.0",
+  "Geändert: mit dem neuesten Baukasten für Apps gebaut. Nichts sieht anders aus oder arbeitet anders",
 ]
 
 [az]
@@ -20,5 +20,5 @@ points = [
   "Yalnız sorğu qəbul etdiyi müddətdə işləyir və 8 saatdan sonra özü dayanır",
 ]
 changes = [
-  "Yeni: Intel və ya AMD prosessorlu kompüter və serverlərdə də işləyir. Bunun üçün Pi Remote 0.30.0 lazımdır",
+  "Dəyişdi: proqramlar üçün ən yeni alətlər dəsti ilə yığılıb. Görünüşdə və işində heç nə dəyişməyib",
 ]

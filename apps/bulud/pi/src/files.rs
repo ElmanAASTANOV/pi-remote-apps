@@ -1,5 +1,5 @@
 //! What the page asks about files: lists, uploads, sharing, and links for people without an account.
-use crate::{accounts::{self, Door, Person}, http::{self, ASK, Body, FOREVER, Incoming, Reply, Request, Result, bad, missing, no}, small, store::{DAY, ITEM, Item, Right, Store, disk, item, now}, zip};
+use crate::{accounts::{self, Door, Person}, http::{self, ASK, Body, FOREVER, Incoming, Reply, Request, Result, bad, missing, no}, small, store::{DAY, ITEM, Item, Right, Store, disk, item, now}, turns::Writer, zip};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -29,10 +29,10 @@ fn hand_out(r: &Request, i: &Item, path: &std::path::Path) -> Result<Reply> {
 static PART: AtomicU64 = AtomicU64::new(0);
 /// Takes a body to the disk, piece by piece. `changed` is when the file changed on the computer it comes from.
 pub fn receive(store: &Store, body: &mut Incoming, changed: Option<i64>) -> Result<PathBuf> {
-    let part = store.part(&format!("in-{}-{}", now(), PART.fetch_add(1, Ordering::Relaxed)));
+    let part = store.part(&format!("in-{}-{}-{}", std::process::id(), now(), PART.fetch_add(1, Ordering::Relaxed)));
     let done = (|| {
         let mut f = fs::OpenOptions::new().write(true).create_new(true).open(&part)?;
-        pour(body, &mut f)?;
+        pour(body, |b| Ok(f.write_all(b)?))?;
         if let Some(t) = changed.filter(|t| *t > 0) { f.set_modified(UNIX_EPOCH + Duration::from_millis(t as u64))? }
         // the old one goes only once the new one is really there
         f.sync_data()?;
@@ -40,9 +40,9 @@ pub fn receive(store: &Store, body: &mut Incoming, changed: Option<i64>) -> Resu
     })();
     match done { Ok(()) => Ok(part), Err(e) => { let _ = fs::remove_file(&part); Err(e) } }
 }
-fn pour(body: &mut Incoming, f: &mut fs::File) -> Result<()> {
+fn pour(body: &mut Incoming, mut to: impl FnMut(&[u8]) -> Result<()>) -> Result<()> {
     let mut b = vec![0; 64 << 10];
-    loop { let n = body.read(&mut b)?; if n == 0 { return Ok(()) } f.write_all(&b[..n])? }
+    loop { let n = body.read(&mut b)?; if n == 0 { return Ok(()) } to(&b[..n])? }
 }
 
 fn rows(db: &Connection, sql: &str, args: impl rusqlite::Params) -> Result<Vec<Item>> { Ok(db.prepare_cached(sql)?.query_map(args, item)?.collect::<rusqlite::Result<_>>()?) }
@@ -345,14 +345,16 @@ fn begin(store: &Store, p: &Person, b: Begin) -> Result<Value> {
 fn go_on(store: &Store, p: &Person, id: i64, at: u64, body: &mut Incoming) -> Result<Value> {
     let u = upload(store, p, id)?;
     let part = store.part(&id.to_string());
+    let writer = Writer::take_over(&store.data, id)?;
+    fn mine<T>(done: std::io::Result<Option<T>>) -> Result<T> { done?.map_or_else(|| no("409 Conflict", "taken", "Another connection went on with this upload"), Ok) }
     let mut f = fs::OpenOptions::new().write(true).open(&part)?;
     let have = f.metadata()?.len();
     // the beginning of a part may have arrived before the connection broke
     if at > have { return no("409 Conflict", "gap", have.to_string()) }
     if at + body.left > u.size as u64 { return bad("This is more than the file has") }
-    f.set_len(at)?;
     f.seek(std::io::SeekFrom::Start(at))?;
-    pour(body, &mut f)?;
+    mine(writer.run(|| f.set_len(at)))??;
+    pour(body, |b| Ok(mine(writer.run(|| f.write_all(b)))??))?;
     let have = f.metadata()?.len();
     if have < u.size as u64 { return Ok(json!({ "have": have })) }
     if u.changed > 0 { f.set_modified(UNIX_EPOCH + Duration::from_millis(u.changed as u64))? }
@@ -361,7 +363,9 @@ fn go_on(store: &Store, p: &Person, id: i64, at: u64, body: &mut Incoming) -> Re
     // the folder may have gone, or the right to write there
     store.target(&db, p.id, u.parent)?;
     let old = if u.instead != 0 { store.get(&db, u.instead).ok().filter(|i| i.trash == 0) } else { None };
-    let i = store.place(&db, p.id, u.owner, u.parent, &u.name, &part, old.as_ref())?;
+    // nobody may open the file again between here and its place
+    let i = mine(writer.run(|| store.place(&db, p.id, u.owner, u.parent, &u.name, &part, old.as_ref())))??;
+    Writer::end(&store.data, id);
     db.prepare_cached("DELETE FROM uploads WHERE id = ?")?.execute([id])?;
     store.note(&db, p.id, if old.is_some() { "change" } else { "add" }, &i, "", 0);
     Ok(json!({ "have": have, "item": i.json() }))
@@ -448,7 +452,7 @@ pub fn change(store: &Store, door: &Door, p: &Person, r: &Request, path: &[&str]
         ("DELETE", ["shared", _], Some(id)) => { store.db().execute("DELETE FROM shares WHERE item = ? AND person = ?", [id, p.id])?; json!({}) }
         ("POST", ["uploads"], _) => begin(store, p, http::json(body)?)?,
         ("PUT", ["uploads", _], Some(id)) => go_on(store, p, id, r.number("at").unwrap_or(0).max(0) as u64, body)?,
-        ("DELETE", ["uploads", _], Some(id)) => { upload(store, p, id)?; store.db().execute("DELETE FROM uploads WHERE id = ?", [id])?; let _ = fs::remove_file(store.part(&id.to_string())); json!({}) }
+        ("DELETE", ["uploads", _], Some(id)) => { upload(store, p, id)?; store.db().execute("DELETE FROM uploads WHERE id = ?", [id])?; Writer::end(&store.data, id); let _ = fs::remove_file(store.part(&id.to_string())); json!({}) }
         ("PUT", ["small", _], Some(id)) => {
             let b = http::bytes(body, 900 << 10)?;
             if !b.starts_with(&[0xff, 0xd8, 0xff]) { return bad("This is no picture") }

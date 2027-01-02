@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.1
+
+- Changed: built with the newest kit for apps. Nothing looks or works differently
+
 ## 0.2.0
 
 - Added: German and Azerbaijani. Tasks speaks the language that you chose in Pi Remote. This needs Pi Remote 0.26.0

@@ -36,7 +36,7 @@ export class Program {
   }
 
   get state() {
-    return { running: !!this.child, problem: null, addresses: [`http://127.0.0.1:${this.app.service?.port}`] }
+    return { running: !!this.child, problem: null, addresses: [`http://127.0.0.1:${this.app.service?.port}`], ...(this.app.service?.copies && { instances: { up: this.child ? 1 : 0, all: 1 } }) }
   }
 
   async answer(what, request, response) {

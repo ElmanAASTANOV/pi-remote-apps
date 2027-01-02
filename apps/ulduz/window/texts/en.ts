@@ -21,6 +21,9 @@ export const en = {
   'password.again': 'Everybody has to enter it again before they can add films.',
   'password.counts': 'The new password counts from now on.',
   // Folders
+  'instances.all': { one: '{n} instance', other: '{n} instances' },
+  'instances.some': '{up} of {all} instances run',
+  'instances.text': 'With two or more, a restart leaves no gap',
   'folder.home': 'Home',
   'folder.device': 'This device',
   'folder.onDevice': 'On this device',

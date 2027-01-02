@@ -15,8 +15,8 @@ const MB: i64 = 1_000_000;
 fn bin() -> String { std::env::var("BULUD_BIN").unwrap_or_else(|_| env!("CARGO_BIN_EXE_bulud").into()) }
 static N: AtomicU32 = AtomicU32::new(0);
 
-struct Bulud { child: Child, port: u16, room: PathBuf }
-impl Drop for Bulud { fn drop(&mut self) { let _ = self.child.kill(); let _ = self.child.wait(); let _ = fs::remove_dir_all(&self.room); } }
+struct Bulud { child: Child, port: u16, room: PathBuf, /** One more beside the first. */ more: bool }
+impl Drop for Bulud { fn drop(&mut self) { let _ = self.child.kill(); let _ = self.child.wait(); if !self.more { let _ = fs::remove_dir_all(&self.room); } } }
 struct Said { status: u16, head: String, body: Vec<u8> }
 impl Said {
     fn json(&self) -> Value { serde_json::from_slice(&self.body).unwrap_or_else(|e| panic!("{e}: {} {}", self.status, String::from_utf8_lossy(&self.body))) }
@@ -29,7 +29,7 @@ fn start_in(room: PathBuf) -> Bulud {
     let child = Command::new(bin()).env("DATA", room.join("data")).env("PORT", port.to_string()).env("OWNER", unsafe { libc::geteuid() }.to_string()).stdout(Stdio::null()).spawn().unwrap();
     let begun = Instant::now();
     while TcpStream::connect(("127.0.0.1", port)).is_err() { assert!(begun.elapsed() < Duration::from_secs(20), "it does not start"); std::thread::sleep(Duration::from_millis(20)) }
-    Bulud { child, port, room }
+    Bulud { child, port, room, more: false }
 }
 /// With a folder, and people who have a password.
 fn start(people: &[(&str, i64)]) -> (Bulud, Vec<User>) {
@@ -49,6 +49,8 @@ fn start(people: &[(&str, i64)]) -> (Bulud, Vec<User>) {
 }
 struct User { id: i64, cookie: String }
 impl Bulud {
+    /// Another instance on the same data, as Stoker starts it.
+    fn another(&self) -> Bulud { { let mut b = start_in(self.room.clone()); b.more = true; b } }
     fn files(&self) -> PathBuf { self.room.join("home/Bulud") }
     /// What the window does.
     fn ask(&self, question: Value) -> Result<Value, String> {
@@ -461,6 +463,117 @@ fn makes_small_pictures() {
     b.put(&u[0], &format!("/api/small/{other}?was=5"), &small.body).no(409, "changed");
     let broken = b.add(&u[0], 0, "broken.png", b"\x89PNG....");
     b.get(&u[0], &format!("/api/small/{broken}")).no(404, "missing");
+}
+
+#[test]
+fn several_know_the_same() {
+    let (a, u) = start(&[("leyla", 50 * MB), ("orxan", 50 * MB)]);
+    let (b, c) = (a.another(), a.another());
+    let all = [&a, &b, &c];
+    let u0 = &u[0];
+    let id = a.add(u0, 0, "one.txt", b"One");
+    b.post(u0, "/api/items", json!({ "do": "star", "ids": [id], "on": true })).ok();
+    for x in all { assert_eq!((x.names(u0, 0), x.get(u0, "/api/starred").ok().as_array().unwrap().len()), (vec!["one.txt".to_string()], 1)) }
+    // what somebody changes in the window counts for all
+    a.ask(json!({ "do": "limit", "id": u0.id, "most": 20 * MB })).unwrap();
+    for x in all { assert_eq!(x.get(u0, "/api/me").ok()["most"], 20 * MB) }
+    a.ask(json!({ "do": "turn", "id": u[1].id, "on": false })).unwrap();
+    for x in all { assert_eq!(x.get(&u[1], "/api/me").status, 401) }
+    // also another folder, and nobody forgets what was in it
+    let new = a.room.join("home/Other");
+    a.ask(json!({ "do": "folder", "folder": new })).unwrap_err();
+    fs::rename(a.files(), &new).unwrap();
+    a.ask(json!({ "do": "folder", "folder": new })).unwrap();
+    for (n, x) in all.iter().enumerate() {
+        assert_eq!(x.get(u0, &format!("/api/items/{id}/content")).body, b"One");
+        x.add(u0, 0, &format!("new {n}.txt").replace(' ', "%20"), b"x");
+        assert!(new.join(format!("leyla/new {n}.txt")).exists());
+    }
+    for x in all { assert_eq!((x.names(u0, 0).len(), x.get(u0, "/api/starred").ok().as_array().unwrap().len()), (4, 1)) }
+    assert!(!a.files().exists());
+    // a drive signs in once, whichever one it comes to next
+    let key = a.post(u0, "/api/drives", json!({ "label": "Mac" })).ok();
+    let (name, word) = (key["username"].as_str().unwrap(), key["password"].as_str().unwrap());
+    let asks = a.send("PROPFIND", "/dav/", "Depth: 0\r\n", b"");
+    let nonce = asks.header("www-authenticate").unwrap().split("nonce=\"").nth(1).unwrap().split('"').next().unwrap();
+    let md5 = |text: String| { use md5::{Digest, Md5}; Md5::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>() };
+    let says = md5(format!("{}:{nonce}:00000001:abc:auth:{}", md5(format!("{name}:Bulud:{word}")), md5("PROPFIND:/dav/".into())));
+    let signs = format!("Depth: 0\r\nAuthorization: Digest username=\"{name}\", realm=\"Bulud\", nonce=\"{nonce}\", uri=\"/dav/\", qop=auth, nc=00000001, cnonce=\"abc\", response=\"{says}\"\r\n");
+    for x in all { assert_eq!(x.send("PROPFIND", "/dav/", &signs, b"").status, 207) }
+    // the window needs only one of them, whichever that is
+    let data = a.room.join("data");
+    let mut all = vec![b, c, a];
+    while all.len() > 1 {
+        let mut gone = all.remove(0);
+        gone.child.kill().unwrap();
+        gone.child.wait().unwrap();
+        for _ in 0..3 { assert_eq!(all.last().unwrap().ask(json!({ "do": "look" })).unwrap()["now"]["people"].as_array().unwrap().len(), 2) }
+    }
+    let again = all[0].another();
+    assert_eq!(again.names(u0, 0).len(), 4);
+    let mut doors: Vec<String> = fs::read_dir(data.join("doors")).unwrap().map(|d| d.unwrap().file_name().into_string().unwrap()).collect();
+    let mut ports = vec![all[0].port.to_string(), again.port.to_string()];
+    doors.sort();
+    ports.sort();
+    assert_eq!(doors, ports, "what the others left behind is gone");
+}
+
+#[test]
+fn several_work_at_once() {
+    let (a, u) = start(&[("leyla", 12 * MB)]);
+    let (b, c) = (a.another(), a.another());
+    let (all, u) = ([&a, &b, &c], &u[0]);
+    // the same name to all of them at once: each file stays, with a name of its own
+    std::thread::scope(|s| for x in all { for n in 0..2 { s.spawn(move || for i in 0..10 { x.put(u, "/api/new?parent=0&name=same.txt&choice=both", format!("{}-{n}-{i}", x.port).as_bytes()).ok(); }); } });
+    let names = a.names(u, 0);
+    let mut inside: Vec<Vec<u8>> = names.iter().map(|n| fs::read(a.files().join("leyla").join(n)).unwrap()).collect();
+    inside.sort();
+    inside.dedup();
+    assert_eq!((names.len(), inside.len(), fs::read_dir(a.files().join("leyla")).unwrap().count()), (60, 60, 60));
+    // and nobody gets more room than there is
+    let big = vec![7; 2 * MB as usize];
+    let fit = AtomicU32::new(0);
+    std::thread::scope(|s| for x in all { for n in 0..3 { let (big, fit) = (&big, &fit); s.spawn(move || match x.put(u, &format!("/api/new?parent=0&name=big-{}-{n}", x.port), big).status { 200 => { fit.fetch_add(1, Ordering::Relaxed); } s => assert_eq!(s, 507) }); } });
+    assert_eq!(fit.into_inner(), 5);
+    for x in all { assert!(x.used(u) <= 12 * MB && x.names(u, 0).len() == 65) }
+    // a guess at one of them holds up those at the others
+    let begun = Instant::now();
+    std::thread::scope(|s| for x in all { s.spawn(move || x.send("POST", "/api/login", "", br#"{"username":"leyla","password":"wrong"}"#).no(403, "wrong")); });
+    assert!(begun.elapsed() >= Duration::from_secs(3), "{:?}", begun.elapsed());
+}
+
+#[test]
+fn several_take_one_upload() {
+    let (a, u) = start(&[("leyla", 50 * MB)]);
+    let (mut b, u) = (a.another(), &u[0]);
+    let all: Vec<u8> = (0..6_000_000u32).map(|i| (i % 251) as u8).collect();
+    let ask = json!({ "parent": 0, "name": "film.bin", "size": all.len() });
+    let id = a.post(u, "/api/uploads", ask.clone()).ok()["id"].as_i64().unwrap();
+    let begin = |x: &Bulud, at: usize| {
+        let mut s = TcpStream::connect(("127.0.0.1", x.port)).unwrap();
+        s.write_all(format!("PUT /api/uploads/{id}?at={at} HTTP/1.1\r\nX-Bulud: 1\r\nCookie: {}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", u.cookie, all.len() - at).as_bytes()).unwrap();
+        s
+    };
+    let have = |x: &Bulud| x.get(u, &format!("/api/uploads/{id}")).ok()["have"].as_u64().unwrap() as usize;
+    let until = |x: &Bulud, n: usize| { let begun = Instant::now(); while have(x) < n { assert!(begun.elapsed() < Duration::from_secs(20)); std::thread::sleep(Duration::from_millis(20)) } };
+    // one instance stops in the middle, and another one goes on
+    let mut first = begin(&b, 0);
+    first.write_all(&all[..1_000_000]).unwrap();
+    until(&a, 1_000_000);
+    b.child.kill().unwrap();
+    b.child.wait().unwrap();
+    assert_eq!(a.post(u, "/api/uploads", ask).ok()["id"], id);
+    // a connection that hangs at one of them can't spoil what goes on at the other
+    let b = a.another();
+    let mut hangs = begin(&b, 1_000_000);
+    hangs.write_all(&all[1_000_000..2_000_000]).unwrap();
+    until(&a, 2_000_000);
+    assert_eq!(a.put(u, &format!("/api/uploads/{id}?at=2000000"), &all[2_000_000..4_000_000]).ok()["have"], 4_000_000);
+    let _ = hangs.write_all(&vec![0; 3_000_000]);
+    said(&mut BufReader::new(hangs)).no(409, "taken");
+    let done = b.put(u, &format!("/api/uploads/{id}?at=4000000"), &all[4_000_000..]).ok();
+    assert!(a.get(u, &format!("/api/items/{}/content", done["item"]["id"])).body == all);
+    assert!(!fs::read_dir(a.room.join("data/turns")).unwrap().any(|f| f.unwrap().file_name().to_string_lossy().starts_with("upload-")));
 }
 
 /// Kilobytes that it has written itself. The program's code is not in it: how much of that counts as its own depends on

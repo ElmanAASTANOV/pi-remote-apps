@@ -8,7 +8,7 @@ points = [
   "Keep your requests in collections, on the computer and on the phone",
   "Shows the answer in colour, and where the time went",
 ]
-version = "0.3.0"
+version = "0.3.1"
 type = "tool"
 pi-remote = "0.22.0"
 needs = []

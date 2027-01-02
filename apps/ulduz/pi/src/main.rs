@@ -1,6 +1,6 @@
 //! Ulduz: shows the films of a home in every browser there. It began as Kinora, by the same author.
 //!
-//! - Stoker runs `ulduz`. It listens on PORT and keeps its settings, a database and small pictures in DATA.
+//! - Stoker runs `ulduz`, once or several times with a PORT for each. It listens there and keeps its settings, a database and small pictures in DATA.
 //! - Pi Remote runs `ulduz window < QUESTION` as the person who looks. It passes the question on to the first one, over a
 //!   socket in DATA. One question and its answer are one line of JSON each.
 mod desk;
@@ -13,6 +13,7 @@ mod pictures;
 mod places;
 mod server;
 mod settings;
+mod turns;
 mod upload;
 
 use anyhow::{Context, Result, bail};
@@ -42,10 +43,9 @@ fn picture(args: &[PathBuf]) -> Result<()> {
 
 fn serve(data: &Path) -> Result<()> {
     let Some(port) = env::var("PORT").ok().and_then(|p| p.parse::<u16>().ok()) else { bail!("PORT has to be a number") };
-    // the port first: a second Ulduz must not touch the files of the one that runs
     let listener = server::listen(port)?;
     let app = Arc::new(server::App::open(data)?);
-    desk::open(data, &app)?;
+    desk::open(data, &app, port)?;
     match app.lib().movies.to_str().filter(|_| app.door.exists()) {
         Some(folder) => println!("Shows the films in {folder} on port {port}"),
         None => println!("Waits for a password. Open Ulduz in Pi Remote"),

@@ -54,6 +54,12 @@ Two people can't type in the same file at once. Whoever saves second gets asked 
 | Small pictures | The browser draws them during the upload: photos, films, and the first page of PDF, Word, Excel, PowerPoint and text files. Of files that came another way the device shrinks the photos, one after the other, with up to 100 MB for a moment. The browser draws the others when somebody first sees them |
 | Disk | 200 MB always stay free |
 
+## Several at once
+
+"Change" beside the instances opens Service Manager, where Bulud can run up to 20 times. Flue then shares the visitors between them. What for? If one restarts or fails, the others go on. Each needs its own memory, and on a Pi with one core they are not faster.
+
+All of them know the same: settings, sign-ins and files. A change in the window counts for all at once, without a restart. An upload in the browser goes on at another one if its own stops. A copy to the drive starts again.
+
 ## Keep it safe
 
 At home the address begins with `http`, so whoever is in your network could read along. Give Bulud an address with `https` through Flue before you use it from outside. Each person can also turn on a code from the phone for signing in.

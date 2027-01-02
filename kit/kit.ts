@@ -40,6 +40,8 @@ export interface ServiceState {
   problem: string | null
   /** Where it can be reached: by the name of the Pi and the port, and by each address that Flue has for it. */
   addresses: string[]
+  /** How many instances run, and how many should. Only for an app with `copies` in app.toml, and from Pi Remote 0.30.0 on. */
+  instances?: { up: number; all: number }
 }
 export type Sign = 'plus' | 'check' | 'edit' | 'trash' | 'up' | 'file' | 'folder' | 'person' | 'people' | 'refresh' | 'chevron'
 export interface Item { label: string; /** A tick beside it. */ on?: boolean; icon?: Sign; note?: string; bad?: boolean; disabled?: boolean }
@@ -196,8 +198,10 @@ export const pi = {
     state: () => call<ServiceState>('service', { to: 'state' }),
     start: () => call<ServiceState>('service', { to: 'start' }),
     stop: () => call<ServiceState>('service', { to: 'stop' }),
-    /** Opens the form of Pi Remote that gives the service a web address through Flue. */
+    /** Opens the form of Pi Remote for its web address through Flue. */
     address: () => call<void>('service', { to: 'address' }),
+    /** Opens its settings in Service Manager, at the number of copies. Only where `state` tells `instances`. */
+    instances: () => call<void>('service', { to: 'instances' }),
   },
 
   /** The file that Files opened the app with, if any. `onFile` hears of each later one. Needs `opens` in app.toml. */

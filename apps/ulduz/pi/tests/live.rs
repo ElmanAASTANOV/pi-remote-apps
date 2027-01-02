@@ -24,8 +24,8 @@ fn sh(who: &str, script: &str) -> Option<String> {
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-struct Ulduz { child: Child, port: u16, dir: PathBuf }
-impl Drop for Ulduz { fn drop(&mut self) { let _ = self.child.kill(); let _ = self.child.wait(); let _ = fs::remove_dir_all(&self.dir); } }
+struct Ulduz { child: Child, port: u16, dir: PathBuf, /** One more beside the first. */ more: bool }
+impl Drop for Ulduz { fn drop(&mut self) { let _ = self.child.kill(); let _ = self.child.wait(); if !self.more { let _ = fs::remove_dir_all(&self.dir); } } }
 
 fn boxed(kind: &[u8; 4], body: &[u8]) -> Vec<u8> { [&(body.len() as u32 + 8).to_be_bytes()[..], kind, body].concat() }
 fn movie(bytes: usize) -> Vec<u8> {
@@ -42,11 +42,16 @@ impl Ulduz {
         folder(&dir.join("home"), "pi", 0o700);
         folder(&dir.join("data"), "anna", 0o711);
         fs::write(dir.join("secret.txt"), "secret").unwrap();
+        Self::on(dir, false)
+    }
+    fn on(dir: PathBuf, more: bool) -> Ulduz {
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let k = Ulduz { child: Self::launch(&dir, port), port, dir };
+        let k = Ulduz { child: Self::launch(&dir, port), port, dir, more };
         k.wait();
         k
     }
+    /// Another instance on the same data, as Stoker starts it.
+    fn another(&self) -> Ulduz { Self::on(self.dir.clone(), true) }
     fn launch(dir: &Path, port: u16) -> Child {
         Command::new(program()).env_clear().env("PORT", port.to_string()).env("DATA", dir.join("data")).env("OWNER", user("pi").to_string()).uid(user("anna")).gid(user("anna")).stdout(Stdio::null()).spawn().unwrap()
     }
@@ -485,6 +490,80 @@ fn makes_small_pictures_of_a_cover() {
 }
 
 /// Each visitor gets a thread. zig links in a memory manager that keeps 5 KB of every thread that ends, see .cargo/config.toml.
+#[test]
+fn several_know_the_same() {
+    let a = Ulduz::start("several");
+    let (b, c) = (a.another(), a.another());
+    let all = [&a, &b, &c];
+    let same = |n: usize| until("all show the same list", || { let tags: Vec<_> = all.iter().map(|x| header(&x.get("/api/movies", "").0, "ETag").unwrap().to_string()).collect(); tags.iter().all(|t| *t == tags[0]) && all.iter().all(|x| x.list().len() == n) });
+    same(1);
+    // a login, the language and a new password count for all
+    let key = a.login();
+    for x in all { assert_eq!(x.send("DELETE", "/api/movies/999", &key, b"").0, "404") }
+    a.ask(json!({ "do": "state", "language": "az" }));
+    for x in all { assert!(String::from_utf8(x.get("/", "").1).unwrap().contains("<html lang=\"az\">")) }
+    a.ask(json!({ "do": "password", "password": "another one" }));
+    for x in all { assert_eq!(x.send("DELETE", "/api/movies/999", &key, b"").0, "401") }
+    let login = br#"{"password":"another one"}"#;
+    let (head, _) = b.raw(&format!("POST /api/login HTTP/1.1\r\nX-Ulduz: 1\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}", login.len(), String::from_utf8_lossy(login)));
+    let key = header(&head, "Set-Cookie").unwrap().split(';').next().unwrap().to_string();
+    // another folder too: the films of the old one hide everywhere, and come back
+    a.ask(json!({ "do": "folder", "folder": "~/Other" }));
+    for x in all { assert!(x.list().is_empty()) }
+    for (n, x) in all.iter().enumerate() { assert_eq!(x.put(&key, &format!("{n}.mp4"), &format!("Number {n}"), &movie(1000 + n)).0, "200") }
+    same(3);
+    assert!((0..3).all(|n| a.dir.join(format!("home/Other/Number {n}.mp4")).exists()));
+    a.ask(json!({ "do": "folder", "folder": "~/Films" }));
+    same(1);
+    let id = a.list()[0]["id"].clone();
+    for x in all { assert!(x.get(&format!("/video/{id}"), "").0.starts_with("HTTP/1.1 200 ")) }
+    // the window needs only one of them, whichever that is
+    let mut all = vec![b, c, a];
+    while all.len() > 1 {
+        let mut gone = all.remove(0);
+        gone.child.kill().unwrap();
+        gone.child.wait().unwrap();
+        for _ in 0..3 { assert_eq!(all.last().unwrap().ask(json!({ "do": "look" }))["now"]["films"], 1) }
+    }
+    let again = all[0].another();
+    assert_eq!(again.list().len(), 1);
+    let doors = fs::read_dir(again.dir.join("data/doors")).unwrap().count();
+    assert_eq!(doors, 2, "what the others left behind is gone");
+}
+
+#[test]
+fn several_take_films_at_once() {
+    let a = Ulduz::start("busy");
+    let (b, c) = (a.another(), a.another());
+    let (all, key) = ([&a, &b, &c], &a.login());
+    // the same title to all of them at once: each film stays, with a name of its own
+    std::thread::scope(|s| for (n, x) in all.into_iter().enumerate() { s.spawn(move || for i in 0..4 { let (status, says) = x.put(key, "same.mp4", "Same", &movie(5000 + 10 * n + i)); assert_eq!(status, "200", "{says}") }); });
+    let files = fs::read_dir(a.dir.join("home/Films")).unwrap().filter(|f| f.as_ref().unwrap().file_name().to_string_lossy().ends_with(".mp4")).count();
+    assert_eq!(files, 13);
+    for x in all { until("all films show", || x.list().len() == 13) }
+    // one guess at a time, wherever it comes in
+    let says: Vec<String> = std::thread::scope(|s| { let all: Vec<_> = all.into_iter().map(|x| s.spawn(move || x.send("POST", "/api/login", "", br#"{"password":"wrong one"}"#).0)).collect(); all.into_iter().map(|t| t.join().unwrap()).collect() });
+    assert!(says.iter().filter(|s| *s == "403").count() == 1 && says.iter().filter(|s| *s == "429").count() == 2, "{says:?}");
+
+    // a connection that hangs at one of them can't spoil what goes on at the other
+    let whole = movie(310_000);
+    let (_, up) = a.send("POST", "/api/uploads", key, json!({ "name": "Long.mp4", "size": whole.len() }).to_string().as_bytes());
+    let url = format!("/api/uploads/{}", up["id"]);
+    let mut hangs = TcpStream::connect(("127.0.0.1", b.port)).unwrap();
+    hangs.write_all(format!("PUT {url}?at=0 HTTP/1.1\r\nX-Ulduz: 1\r\nCookie: {key}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", whole.len()).as_bytes()).unwrap();
+    hangs.write_all(&whole[..100_000]).unwrap();
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(c.send("GET", &url, key, b"").1["at"], 100_000);
+    assert_eq!(c.send("PUT", &format!("{url}?at=100000"), key, &whole[100_000..200_000]).0, "200");
+    let _ = hangs.write_all(&vec![0; 150_000]);
+    let mut says = String::new();
+    let _ = hangs.read_to_string(&mut says);
+    assert!(says.starts_with("HTTP/1.1 409 "), "{says}");
+    assert_eq!(a.send("PUT", &format!("{url}?at=200000"), key, &whole[200_000..]).0, "200");
+    assert_eq!(b.send("POST", &format!("{url}/details"), key, br#"{"title":"Long"}"#).0, "200");
+    assert!(fs::read(a.dir.join("home/Films/Long.mp4")).unwrap() == whole);
+}
+
 #[test]
 fn forgets_its_visitors() {
     let k = Ulduz::start("visitors");

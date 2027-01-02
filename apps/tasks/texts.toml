@@ -1,5 +1,5 @@
 # What the Store says about the app in the other languages of Pi Remote, for this version. See GUIDE.md
-version = "0.2.0"
+version = "0.2.1"
 
 [de]
 about = "Alles, was zu tun ist, in einer Textdatei"
@@ -9,7 +9,7 @@ points = [
   "Alles steht in einer Textdatei, die du auch ohne die App lesen kannst",
 ]
 changes = [
-  "Neu: Deutsch und Aserbaidschanisch. Tasks spricht die Sprache, die du in Pi Remote gewählt hast. Das braucht Pi Remote 0.26.0",
+  "Geändert: mit dem neuesten Baukasten für Apps gebaut. Nichts sieht anders aus oder arbeitet anders",
 ]
 
 [az]
@@ -20,5 +20,5 @@ points = [
   "Hamısı proqramsız da oxuya biləcəyiniz bir mətn faylındadır",
 ]
 changes = [
-  "Yeni: alman və Azərbaycan dilləri. Tasks Pi Remote-da seçdiyiniz dildə danışır. Bunun üçün Pi Remote 0.26.0 lazımdır",
+  "Dəyişdi: proqramlar üçün ən yeni alətlər dəsti ilə yığılıb. Görünüşdə və işində heç nə dəyişməyib",
 ]

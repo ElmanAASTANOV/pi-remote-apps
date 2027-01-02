@@ -1,11 +1,12 @@
 //! What is in the movie folder. The folder is the truth; SQLite remembers what was read from it.
 //! After a change the whole list is written once as a zipped file, and that file is all a visitor needs.
-use crate::{mp4, names, nfo, pictures};
+use crate::{mp4, names, nfo, pictures, settings::{NAME, Settings}, turns::{self, Stamp}};
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Serialize, Serializer, ser::SerializeSeq};
 use std::{
     fs, io,
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, MutexGuard, atomic::{AtomicBool, Ordering}},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -26,14 +27,15 @@ pub struct Library {
     pub db: Mutex<Connection>,
     scan: Mutex<Scan>,
     scanned: Condvar,
-    tag: Mutex<String>,
     painting: AtomicBool,
     /// Another folder took its place.
     closed: AtomicBool,
+    /// The settings that were the last to name this folder. Another instance may change them at any time.
+    seen: Mutex<Stamp>,
 }
 
 #[derive(Default)]
-struct Scan { running: bool, last: Option<Instant> }
+struct Scan { running: bool, last: Option<Instant>, /** Also if another instance just looked. */ anyway: bool }
 
 #[derive(Serialize)]
 struct Movie {
@@ -81,10 +83,12 @@ type Entry = (String, i64, i64);
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.into_inner()) }
 pub fn seconds(t: io::Result<SystemTime>) -> i64 { t.ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64) }
 pub fn now() -> i64 { seconds(Ok(SystemTime::now())) }
+fn millis() -> i64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64) }
 
 impl Library {
     pub fn open(movies: PathBuf, data: PathBuf) -> Result<Arc<Library>> {
         fs::create_dir_all(data.join("pictures")).with_context(|| format!("cannot write to {}", data.display()))?;
+        let one = turns::take(&data, "open")?;
         let db = Connection::open(data.join("ulduz.db"))?;
         db.busy_timeout(Duration::from_secs(5))?;
         db.execute_batch(
@@ -97,13 +101,17 @@ impl Library {
                 id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, size INTEGER NOT NULL, stamp TEXT NOT NULL, converted INTEGER NOT NULL, path TEXT);
             CREATE TABLE IF NOT EXISTS pictures(
                 movie INTEGER NOT NULL, role TEXT NOT NULL, source TEXT NOT NULL, at INTEGER NOT NULL, length INTEGER NOT NULL, stamp TEXT NOT NULL,
-                made TEXT NOT NULL DEFAULT '', w INTEGER NOT NULL DEFAULT 0, h INTEGER NOT NULL DEFAULT 0, tone TEXT NOT NULL DEFAULT '', PRIMARY KEY(movie, role)) WITHOUT ROWID;",
+                made TEXT NOT NULL DEFAULT '', w INTEGER NOT NULL DEFAULT 0, h INTEGER NOT NULL DEFAULT 0, tone TEXT NOT NULL DEFAULT '', PRIMARY KEY(movie, role)) WITHOUT ROWID;
+            -- which folder the films are from, and when somebody was the last to look there
+            CREATE TABLE IF NOT EXISTS looked(one INTEGER PRIMARY KEY CHECK(one=1), folder TEXT NOT NULL, at INTEGER NOT NULL);",
         )?;
         if db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))? < 1 {
             // the first look after this reads every movie again, because its file may name a director or a series
             db.execute_batch("BEGIN; ALTER TABLE movies ADD COLUMN directors TEXT NOT NULL DEFAULT '[]'; ALTER TABLE movies ADD COLUMN series TEXT NOT NULL DEFAULT ''; ALTER TABLE movies ADD COLUMN part INTEGER; UPDATE movies SET near='?'; PRAGMA user_version=1; COMMIT")?;
         }
-        let lib = Arc::new(Library { movies, data, db: Mutex::new(db), scan: Mutex::default(), scanned: Condvar::new(), tag: Mutex::default(), painting: AtomicBool::new(false), closed: AtomicBool::new(false) });
+        drop(one);
+        let seen = Mutex::new(turns::stamp(&data.join(NAME)));
+        let lib = Arc::new(Library { movies, data, db: Mutex::new(db), scan: Mutex::default(), scanned: Condvar::new(), painting: AtomicBool::new(false), closed: AtomicBool::new(false), seen });
         lib.publish()?;
         Ok(lib)
     }
@@ -115,12 +123,13 @@ impl Library {
         if !scan.running {
             if scan.last.is_some_and(|t| t.elapsed() < FRESH) { return }
             scan.running = true;
+            let anyway = std::mem::take(&mut scan.anyway);
             let lib = self.clone();
             let started = std::thread::Builder::new().name("scan".into()).stack_size(512 << 10).spawn(move || {
                 // the flag must fall even if a strange file makes the scan panic
-                let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lib.look()));
+                let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lib.look_in_turn(anyway)));
                 match done { Ok(Err(e)) => eprintln!("cannot read the movie folder: {e:#}"), Err(_) => eprintln!("reading the movie folder broke off"), _ => {} }
-                *lock(&lib.scan) = Scan { running: false, last: Some(Instant::now()) };
+                { let mut scan = lock(&lib.scan); scan.running = false; scan.last = Some(Instant::now()) }
                 lib.scanned.notify_all();
                 lib.paint();
             });
@@ -129,13 +138,18 @@ impl Library {
         drop(self.scanned.wait_timeout_while(scan, patience, |s| s.running));
     }
 
-    fn is_closed(&self) -> bool { self.closed.load(Ordering::Acquire) }
-    /// Ends all work on this folder, since only one may write to the database, and hides its movies until somebody comes back to it.
-    pub fn close(&self) {
-        self.closed.store(true, Ordering::Release);
-        for _ in 0..600 { if !self.busy() { break } std::thread::sleep(Duration::from_millis(50)) }
-        if let Err(e) = lock(&self.db).execute("UPDATE movies SET here=0", []) { eprintln!("cannot leave the old folder: {e}") }
+    /// Whether this instance or another one has another folder by now.
+    fn is_closed(&self) -> bool {
+        if self.closed.load(Ordering::Acquire) { return true }
+        let mut seen = lock(&self.seen);
+        let now = turns::stamp(&self.data.join(NAME));
+        if *seen == now { return false }
+        if Settings::read(&self.data).is_ok_and(|s| s.folder.is_some_and(|f| f != self.movies)) { self.close(); return true }
+        *seen = now;
+        false
     }
+    /// Ends all work on this folder. Whoever looks at the next one waits for that, and then hides the films of this one.
+    pub fn close(&self) { self.closed.store(true, Ordering::Release) }
 
     /// How many movies there are, and how many bytes they take.
     pub fn sums(&self) -> (i64, i64) { lock(&self.db).query_row("SELECT count(*), coalesce(sum(size), 0) FROM movies WHERE here=1", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap_or_default() }
@@ -147,6 +161,7 @@ impl Library {
             // a look that already runs may have passed the place of the change
             let (mut scan, _) = self.scanned.wait_timeout_while(lock(&self.scan), patience, |s| s.running).unwrap_or_else(|e| e.into_inner());
             scan.last = None;
+            scan.anyway = true;
         }
         self.refresh(patience);
     }
@@ -161,8 +176,13 @@ impl Library {
 
     /// Whether the list will change by itself in a moment.
     pub fn busy(&self) -> bool { lock(&self.scan).running || self.painting.load(Ordering::Relaxed) }
-    pub fn tag(&self) -> String { lock(&self.tag).clone() }
-    pub fn list_file(&self) -> PathBuf { self.data.join("library.json.gz") }
+    fn list_file(&self) -> PathBuf { self.data.join("library.json.gz") }
+    /// The list that visitors get, and its tag. Any instance may have written it, and each new one is another file.
+    pub fn list(&self) -> Option<(String, fs::File, u64)> {
+        let f = fs::File::open(self.list_file()).ok()?;
+        let m = f.metadata().ok()?;
+        Some((format!("\"{:x}-{:x}{:08x}-{:x}\"", m.ino(), m.mtime(), m.mtime_nsec(), m.len()), f, m.len()))
+    }
 
     pub fn movie_file(&self, id: i64) -> Option<PathBuf> {
         let path: String = lock(&self.db).query_row("SELECT path FROM movies WHERE id=? AND here=1", [id], |r| r.get(0)).optional().ok()??;
@@ -171,6 +191,26 @@ impl Library {
     pub fn subtitle_file(&self, id: i64, n: usize) -> Option<PathBuf> {
         let list: String = lock(&self.db).query_row("SELECT subtitles FROM movies WHERE id=? AND here=1", [id], |r| r.get(0)).optional().ok()??;
         serde_json::from_str::<Vec<String>>(&list).ok()?.get(n).map(|p| self.movies.join(p))
+    }
+
+    /// One instance looks at a time, and what one found is good for all.
+    fn look_in_turn(&self, anyway: bool) -> Result<()> {
+        let _one = turns::take(&self.data, "scan")?;
+        if self.is_closed() { return Ok(()) }
+        let folder = self.movies.to_string_lossy();
+        let last: Option<(String, i64)> = lock(&self.db).query_row("SELECT folder, at FROM looked", [], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+        let same = last.as_ref().is_none_or(|l| l.0 == folder);
+        if same && !anyway && last.is_some_and(|l| (0..FRESH.as_millis() as i64).contains(&(millis() - l.1))) { return Ok(()) }
+        let noted = |at: i64| lock(&self.db).execute("INSERT INTO looked(one,folder,at) VALUES(1,?1,?2) ON CONFLICT(one) DO UPDATE SET folder=?1,at=?2", params![folder, at]);
+        if !same {
+            // the films of the old folder hide until somebody comes back to it
+            lock(&self.db).execute("UPDATE movies SET here=0", [])?;
+            noted(0)?;
+            self.publish()?;
+        }
+        self.look()?;
+        if !self.is_closed() { noted(millis())?; }
+        Ok(())
     }
 
     fn look(&self) -> Result<()> {
@@ -254,6 +294,8 @@ impl Library {
 
     /// Writes the list that visitors get.
     fn publish(&self) -> Result<()> {
+        // whoever reads the films last writes the list last
+        let _one = turns::take(&self.data, "list")?;
         let db = lock(&self.db);
         // sorts only the numbers and then goes movie by movie, so a large library needs no more memory than a small one
         let order: Vec<i64> = db.prepare_cached("SELECT id FROM movies WHERE here=1 ORDER BY added DESC, changed DESC, id DESC")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
@@ -293,17 +335,18 @@ impl Library {
         }
         list.end()?;
         let body = json.into_inner().finish()?;
-        let tag = format!("\"{:x}\"", body.iter().fold(0xcbf29ce484222325u64, |h, x| (h ^ *x as u64).wrapping_mul(0x100000001b3)));
+        // the same list stays the same file, so nobody gets it again for nothing
+        if fs::read(self.list_file()).is_ok_and(|old| old == body) { return Ok(()) }
         // visitors may be reading the old file, so the new one takes its place in one step
-        let mut held = lock(&self.tag);
         write_whole(&self.list_file(), &body)?;
-        *held = tag;
         Ok(())
     }
 
     /// Makes the pictures that are missing, one after the other, in a program of its own: opening a large photo takes much memory for a moment.
     fn paint(self: &Arc<Self>) {
         if self.painting.swap(true, Ordering::AcqRel) { return }
+        // another instance may be at it. Afterwards nothing is left to do, and until then visitors here hear that more will come
+        let _one = turns::take(&self.data, "paint").inspect_err(|e| eprintln!("cannot wait for the other instances: {e}"));
         let mut published = Instant::now();
         let mut open = false;
         while !self.is_closed() {

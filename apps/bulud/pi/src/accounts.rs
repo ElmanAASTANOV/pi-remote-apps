@@ -1,6 +1,6 @@
 //! Who may come in. Accounts are made only in the window of Pi Remote, see desk.rs. There are no roles: everybody has an own
 //! space, and nobody can look into the one of somebody else.
-use crate::{http::{No, Request, Result, bad, missing, no}, store::{DAY, Store, lock, now}};
+use crate::{http::{No, Request, Result, bad, missing, no}, store::{DAY, Store, lock, now}, turns::Turn};
 use hmac::{Hmac, KeyInit, Mac};
 use md5::Md5;
 use rusqlite::{OptionalExtension, params};
@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
-use std::{fs::File, io::Read, sync::{Mutex, atomic::{AtomicU32, Ordering}}, time::Duration};
+use std::{fs::File, io::Read, path::Path, sync::{Mutex, atomic::{AtomicU32, Ordering}}, time::Duration};
 
 /// About a second of work for the first Pi, and so much for each guess of somebody who got hold of the file.
 const ROUNDS: u32 = 100_000;
@@ -43,17 +43,21 @@ pub fn lock_of(password: &str) -> Result<String> {
     Ok(json!(Lock { hash: work(password, &salt, ROUNDS), rounds: ROUNDS, salt }).to_string())
 }
 
-/// Guessing is slow for everybody together: one at a time, and a wrong one costs a second more.
-#[derive(Default)]
-pub struct Door { guess: Mutex<()>, waiting: AtomicU32 }
+/// Guessing is slow for everybody together, whichever instance they come to: one at a time, and a wrong one costs a second more.
+pub struct Door { guess: Mutex<()>, turn: Turn, waiting: AtomicU32 }
 impl Door {
+    pub fn new(data: &Path) -> std::io::Result<Door> { Ok(Door { guess: Mutex::default(), turn: Turn::new(data, "guess")?, waiting: AtomicU32::default() }) }
     pub fn fits(&self, password: &str, lock_text: Option<&str>) -> Result<bool> {
         struct Out<'a>(&'a AtomicU32);
         impl Drop for Out<'_> { fn drop(&mut self) { self.0.fetch_sub(1, Ordering::Relaxed); } }
         let before = self.waiting.fetch_add(1, Ordering::Relaxed);
         let _out = Out(&self.waiting);
         if before >= WAITING || password.len() > 1000 { return no("429 Too Many Requests", "busy", "Others are trying right now. Try again in a moment") }
+        struct End<'a>(&'a Turn);
+        impl Drop for End<'_> { fn drop(&mut self) { self.0.end() } }
         let _one = lock(&self.guess);
+        self.turn.begin();
+        let _end = End(&self.turn);
         // somebody who does not exist costs as much as somebody who does
         let l: Lock = lock_text.and_then(|t| serde_json::from_str(t).ok()).unwrap_or(Lock { salt: "none".into(), rounds: ROUNDS, hash: String::new() });
         let fits = same(&work(password, &l.salt, l.rounds), &l.hash);

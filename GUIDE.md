@@ -97,6 +97,7 @@ opens = ["db", "sqlite"]              # Files opens files with these endings in 
 [service]                             # only for the type service, which also needs "stoker"
 port = 8095                           # Pi Remote takes another one if this one is in use
 memory_limit_mb = 24                  # Stoker starts it again if it uses more
+copies = true                         # only if it can run several times at once, see part 5
 ```
 
 ### Show it at its best
@@ -227,8 +228,9 @@ Each error has a `message` that you can show as it is, and a `kind`: `missing`, 
 | `pi.ask(name, data, file)` | Asks it once, and gives its answer |
 | `pi.follow(name, data, onPart, onError)` | Hears each line it says, while somebody looks. Gives a way to stop |
 | `pi.save(title, name, data, file)` | Saves what it writes as a file on the computer or phone |
-| `pi.service.state()`, `start()`, `stop()` | How the service is: `{ running, problem, addresses }` |
-| `pi.service.address()` | Opens the form that gives it a web address |
+| `pi.service.state()`, `start()`, `stop()` | How the service is: `{ running, problem, addresses, instances }` |
+| `pi.service.address()` | Opens the form for its web address |
+| `pi.service.instances()` | Opens its settings in Service Manager, at the number of copies. Only where `state` tells `instances` |
 
 ### Speak the language of the user
 
@@ -339,6 +341,18 @@ Each question also has a `language`, beside `do`. You need it only if your progr
 - A `tool` runs as whoever uses the window, so it can do all that they can. It has no other limit, and we read it with care for that reason.
 - A `service` runs as a user of its own, `app-<id>`. `DATA` is its only folder. It never runs as root, and does not start with the Pi unless somebody turns that on. `OWNER` is the number of the user who got the app. Answer only them and root.
 - When somebody removes the app, the program, its user and `DATA` go.
+
+### Run it several times
+
+Service Manager can run up to 20 copies of a service, and Flue shares the visitors between them. For an app from the Store that is off, and the user can't turn it on. Set `copies = true` under `[service]` only if all of this is true:
+
+- **Each instance has the same answer.** They share `DATA`, but not their memory. Settings, logins and uploads have to be in `DATA`, and a change has to count for all at once, without a new start.
+- **Two never change the same thing at the same moment.** A lock inside the program does not stop the others. Use one of the system, such as `File::lock`, which ends by itself if an instance dies.
+- **What happens by itself happens once.** That goes for messages, clean-ups and looks at the disk.
+- **The window gets an answer as long as one of them runs.** So each one needs a socket of its own.
+- **An instance may end at any time.** Stoker restarts them one by one, and during an update the old version runs beside the new one.
+
+[Bulud](apps/bulud/pi/src/turns.rs) and [Ulduz](apps/ulduz/pi/src/turns.rs) do it with a small file that you can copy. Test it with three of them, as their `several_…` tests do.
 
 ### Keep it small
 
